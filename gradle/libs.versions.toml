@@ -8,6 +8,7 @@ material = "1.14.0"
 activityKtx = "1.13.0"
 constraintlayout = "2.2.2"
 desugarJdkLibs = "2.1.5"
+organicmapsSdkVersion = "0.0.0-sdk-check"
 
 [libraries]
 junit = { group = "junit", name = "junit", version.ref = "junit" }
@@ -18,7 +19,8 @@ material = { group = "com.google.android.material", name = "material", version.r
 activity-ktx = { group = "androidx.activity", name = "activity-ktx", version.ref = "activityKtx" }
 constraintlayout = { group = "androidx.constraintlayout", name = "constraintlayout", version.ref = "constraintlayout" }
 desugar-jdk-libs = { group = "com.android.tools", name = "desugar_jdk_libs_nio", version.ref = "desugarJdkLibs" }
+organicmaps-sdk = { module = "app.organicmaps.sdk:sdk", version.ref = "organicmapsSdkVersion" }
+organicmaps-world = { module = "app.organicmaps.sdk:maps-world", version.ref = "organicmapsSdkVersion" }
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }
-

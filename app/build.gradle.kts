@@ -37,9 +37,15 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
         isCoreLibraryDesugaringEnabled = true
     }
+
+    androidResources {
+        noCompress += listOf("png", "mwm", "ttf", "packed_polygons.bin")
+    }
 }
 
 dependencies {
+    implementation(libs.organicmaps.sdk)
+    implementation(libs.organicmaps.world)
     implementation(libs.activity.ktx)
     implementation(libs.appcompat)
     implementation(libs.constraintlayout)
