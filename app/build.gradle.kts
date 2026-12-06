@@ -8,6 +8,12 @@ android {
         version = release(37)
     }
 
+    buildFeatures {
+        buildConfig = true
+        viewBinding = true
+        resValues = true
+    }
+
     defaultConfig {
         applicationId = "de.deliveryroutenavigator"
         minSdk = 26
@@ -27,8 +33,9 @@ android {
         }
     }
     compileOptions {
-        sourceCompatibility = JavaVersion.VERSION_11
-        targetCompatibility = JavaVersion.VERSION_11
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+        isCoreLibraryDesugaringEnabled = true
     }
 }
 
@@ -37,7 +44,11 @@ dependencies {
     implementation(libs.appcompat)
     implementation(libs.constraintlayout)
     implementation(libs.material)
+
     testImplementation(libs.junit)
+
     androidTestImplementation(libs.espresso.core)
     androidTestImplementation(libs.ext.junit)
+
+    coreLibraryDesugaring(libs.desugar.jdk.libs)
 }
