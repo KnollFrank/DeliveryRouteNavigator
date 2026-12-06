@@ -7,7 +7,7 @@ import app.organicmaps.sdk.OrganicMaps;
 
 class OrganicMapsHelper {
 
-    public static void init(final OrganicMaps organicMaps, final Consumer<OrganicMaps> runWhenReady) {
+    public static void initializeOrganicMapsAndThen(final OrganicMaps organicMaps, final Consumer<OrganicMaps> runWhenReady) {
         try {
             organicMaps.init();
         } catch (final IOException exception) {

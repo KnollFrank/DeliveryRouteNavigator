@@ -20,17 +20,19 @@ public class MainActivity extends AppCompatActivity implements MapRenderingListe
     protected void onCreate(final Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         WindowCompat.enableEdgeToEdge(getWindow());
-        OrganicMapsHelper.init(
+        OrganicMapsHelper.initializeOrganicMapsAndThen(
                 DeliveryRouteNavigatorApplication
                         .getInstance(this)
                         .getOrganicMaps(),
                 organicMaps -> {
                     setContentView(R.layout.activity_main);
-                    ViewCompat.setOnApplyWindowInsetsListener(findViewById(R.id.main), (v, insets) -> {
-                        Insets systemBars = insets.getInsets(WindowInsetsCompat.Type.systemBars());
-                        v.setPadding(systemBars.left, systemBars.top, systemBars.right, systemBars.bottom);
-                        return insets;
-                    });
+                    ViewCompat.setOnApplyWindowInsetsListener(
+                            findViewById(R.id.main),
+                            (view, insets) -> {
+                                final Insets systemBars = insets.getInsets(WindowInsetsCompat.Type.systemBars());
+                                view.setPadding(systemBars.left, systemBars.top, systemBars.right, systemBars.bottom);
+                                return insets;
+                            });
                     mapController =
                             new MapController(
                                     findViewById(R.id.map),
