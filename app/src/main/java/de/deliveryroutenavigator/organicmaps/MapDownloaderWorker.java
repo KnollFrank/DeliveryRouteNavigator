@@ -1,6 +1,7 @@
 package de.deliveryroutenavigator.organicmaps;
 
 import java.util.List;
+import java.util.Optional;
 
 import app.organicmaps.sdk.downloader.CountryItem;
 import app.organicmaps.sdk.downloader.MapManager;
@@ -8,16 +9,30 @@ import app.organicmaps.sdk.downloader.MapManager;
 class MapDownloaderWorker {
 
     private final String countryId;
-    private final RegisteredStorageCallback registeredStorageCallback;
+    private final MapManager.StorageCallback storageCallback;
+    private Optional<RegisteredStorageCallback> registeredStorageCallback = Optional.empty();
 
     public MapDownloaderWorker(final String countryId, final MapManager.StorageCallback storageCallback) {
         this.countryId = countryId;
-        this.registeredStorageCallback = RegisteredStorageCallback.register(wrap(countryId, storageCallback));
+        this.storageCallback = storageCallback;
     }
 
     public void downloadOrUpdateMap() {
-        switch (CountryItem.fill(countryId).status) {
-            case CountryItem.STATUS_DONE -> registeredStorageCallback.unregister();
+        final CountryItem countryItem = CountryItem.fill(countryId);
+        if (countryItem.status == CountryItem.STATUS_DONE) {
+            storageCallback.onStatusChanged(
+                    List.of(
+                            new MapManager.StorageCallbackData(
+                                    countryItem.id,
+                                    countryItem.status,
+                                    countryItem.errorCode,
+                                    !countryItem.isExpandable())));
+            return;
+        }
+        final RegisteredStorageCallback registeredStorageCallback =
+                RegisteredStorageCallback.register(wrap(countryId, storageCallback));
+        this.registeredStorageCallback = Optional.of(registeredStorageCallback);
+        switch (countryItem.status) {
             case CountryItem.STATUS_ENQUEUED,
                  CountryItem.STATUS_PROGRESS,
                  CountryItem.STATUS_APPLYING -> {
@@ -48,7 +63,7 @@ class MapDownloaderWorker {
             public void onStatusChanged(final List<MapManager.StorageCallbackData> data) {
                 storageCallback.onStatusChanged(data);
                 if (isCountryIdDownloaded(countryId, data)) {
-                    registeredStorageCallback.unregister();
+                    registeredStorageCallback.ifPresent(RegisteredStorageCallback::unregister);
                 }
             }
 
@@ -63,7 +78,7 @@ class MapDownloaderWorker {
             }
 
             private boolean isCountryIdDownloaded(final String countryId, final MapManager.StorageCallbackData storageCallbackData) {
-                return storageCallbackData.countryId.equals(countryId) && storageCallbackData.newStatus == CountryItem.STATUS_DONE;
+                return countryId.equals(storageCallbackData.countryId) && storageCallbackData.newStatus == CountryItem.STATUS_DONE;
             }
         };
     }

@@ -78,7 +78,9 @@ public class MainActivity extends AppCompatActivity {
                                 TAG,
                                 String.format(
                                         "Downloaded: %d %% of %s",
-                                        progress.getDownloadedBytes() * 100 / progress.getTotalBytes(),
+                                        progress.getTotalBytes() > 0 ?
+                                                progress.getDownloadedBytes() * 100 / progress.getTotalBytes() :
+                                                0,
                                         countryId1));
                     }
 

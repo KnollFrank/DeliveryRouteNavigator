@@ -5,6 +5,7 @@ import app.organicmaps.sdk.downloader.MapManager;
 class RegisteredStorageCallback {
 
     private final int slot;
+    private boolean unregistered = false;
 
     private RegisteredStorageCallback(final int slot) {
         this.slot = slot;
@@ -16,6 +17,9 @@ class RegisteredStorageCallback {
     }
 
     public void unregister() {
-        MapManager.nativeUnsubscribe(slot);
+        if (!unregistered) {
+            unregistered = true;
+            MapManager.nativeUnsubscribe(slot);
+        }
     }
 }
