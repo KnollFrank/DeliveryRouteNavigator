@@ -16,6 +16,7 @@ import app.organicmaps.sdk.MapController;
 import app.organicmaps.sdk.MapRenderingListener;
 import app.organicmaps.sdk.downloader.MapManager;
 import app.organicmaps.sdk.util.log.Logger;
+import de.deliveryroutenavigator.organicmaps.CountryId;
 import de.deliveryroutenavigator.organicmaps.MapDownloader;
 import de.deliveryroutenavigator.organicmaps.OrganicMapsHelper;
 
@@ -64,7 +65,7 @@ public class MainActivity extends AppCompatActivity {
 
     private void downloadMap() {
         MapDownloader.downloadOrUpdateMap(
-                MapManager.nativeFindCountry(48.50171220306957, 8.993228695861701),
+                new CountryId(MapManager.nativeFindCountry(48.50171220306957, 8.993228695861701)),
                 new MapManager.StorageCallback() {
 
                     @Override
@@ -73,7 +74,7 @@ public class MainActivity extends AppCompatActivity {
                     }
 
                     @Override
-                    public void onProgress(final String countryId1, final MapManager.Progress progress) {
+                    public void onProgress(final String countryId, final MapManager.Progress progress) {
                         Logger.i(
                                 TAG,
                                 String.format(
@@ -81,7 +82,7 @@ public class MainActivity extends AppCompatActivity {
                                         progress.getTotalBytes() > 0 ?
                                                 progress.getDownloadedBytes() * 100 / progress.getTotalBytes() :
                                                 0,
-                                        countryId1));
+                                        countryId));
                     }
 
                     private String asString(final MapManager.StorageCallbackData storageCallbackData) {

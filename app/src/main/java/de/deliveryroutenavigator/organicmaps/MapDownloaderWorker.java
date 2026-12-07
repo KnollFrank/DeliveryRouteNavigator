@@ -8,17 +8,17 @@ import app.organicmaps.sdk.downloader.MapManager;
 
 class MapDownloaderWorker {
 
-    private final String countryId;
+    private final CountryId countryId;
     private final MapManager.StorageCallback storageCallback;
     private Optional<RegisteredStorageCallback> registeredStorageCallback = Optional.empty();
 
-    public MapDownloaderWorker(final String countryId, final MapManager.StorageCallback storageCallback) {
+    public MapDownloaderWorker(final CountryId countryId, final MapManager.StorageCallback storageCallback) {
         this.countryId = countryId;
         this.storageCallback = storageCallback;
     }
 
     public void downloadOrUpdateMap() {
-        final CountryItem countryItem = CountryItem.fill(countryId);
+        final CountryItem countryItem = CountryItem.fill(countryId.value());
         if (countryItem.status == CountryItem.STATUS_DONE) {
             storageCallback.onStatusChanged(
                     List.of(
@@ -43,24 +43,24 @@ class MapDownloaderWorker {
                  CountryItem.STATUS_APPLYING -> {
             }
             case CountryItem.STATUS_UPDATABLE -> {
-                if (!MapManager.nativeHasSpaceToUpdate(countryId)) {
+                if (!MapManager.nativeHasSpaceToUpdate(countryId.value())) {
                     registeredStorageCallback.unregister();
                     return;
                 }
-                MapManager.startUpdate(countryId);
+                MapManager.startUpdate(countryId.value());
             }
-            case CountryItem.STATUS_FAILED -> MapManager.retryDownload(countryId);
+            case CountryItem.STATUS_FAILED -> MapManager.retryDownload(countryId.value());
             default -> {
-                if (!MapManager.nativeHasSpaceToDownloadCountry(countryId)) {
+                if (!MapManager.nativeHasSpaceToDownloadCountry(countryId.value())) {
                     registeredStorageCallback.unregister();
                     return;
                 }
-                MapManager.startDownload(countryId);
+                MapManager.startDownload(countryId.value());
             }
         }
     }
 
-    private MapManager.StorageCallback wrap(final String countryId,
+    private MapManager.StorageCallback wrap(final CountryId countryId,
                                             final MapManager.StorageCallback storageCallback) {
         return new MapManager.StorageCallback() {
 
@@ -77,13 +77,13 @@ class MapDownloaderWorker {
                 storageCallback.onProgress(countryId, progress);
             }
 
-            private boolean isCountryIdDownloaded(final String countryId,
+            private boolean isCountryIdDownloaded(final CountryId countryId,
                                                   final List<MapManager.StorageCallbackData> data) {
                 return data.stream().anyMatch(storageCallbackData -> isCountryIdDownloaded(countryId, storageCallbackData));
             }
 
-            private boolean isCountryIdDownloaded(final String countryId, final MapManager.StorageCallbackData storageCallbackData) {
-                return countryId.equals(storageCallbackData.countryId) && storageCallbackData.newStatus == CountryItem.STATUS_DONE;
+            private boolean isCountryIdDownloaded(final CountryId countryId, final MapManager.StorageCallbackData storageCallbackData) {
+                return countryId.value().equals(storageCallbackData.countryId) && storageCallbackData.newStatus == CountryItem.STATUS_DONE;
             }
         };
     }
