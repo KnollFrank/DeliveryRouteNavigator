@@ -1,20 +1,28 @@
 package de.deliveryroutenavigator;
 
 import android.os.Bundle;
+import android.util.Log;
 
+import androidx.annotation.NonNull;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.core.graphics.Insets;
 import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsCompat;
 
+import java.util.Arrays;
 import java.util.List;
 import java.util.StringJoiner;
+import java.util.function.Consumer;
 
 import app.organicmaps.sdk.Map;
 import app.organicmaps.sdk.MapController;
 import app.organicmaps.sdk.MapRenderingListener;
+import app.organicmaps.sdk.downloader.CountryItem;
 import app.organicmaps.sdk.downloader.MapManager;
+import app.organicmaps.sdk.search.SearchEngine;
+import app.organicmaps.sdk.search.SearchListener;
+import app.organicmaps.sdk.search.SearchResult;
 import app.organicmaps.sdk.util.log.Logger;
 import de.deliveryroutenavigator.organicmaps.CountryId;
 import de.deliveryroutenavigator.organicmaps.MapDownloader;
@@ -59,18 +67,54 @@ public class MainActivity extends AppCompatActivity {
                                     },
                                     false);
                     getLifecycle().addObserver(mapController);
-                    downloadMap();
+                    downloadMap(
+                            () ->
+                                    search(
+                                            "Kingersheimer Straße 70",
+                                            searchResults ->
+                                                    Log.i(TAG, "" + searchResults)));
                 });
     }
 
-    private void downloadMap() {
+    private void search(final String query, Consumer<List<SearchResult>> doWithSearchResults) {
+        final long requestTimestamp = System.nanoTime();
+        SearchEngine.INSTANCE.addListener(
+                new SearchListener() {
+
+                    private SearchResult[] results;
+
+                    @Override
+                    public void onResultsUpdate(@NonNull final SearchResult[] results, final long timestamp) {
+                        if (timestamp != requestTimestamp) {
+                            return;
+                        }
+                        this.results = results;
+                    }
+
+                    @Override
+                    public void onResultsEnd(final long timestamp) {
+                        if (timestamp != requestTimestamp) {
+                            return;
+                        }
+                        SearchEngine.INSTANCE.removeListener(this);
+                        doWithSearchResults.accept(Arrays.stream(results).toList());
+                    }
+                });
+        SearchEngine.INSTANCE.search(this, query, false, requestTimestamp, false, 0.0, 0.0);
+    }
+
+    private void downloadMap(final Runnable whenDownloaded) {
+        final CountryId countryId = new CountryId(MapManager.nativeFindCountry(48.50171220306957, 8.993228695861701));
         MapDownloader.downloadOrUpdateMap(
-                new CountryId(MapManager.nativeFindCountry(48.50171220306957, 8.993228695861701)),
+                countryId,
                 new MapManager.StorageCallback() {
 
                     @Override
                     public void onStatusChanged(final List<MapManager.StorageCallbackData> data) {
                         data.forEach(storageCallbackData -> Logger.i(TAG, "onStatusChanged: " + asString(storageCallbackData)));
+                        if (isCountryIdDownloaded(countryId, data)) {
+                            whenDownloaded.run();
+                        }
                     }
 
                     @Override
@@ -92,6 +136,15 @@ public class MainActivity extends AppCompatActivity {
                                 .add("errorCode=" + storageCallbackData.errorCode)
                                 .add("isLeafNode=" + storageCallbackData.isLeafNode)
                                 .toString();
+                    }
+
+                    private boolean isCountryIdDownloaded(final CountryId countryId,
+                                                          final List<MapManager.StorageCallbackData> data) {
+                        return data.stream().anyMatch(storageCallbackData -> isCountryIdDownloaded(countryId, storageCallbackData));
+                    }
+
+                    private boolean isCountryIdDownloaded(final CountryId countryId, final MapManager.StorageCallbackData storageCallbackData) {
+                        return countryId.value().equals(storageCallbackData.countryId) && storageCallbackData.newStatus == CountryItem.STATUS_DONE;
                     }
                 });
     }
