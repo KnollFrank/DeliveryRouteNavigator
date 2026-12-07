@@ -1,1 +1,5 @@
 ~/AndroidStudioProjects/DeliveryRouteNavigator-SDK/android$ ./gradlew -Parm64 -Px86_64 -PsdkVersion=0.0.0-sdk-check publishSdkForChecks
+
+Speicherorte für MWM-Dateien:
+/storage/emulated/0/Android/data/de.deliveryroutenavigator/files (== Config.getStoragePath())
+/data/data/de.deliveryroutenavigator

@@ -8,13 +8,25 @@ import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsCompat;
 
+import java.util.List;
+import java.util.StringJoiner;
+
 import app.organicmaps.sdk.Map;
 import app.organicmaps.sdk.MapController;
 import app.organicmaps.sdk.MapRenderingListener;
+import app.organicmaps.sdk.downloader.MapManager;
+import app.organicmaps.sdk.util.log.Logger;
+import de.deliveryroutenavigator.organicmaps.MapDownloader;
+import de.deliveryroutenavigator.organicmaps.OrganicMapsHelper;
 
-public class MainActivity extends AppCompatActivity implements MapRenderingListener {
+public class MainActivity extends AppCompatActivity {
+
+    public static final String TAG = MainActivity.class.getSimpleName();
 
     private MapController mapController;
+    private final MapRenderingListener mapRenderingListener =
+            new MapRenderingListener() {
+            };
 
     @Override
     protected void onCreate(final Bundle savedInstanceState) {
@@ -37,7 +49,7 @@ public class MainActivity extends AppCompatActivity implements MapRenderingListe
                             new MapController(
                                     findViewById(R.id.map),
                                     organicMaps.getLocationHelper(),
-                                    this,
+                                    mapRenderingListener,
                                     new Map.CallbackUnsupported() {
 
                                         @Override
@@ -46,6 +58,38 @@ public class MainActivity extends AppCompatActivity implements MapRenderingListe
                                     },
                                     false);
                     getLifecycle().addObserver(mapController);
+                    downloadMap();
+                });
+    }
+
+    private void downloadMap() {
+        MapDownloader.downloadOrUpdateMap(
+                MapManager.nativeFindCountry(48.50171220306957, 8.993228695861701),
+                new MapManager.StorageCallback() {
+
+                    @Override
+                    public void onStatusChanged(final List<MapManager.StorageCallbackData> data) {
+                        data.forEach(storageCallbackData -> Logger.i(TAG, "onStatusChanged: " + asString(storageCallbackData)));
+                    }
+
+                    @Override
+                    public void onProgress(final String countryId1, final MapManager.Progress progress) {
+                        Logger.i(
+                                TAG,
+                                String.format(
+                                        "Downloaded: %d %% of %s",
+                                        progress.getDownloadedBytes() * 100 / progress.getTotalBytes(),
+                                        countryId1));
+                    }
+
+                    private String asString(final MapManager.StorageCallbackData storageCallbackData) {
+                        return new StringJoiner(", ", MapManager.StorageCallbackData.class.getSimpleName() + "[", "]")
+                                .add("countryId='" + storageCallbackData.countryId + "'")
+                                .add("newStatus=" + storageCallbackData.newStatus)
+                                .add("errorCode=" + storageCallbackData.errorCode)
+                                .add("isLeafNode=" + storageCallbackData.isLeafNode)
+                                .toString();
+                    }
                 });
     }
 }
