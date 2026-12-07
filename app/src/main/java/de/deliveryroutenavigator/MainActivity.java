@@ -18,7 +18,7 @@ import app.organicmaps.sdk.downloader.MapManager;
 import app.organicmaps.sdk.util.log.Logger;
 import de.deliveryroutenavigator.organicmaps.CountryId;
 import de.deliveryroutenavigator.organicmaps.MapDownloader;
-import de.deliveryroutenavigator.organicmaps.OrganicMapsHelper;
+import de.deliveryroutenavigator.organicmaps.OrganicMapsInitializer;
 
 public class MainActivity extends AppCompatActivity {
 
@@ -33,7 +33,7 @@ public class MainActivity extends AppCompatActivity {
     protected void onCreate(final Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         WindowCompat.enableEdgeToEdge(getWindow());
-        OrganicMapsHelper.initializeOrganicMapsAndThen(
+        OrganicMapsInitializer.initializeOrganicMapsAndThen(
                 DeliveryRouteNavigatorApplication
                         .getInstance(this)
                         .getOrganicMaps(),

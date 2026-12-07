@@ -5,9 +5,10 @@ import java.util.function.Consumer;
 
 import app.organicmaps.sdk.OrganicMaps;
 
-public class OrganicMapsHelper {
+public class OrganicMapsInitializer {
 
-    public static void initializeOrganicMapsAndThen(final OrganicMaps organicMaps, final Consumer<OrganicMaps> runWhenReady) {
+    public static void initializeOrganicMapsAndThen(final OrganicMaps organicMaps,
+                                                    final Consumer<OrganicMaps> runWhenReady) {
         try {
             organicMaps.init();
         } catch (final IOException exception) {
