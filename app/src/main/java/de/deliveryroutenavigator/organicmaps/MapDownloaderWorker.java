@@ -27,11 +27,16 @@ class MapDownloaderWorker {
                                     countryItem.status,
                                     countryItem.errorCode,
                                     !countryItem.isExpandable())));
-            return;
+        } else {
+            final RegisteredStorageCallback registeredStorageCallback =
+                    RegisteredStorageCallback.register(wrap(countryId, storageCallback));
+            this.registeredStorageCallback = Optional.of(registeredStorageCallback);
+            downloadOrUpdateMap(countryItem, registeredStorageCallback);
         }
-        final RegisteredStorageCallback registeredStorageCallback =
-                RegisteredStorageCallback.register(wrap(countryId, storageCallback));
-        this.registeredStorageCallback = Optional.of(registeredStorageCallback);
+    }
+
+    private void downloadOrUpdateMap(final CountryItem countryItem,
+                                     final RegisteredStorageCallback registeredStorageCallback) {
         switch (countryItem.status) {
             case CountryItem.STATUS_ENQUEUED,
                  CountryItem.STATUS_PROGRESS,
