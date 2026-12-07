@@ -7,6 +7,9 @@ import app.organicmaps.sdk.OrganicMaps;
 
 public class OrganicMapsInitializer {
 
+    private OrganicMapsInitializer() {
+    }
+
     public static void initializeOrganicMapsAndThen(final OrganicMaps organicMaps,
                                                     final Consumer<OrganicMaps> runWhenReady) {
         try {
