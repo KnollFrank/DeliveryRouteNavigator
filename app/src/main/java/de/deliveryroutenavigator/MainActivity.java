@@ -75,6 +75,9 @@ public class MainActivity extends AppCompatActivity {
                                                     },
                                                     false);
                                     getLifecycle().addObserver(mapController);
+                                    findViewById(R.id.my_position)
+                                            .setOnClickListener(
+                                                    view -> LocationState.nativeSwitchToNextMode());
                                     downloadMap(
                                             () ->
                                                     new Search(getApplicationContext()).search(
