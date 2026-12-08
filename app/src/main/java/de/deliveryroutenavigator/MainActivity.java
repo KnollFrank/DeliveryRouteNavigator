@@ -1,5 +1,6 @@
 package de.deliveryroutenavigator;
 
+import android.annotation.SuppressLint;
 import android.os.Bundle;
 import android.util.Log;
 
@@ -18,6 +19,8 @@ import app.organicmaps.sdk.MapRenderingListener;
 import app.organicmaps.sdk.downloader.CountryItem;
 import app.organicmaps.sdk.downloader.MapManager;
 import app.organicmaps.sdk.util.log.Logger;
+import de.deliveryroutenavigator.common.location.LocationPermissionRequester;
+import de.deliveryroutenavigator.common.location.LocationProvider;
 import de.deliveryroutenavigator.organicmaps.CountryId;
 import de.deliveryroutenavigator.organicmaps.MapDownloader;
 import de.deliveryroutenavigator.organicmaps.OrganicMapsInitializer;
@@ -36,6 +39,31 @@ public class MainActivity extends AppCompatActivity {
     protected void onCreate(final Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         WindowCompat.enableEdgeToEdge(getWindow());
+        LocationPermissionRequester.requestLocationPermission(
+                new LocationPermissionRequester.LocationPermissionCallback() {
+
+                    @SuppressLint("MissingPermission")
+                    @Override
+                    public void onLocationPermissionGranted() {
+                        LocationProvider
+                                .of(getApplicationContext())
+                                .fetchCurrentLocation(
+                                        location -> {
+                                            if (location != null) {
+                                                final double lat = location.getLatitude();
+                                                final double lng = location.getLongitude();
+                                                Log.d(TAG, "Breitengrad: " + lat + ", Längengrad: " + lng);
+                                            } else {
+                                                Log.d(TAG, "Kein Standort verfügbar (GPS evtl. aus).");
+                                            }
+                                        });
+                    }
+
+                    @Override
+                    public void onLocationPermissionDenied() {
+                    }
+                },
+                this);
         OrganicMapsInitializer.initializeOrganicMapsAndThen(
                 DeliveryRouteNavigatorApplication
                         .getInstance(this)

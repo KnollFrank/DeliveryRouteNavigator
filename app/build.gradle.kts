@@ -7,13 +7,11 @@ android {
     compileSdk {
         version = release(37)
     }
-
     buildFeatures {
         buildConfig = true
         viewBinding = true
         resValues = true
     }
-
     defaultConfig {
         applicationId = "de.deliveryroutenavigator"
         minSdk = 26
@@ -23,7 +21,6 @@ android {
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
-
     buildTypes {
         release {
             optimization {
@@ -37,7 +34,6 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
         isCoreLibraryDesugaringEnabled = true
     }
-
     androidResources {
         noCompress += listOf("png", "mwm", "ttf", "packed_polygons.bin")
     }
@@ -46,6 +42,7 @@ android {
 dependencies {
     implementation(libs.organicmaps.sdk)
     implementation(libs.organicmaps.world)
+    implementation(libs.play.services.location)
     implementation(libs.activity.ktx)
     implementation(libs.appcompat)
     implementation(libs.constraintlayout)

@@ -46,6 +46,6 @@ public class Search {
                         doWithSearchResults.accept(results);
                     }
                 });
-        SearchEngine.INSTANCE.search(context, query, false, requestId, false, 0.0, 0.0);
+        SearchEngine.INSTANCE.search(context, query, false, requestId, true, 0.0, 0.0);
     }
 }
