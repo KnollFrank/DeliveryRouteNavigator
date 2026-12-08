@@ -2,12 +2,14 @@ package de.deliveryroutenavigator.organicmaps;
 
 import android.Manifest;
 import android.content.Context;
+import android.location.Location;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.RequiresPermission;
 
 import java.util.Arrays;
 import java.util.List;
+import java.util.Optional;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Consumer;
 
@@ -20,6 +22,9 @@ public class Search {
 
     private final Context context;
     private static final AtomicLong requestIdGenerator = new AtomicLong();
+
+    private record SearchParams(boolean hasLocation, double lat, double lon) {
+    }
 
     public Search(final Context context) {
         this.context = context;
@@ -53,10 +58,22 @@ public class Search {
         LocationProvider
                 .of(context)
                 .fetchCurrentLocation(
-                        locationOptional ->
-                                // FK-TODO: refactor
-                                locationOptional.ifPresentOrElse(
-                                        location -> SearchEngine.INSTANCE.search(context, query, false, requestId, true, location.getLatitude(), location.getLongitude()),
-                                        () -> SearchEngine.INSTANCE.search(context, query, false, requestId, false, 0, 0)));
+                        location -> {
+                            final SearchParams searchParams = getSearchParams(location);
+                            SearchEngine.INSTANCE.search(
+                                    context,
+                                    query,
+                                    false,
+                                    requestId,
+                                    searchParams.hasLocation(),
+                                    searchParams.lat(),
+                                    searchParams.lon());
+                        });
+    }
+
+    private static SearchParams getSearchParams(final Optional<Location> location) {
+        return location
+                .map(_location -> new SearchParams(true, _location.getLatitude(), _location.getLongitude()))
+                .orElseGet(() -> new SearchParams(false, 0, 0));
     }
 }
