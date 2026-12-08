@@ -16,8 +16,11 @@ import java.util.StringJoiner;
 import app.organicmaps.sdk.Map;
 import app.organicmaps.sdk.MapController;
 import app.organicmaps.sdk.MapRenderingListener;
+import app.organicmaps.sdk.OrganicMaps;
 import app.organicmaps.sdk.downloader.CountryItem;
 import app.organicmaps.sdk.downloader.MapManager;
+import app.organicmaps.sdk.location.LocationHelper;
+import app.organicmaps.sdk.location.LocationState;
 import app.organicmaps.sdk.util.log.Logger;
 import de.deliveryroutenavigator.common.location.LocationPermissionRequester;
 import de.deliveryroutenavigator.organicmaps.CountryId;
@@ -30,9 +33,6 @@ public class MainActivity extends AppCompatActivity {
     public static final String TAG = MainActivity.class.getSimpleName();
 
     private MapController mapController;
-    private final MapRenderingListener mapRenderingListener =
-            new MapRenderingListener() {
-            };
 
     @SuppressLint("MissingPermission")
     @Override
@@ -46,9 +46,7 @@ public class MainActivity extends AppCompatActivity {
                     @Override
                     public void onLocationPermissionGranted() {
                         OrganicMapsInitializer.initializeOrganicMapsAndThen(
-                                DeliveryRouteNavigatorApplication
-                                        .getInstance(MainActivity.this)
-                                        .getOrganicMaps(),
+                                getOrganicMaps(),
                                 organicMaps -> {
                                     setContentView(R.layout.activity_main);
                                     ViewCompat.setOnApplyWindowInsetsListener(
@@ -62,7 +60,13 @@ public class MainActivity extends AppCompatActivity {
                                             new MapController(
                                                     findViewById(R.id.map),
                                                     organicMaps.getLocationHelper(),
-                                                    mapRenderingListener,
+                                                    new MapRenderingListener() {
+
+                                                        @Override
+                                                        public void onRenderingInitializationFinished() {
+                                                            startLocationTracking(organicMaps.getLocationHelper());
+                                                        }
+                                                    },
                                                     new Map.CallbackUnsupported() {
 
                                                         @Override
@@ -93,6 +97,18 @@ public class MainActivity extends AppCompatActivity {
                     }
                 },
                 this);
+    }
+
+    @Override
+    protected void onPause() {
+        getOrganicMaps().getLocationHelper().stop();
+        super.onPause();
+    }
+
+    private OrganicMaps getOrganicMaps() {
+        return DeliveryRouteNavigatorApplication
+                .getInstance(this)
+                .getOrganicMaps();
     }
 
     private void downloadMap(final Runnable whenDownloaded) {
@@ -139,5 +155,12 @@ public class MainActivity extends AppCompatActivity {
                         return countryId.value().equals(storageCallbackData.countryId) && storageCallbackData.newStatus == CountryItem.STATUS_DONE;
                     }
                 });
+    }
+
+    private void startLocationTracking(final LocationHelper locationHelper) {
+        locationHelper.resumeLocationInForeground();
+        if (LocationState.getMode() == LocationState.NOT_FOLLOW_NO_POSITION) {
+            LocationState.nativeSwitchToNextMode();
+        }
     }
 }
