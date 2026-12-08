@@ -1,8 +1,10 @@
 package de.deliveryroutenavigator.organicmaps;
 
+import android.Manifest;
 import android.content.Context;
 
 import androidx.annotation.NonNull;
+import androidx.annotation.RequiresPermission;
 
 import java.util.Arrays;
 import java.util.List;
@@ -12,6 +14,7 @@ import java.util.function.Consumer;
 import app.organicmaps.sdk.search.SearchEngine;
 import app.organicmaps.sdk.search.SearchListener;
 import app.organicmaps.sdk.search.SearchResult;
+import de.deliveryroutenavigator.common.location.LocationProvider;
 
 public class Search {
 
@@ -22,6 +25,7 @@ public class Search {
         this.context = context;
     }
 
+    @RequiresPermission(allOf = {Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION})
     public void search(final String query, Consumer<List<SearchResult>> doWithSearchResults) {
         final long requestId = requestIdGenerator.incrementAndGet();
         SearchEngine.INSTANCE.addListener(
@@ -46,6 +50,13 @@ public class Search {
                         doWithSearchResults.accept(results);
                     }
                 });
-        SearchEngine.INSTANCE.search(context, query, false, requestId, true, 0.0, 0.0);
+        LocationProvider
+                .of(context)
+                .fetchCurrentLocation(
+                        locationOptional ->
+                                // FK-TODO: refactor
+                                locationOptional.ifPresentOrElse(
+                                        location -> SearchEngine.INSTANCE.search(context, query, false, requestId, true, location.getLatitude(), location.getLongitude()),
+                                        () -> SearchEngine.INSTANCE.search(context, query, false, requestId, false, 0, 0)));
     }
 }

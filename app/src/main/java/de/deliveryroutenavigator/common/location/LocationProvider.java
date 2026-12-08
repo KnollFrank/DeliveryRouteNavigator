@@ -11,6 +11,7 @@ import com.google.android.gms.location.LocationServices;
 import com.google.android.gms.location.Priority;
 import com.google.android.gms.tasks.CancellationTokenSource;
 
+import java.util.Optional;
 import java.util.function.Consumer;
 
 public class LocationProvider {
@@ -26,11 +27,11 @@ public class LocationProvider {
     }
 
     @RequiresPermission(allOf = {Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION})
-    public void fetchCurrentLocation(final Consumer<Location> withLocationDo) {
+    public void fetchCurrentLocation(final Consumer<Optional<Location>> withLocationDo) {
         fusedLocationProviderClient
                 .getCurrentLocation(
                         Priority.PRIORITY_HIGH_ACCURACY,
                         new CancellationTokenSource().getToken())
-                .addOnSuccessListener(withLocationDo::accept);
+                .addOnSuccessListener(location -> withLocationDo.accept(Optional.ofNullable(location)));
     }
 }

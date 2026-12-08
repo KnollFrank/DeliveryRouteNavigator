@@ -20,7 +20,6 @@ import app.organicmaps.sdk.downloader.CountryItem;
 import app.organicmaps.sdk.downloader.MapManager;
 import app.organicmaps.sdk.util.log.Logger;
 import de.deliveryroutenavigator.common.location.LocationPermissionRequester;
-import de.deliveryroutenavigator.common.location.LocationProvider;
 import de.deliveryroutenavigator.organicmaps.CountryId;
 import de.deliveryroutenavigator.organicmaps.MapDownloader;
 import de.deliveryroutenavigator.organicmaps.OrganicMapsInitializer;
@@ -35,6 +34,7 @@ public class MainActivity extends AppCompatActivity {
             new MapRenderingListener() {
             };
 
+    @SuppressLint("MissingPermission")
     @Override
     protected void onCreate(final Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
@@ -45,18 +45,47 @@ public class MainActivity extends AppCompatActivity {
                     @SuppressLint("MissingPermission")
                     @Override
                     public void onLocationPermissionGranted() {
-                        LocationProvider
-                                .of(getApplicationContext())
-                                .fetchCurrentLocation(
-                                        location -> {
-                                            if (location != null) {
-                                                final double lat = location.getLatitude();
-                                                final double lng = location.getLongitude();
-                                                Log.d(TAG, "Breitengrad: " + lat + ", Längengrad: " + lng);
-                                            } else {
-                                                Log.d(TAG, "Kein Standort verfügbar (GPS evtl. aus).");
-                                            }
-                                        });
+                        OrganicMapsInitializer.initializeOrganicMapsAndThen(
+                                DeliveryRouteNavigatorApplication
+                                        .getInstance(MainActivity.this)
+                                        .getOrganicMaps(),
+                                organicMaps -> {
+                                    setContentView(R.layout.activity_main);
+                                    ViewCompat.setOnApplyWindowInsetsListener(
+                                            findViewById(R.id.main),
+                                            (view, insets) -> {
+                                                final Insets systemBars = insets.getInsets(WindowInsetsCompat.Type.systemBars());
+                                                view.setPadding(systemBars.left, systemBars.top, systemBars.right, systemBars.bottom);
+                                                return insets;
+                                            });
+                                    mapController =
+                                            new MapController(
+                                                    findViewById(R.id.map),
+                                                    organicMaps.getLocationHelper(),
+                                                    mapRenderingListener,
+                                                    new Map.CallbackUnsupported() {
+
+                                                        @Override
+                                                        public void report() {
+                                                        }
+                                                    },
+                                                    false);
+                                    getLifecycle().addObserver(mapController);
+                                    downloadMap(
+                                            () ->
+                                                    new Search(getApplicationContext()).search(
+                                                            "Kingersheimer Straße 70",
+                                                            searchResults ->
+                                                                    searchResults
+                                                                            .stream()
+                                                                            .map(searchResult ->
+                                                                                         String.format(
+                                                                                                 "Title: %s, Address: %s",
+                                                                                                 searchResult.getTitle(getApplicationContext()),
+                                                                                                 searchResult.getFormattedAddress(getApplicationContext())))
+                                                                            .toList()
+                                                                            .forEach(searchResult -> Log.i(TAG, searchResult))));
+                                });
                     }
 
                     @Override
@@ -64,47 +93,6 @@ public class MainActivity extends AppCompatActivity {
                     }
                 },
                 this);
-        OrganicMapsInitializer.initializeOrganicMapsAndThen(
-                DeliveryRouteNavigatorApplication
-                        .getInstance(this)
-                        .getOrganicMaps(),
-                organicMaps -> {
-                    setContentView(R.layout.activity_main);
-                    ViewCompat.setOnApplyWindowInsetsListener(
-                            findViewById(R.id.main),
-                            (view, insets) -> {
-                                final Insets systemBars = insets.getInsets(WindowInsetsCompat.Type.systemBars());
-                                view.setPadding(systemBars.left, systemBars.top, systemBars.right, systemBars.bottom);
-                                return insets;
-                            });
-                    mapController =
-                            new MapController(
-                                    findViewById(R.id.map),
-                                    organicMaps.getLocationHelper(),
-                                    mapRenderingListener,
-                                    new Map.CallbackUnsupported() {
-
-                                        @Override
-                                        public void report() {
-                                        }
-                                    },
-                                    false);
-                    getLifecycle().addObserver(mapController);
-                    downloadMap(
-                            () ->
-                                    new Search(this).search(
-                                            "Kingersheimer Straße 70",
-                                            searchResults ->
-                                                    searchResults
-                                                            .stream()
-                                                            .map(searchResult ->
-                                                                         String.format(
-                                                                                 "Title: %s, Address: %s",
-                                                                                 searchResult.getTitle(this),
-                                                                                 searchResult.getFormattedAddress(this)))
-                                                            .toList()
-                                                            .forEach(searchResult -> Log.i(TAG, searchResult))));
-                });
     }
 
     private void downloadMap(final Runnable whenDownloaded) {
