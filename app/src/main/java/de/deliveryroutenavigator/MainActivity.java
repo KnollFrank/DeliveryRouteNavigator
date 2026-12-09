@@ -1,9 +1,12 @@
 package de.deliveryroutenavigator;
 
+import android.Manifest;
 import android.annotation.SuppressLint;
+import android.location.Location;
 import android.os.Bundle;
 import android.util.Log;
 
+import androidx.annotation.RequiresPermission;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.core.graphics.Insets;
 import androidx.core.view.ViewCompat;
@@ -24,6 +27,7 @@ import app.organicmaps.sdk.location.LocationHelper;
 import app.organicmaps.sdk.location.LocationState;
 import app.organicmaps.sdk.util.log.Logger;
 import de.deliveryroutenavigator.common.location.LocationPermissionRequester;
+import de.deliveryroutenavigator.common.location.LocationProvider;
 import de.deliveryroutenavigator.databinding.ActivityMainBinding;
 import de.deliveryroutenavigator.organicmaps.CountryId;
 import de.deliveryroutenavigator.organicmaps.MapDownloader;
@@ -117,53 +121,60 @@ public class MainActivity extends AppCompatActivity {
                 .getOrganicMaps();
     }
 
+    @RequiresPermission(allOf = {Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION})
     private void downloadMap(final Runnable whenDownloaded) {
-        final CountryId countryId =
-                new CountryId(
-                        Objects.requireNonNull(
-                                MapManager.nativeFindCountry(48.50171220306957, 8.993228695861701)));
-        MapDownloader.downloadOrUpdateMap(
-                countryId,
-                new MapManager.StorageCallback() {
+        LocationProvider
+                .of(getApplicationContext())
+                .fetchCurrentLocation(
+                        locationOptional -> {
+                            final Location location = locationOptional.orElseThrow();
+                            final CountryId countryId =
+                                    new CountryId(
+                                            Objects.requireNonNull(
+                                                    MapManager.nativeFindCountry(location.getLatitude(), location.getLongitude())));
+                            MapDownloader.downloadOrUpdateMap(
+                                    countryId,
+                                    new MapManager.StorageCallback() {
 
-                    @Override
-                    public void onStatusChanged(final List<MapManager.StorageCallbackData> data) {
-                        data.forEach(storageCallbackData -> Logger.i(TAG, "onStatusChanged: " + asString(storageCallbackData)));
-                        if (isCountryIdDownloaded(countryId, data)) {
-                            whenDownloaded.run();
-                        }
-                    }
+                                        @Override
+                                        public void onStatusChanged(final List<MapManager.StorageCallbackData> data) {
+                                            data.forEach(storageCallbackData -> Logger.i(TAG, "onStatusChanged: " + asString(storageCallbackData)));
+                                            if (isCountryIdDownloaded(countryId, data)) {
+                                                whenDownloaded.run();
+                                            }
+                                        }
 
-                    @Override
-                    public void onProgress(final String countryId, final MapManager.Progress progress) {
-                        Logger.i(
-                                TAG,
-                                String.format(
-                                        "Downloaded: %d %% of %s",
-                                        progress.getTotalBytes() > 0 ?
-                                                progress.getDownloadedBytes() * 100 / progress.getTotalBytes() :
-                                                0,
-                                        countryId));
-                    }
+                                        @Override
+                                        public void onProgress(final String countryId, final MapManager.Progress progress) {
+                                            Logger.i(
+                                                    TAG,
+                                                    String.format(
+                                                            "Downloaded: %d %% of %s",
+                                                            progress.getTotalBytes() > 0 ?
+                                                                    progress.getDownloadedBytes() * 100 / progress.getTotalBytes() :
+                                                                    0,
+                                                            countryId));
+                                        }
 
-                    private String asString(final MapManager.StorageCallbackData storageCallbackData) {
-                        return new StringJoiner(", ", MapManager.StorageCallbackData.class.getSimpleName() + "[", "]")
-                                .add("countryId='" + storageCallbackData.countryId + "'")
-                                .add("newStatus=" + storageCallbackData.newStatus)
-                                .add("errorCode=" + storageCallbackData.errorCode)
-                                .add("isLeafNode=" + storageCallbackData.isLeafNode)
-                                .toString();
-                    }
+                                        private String asString(final MapManager.StorageCallbackData storageCallbackData) {
+                                            return new StringJoiner(", ", MapManager.StorageCallbackData.class.getSimpleName() + "[", "]")
+                                                    .add("countryId='" + storageCallbackData.countryId + "'")
+                                                    .add("newStatus=" + storageCallbackData.newStatus)
+                                                    .add("errorCode=" + storageCallbackData.errorCode)
+                                                    .add("isLeafNode=" + storageCallbackData.isLeafNode)
+                                                    .toString();
+                                        }
 
-                    private boolean isCountryIdDownloaded(final CountryId countryId,
-                                                          final List<MapManager.StorageCallbackData> data) {
-                        return data.stream().anyMatch(storageCallbackData -> isCountryIdDownloaded(countryId, storageCallbackData));
-                    }
+                                        private boolean isCountryIdDownloaded(final CountryId countryId,
+                                                                              final List<MapManager.StorageCallbackData> data) {
+                                            return data.stream().anyMatch(storageCallbackData -> isCountryIdDownloaded(countryId, storageCallbackData));
+                                        }
 
-                    private boolean isCountryIdDownloaded(final CountryId countryId, final MapManager.StorageCallbackData storageCallbackData) {
-                        return countryId.value().equals(storageCallbackData.countryId) && storageCallbackData.newStatus == CountryItem.STATUS_DONE;
-                    }
-                });
+                                        private boolean isCountryIdDownloaded(final CountryId countryId, final MapManager.StorageCallbackData storageCallbackData) {
+                                            return countryId.value().equals(storageCallbackData.countryId) && storageCallbackData.newStatus == CountryItem.STATUS_DONE;
+                                        }
+                                    });
+                        });
     }
 
     private void startLocationTracking(final LocationHelper locationHelper) {
