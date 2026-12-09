@@ -11,6 +11,7 @@ import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsCompat;
 
 import java.util.List;
+import java.util.Objects;
 import java.util.StringJoiner;
 
 import app.organicmaps.sdk.Map;
@@ -117,7 +118,10 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void downloadMap(final Runnable whenDownloaded) {
-        final CountryId countryId = new CountryId(MapManager.nativeFindCountry(48.50171220306957, 8.993228695861701));
+        final CountryId countryId =
+                new CountryId(
+                        Objects.requireNonNull(
+                                MapManager.nativeFindCountry(48.50171220306957, 8.993228695861701)));
         MapDownloader.downloadOrUpdateMap(
                 countryId,
                 new MapManager.StorageCallback() {
