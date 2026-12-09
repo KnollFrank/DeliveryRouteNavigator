@@ -98,6 +98,7 @@ public class MainActivity extends AppCompatActivity {
 
                     @Override
                     public void onLocationPermissionDenied() {
+                        Log.w(TAG, "Location permission denied");
                     }
                 },
                 this);
