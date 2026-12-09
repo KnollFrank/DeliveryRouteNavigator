@@ -9,10 +9,10 @@ import app.organicmaps.sdk.downloader.MapManager;
 class MapDownloaderWorker {
 
     private final CountryId countryId;
-    private final MapManager.StorageCallback storageCallback;
+    private final StorageCallback storageCallback;
     private Optional<RegisteredStorageCallback> registeredStorageCallback = Optional.empty();
 
-    public MapDownloaderWorker(final CountryId countryId, final MapManager.StorageCallback storageCallback) {
+    public MapDownloaderWorker(final CountryId countryId, final StorageCallback storageCallback) {
         this.countryId = countryId;
         this.storageCallback = storageCallback;
     }
@@ -20,13 +20,7 @@ class MapDownloaderWorker {
     public void downloadOrUpdateMap() {
         final CountryItem countryItem = CountryItem.fill(countryId.value());
         if (countryItem.status == CountryItem.STATUS_DONE) {
-            storageCallback.onStatusChanged(
-                    List.of(
-                            new MapManager.StorageCallbackData(
-                                    countryItem.id,
-                                    countryItem.status,
-                                    countryItem.errorCode,
-                                    !countryItem.isExpandable())));
+            storageCallback.onCountryIdDownloaded(countryId);
         } else {
             final RegisteredStorageCallback registeredStorageCallback =
                     RegisteredStorageCallback.register(wrap(countryId, storageCallback));
@@ -61,7 +55,7 @@ class MapDownloaderWorker {
     }
 
     private MapManager.StorageCallback wrap(final CountryId countryId,
-                                            final MapManager.StorageCallback storageCallback) {
+                                            final StorageCallback storageCallback) {
         return new MapManager.StorageCallback() {
 
             @Override
@@ -69,6 +63,7 @@ class MapDownloaderWorker {
                 storageCallback.onStatusChanged(data);
                 if (isCountryIdDownloaded(countryId, data)) {
                     registeredStorageCallback.ifPresent(RegisteredStorageCallback::unregister);
+                    storageCallback.onCountryIdDownloaded(countryId);
                 }
             }
 

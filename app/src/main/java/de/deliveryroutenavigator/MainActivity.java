@@ -21,7 +21,6 @@ import app.organicmaps.sdk.Map;
 import app.organicmaps.sdk.MapController;
 import app.organicmaps.sdk.MapRenderingListener;
 import app.organicmaps.sdk.OrganicMaps;
-import app.organicmaps.sdk.downloader.CountryItem;
 import app.organicmaps.sdk.downloader.MapManager;
 import app.organicmaps.sdk.location.LocationHelper;
 import app.organicmaps.sdk.location.LocationState;
@@ -33,6 +32,7 @@ import de.deliveryroutenavigator.organicmaps.CountryId;
 import de.deliveryroutenavigator.organicmaps.MapDownloader;
 import de.deliveryroutenavigator.organicmaps.OrganicMapsInitializer;
 import de.deliveryroutenavigator.organicmaps.Search;
+import de.deliveryroutenavigator.organicmaps.StorageCallback;
 
 public class MainActivity extends AppCompatActivity {
 
@@ -134,14 +134,11 @@ public class MainActivity extends AppCompatActivity {
                                                     MapManager.nativeFindCountry(location.getLatitude(), location.getLongitude())));
                             MapDownloader.downloadOrUpdateMap(
                                     countryId,
-                                    new MapManager.StorageCallback() {
+                                    new StorageCallback() {
 
                                         @Override
                                         public void onStatusChanged(final List<MapManager.StorageCallbackData> data) {
                                             data.forEach(storageCallbackData -> Logger.i(TAG, "onStatusChanged: " + asString(storageCallbackData)));
-                                            if (isCountryIdDownloaded(countryId, data)) {
-                                                whenDownloaded.run();
-                                            }
                                         }
 
                                         @Override
@@ -149,11 +146,16 @@ public class MainActivity extends AppCompatActivity {
                                             Logger.i(
                                                     TAG,
                                                     String.format(
-                                                            "Downloaded: %d %% of %s",
+                                                            "Downloaded: %d%% of %s",
                                                             progress.getTotalBytes() > 0 ?
                                                                     progress.getDownloadedBytes() * 100 / progress.getTotalBytes() :
                                                                     0,
                                                             countryId));
+                                        }
+
+                                        @Override
+                                        public void onCountryIdDownloaded(final CountryId countryId) {
+                                            whenDownloaded.run();
                                         }
 
                                         private String asString(final MapManager.StorageCallbackData storageCallbackData) {
@@ -163,15 +165,6 @@ public class MainActivity extends AppCompatActivity {
                                                     .add("errorCode=" + storageCallbackData.errorCode)
                                                     .add("isLeafNode=" + storageCallbackData.isLeafNode)
                                                     .toString();
-                                        }
-
-                                        private boolean isCountryIdDownloaded(final CountryId countryId,
-                                                                              final List<MapManager.StorageCallbackData> data) {
-                                            return data.stream().anyMatch(storageCallbackData -> isCountryIdDownloaded(countryId, storageCallbackData));
-                                        }
-
-                                        private boolean isCountryIdDownloaded(final CountryId countryId, final MapManager.StorageCallbackData storageCallbackData) {
-                                            return countryId.value().equals(storageCallbackData.countryId) && storageCallbackData.newStatus == CountryItem.STATUS_DONE;
                                         }
                                     });
                         });
