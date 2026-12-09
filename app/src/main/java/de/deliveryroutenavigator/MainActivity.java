@@ -23,6 +23,7 @@ import app.organicmaps.sdk.location.LocationHelper;
 import app.organicmaps.sdk.location.LocationState;
 import app.organicmaps.sdk.util.log.Logger;
 import de.deliveryroutenavigator.common.location.LocationPermissionRequester;
+import de.deliveryroutenavigator.databinding.ActivityMainBinding;
 import de.deliveryroutenavigator.organicmaps.CountryId;
 import de.deliveryroutenavigator.organicmaps.MapDownloader;
 import de.deliveryroutenavigator.organicmaps.OrganicMapsInitializer;
@@ -48,9 +49,10 @@ public class MainActivity extends AppCompatActivity {
                         OrganicMapsInitializer.initializeOrganicMapsAndThen(
                                 getOrganicMaps(),
                                 organicMaps -> {
-                                    setContentView(R.layout.activity_main);
+                                    final ActivityMainBinding binding = ActivityMainBinding.inflate(getLayoutInflater());
+                                    setContentView(binding.getRoot());
                                     ViewCompat.setOnApplyWindowInsetsListener(
-                                            findViewById(R.id.main),
+                                            binding.getRoot(),
                                             (view, insets) -> {
                                                 final Insets systemBars = insets.getInsets(WindowInsetsCompat.Type.systemBars());
                                                 view.setPadding(systemBars.left, systemBars.top, systemBars.right, systemBars.bottom);
@@ -58,7 +60,7 @@ public class MainActivity extends AppCompatActivity {
                                             });
                                     mapController =
                                             new MapController(
-                                                    findViewById(R.id.map),
+                                                    binding.map,
                                                     organicMaps.getLocationHelper(),
                                                     new MapRenderingListener() {
 
@@ -75,9 +77,8 @@ public class MainActivity extends AppCompatActivity {
                                                     },
                                                     false);
                                     getLifecycle().addObserver(mapController);
-                                    findViewById(R.id.my_position)
-                                            .setOnClickListener(
-                                                    view -> LocationState.nativeSwitchToNextMode());
+                                    binding.myPosition.setOnClickListener(
+                                            view -> LocationState.nativeSwitchToNextMode());
                                     downloadMap(
                                             () ->
                                                     new Search(getApplicationContext()).search(
