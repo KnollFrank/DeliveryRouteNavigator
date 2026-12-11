@@ -63,21 +63,24 @@ public class MainActivity extends AppCompatActivity {
                                     final ActivityMainBinding binding = ActivityMainBinding.inflate(getLayoutInflater());
                                     setContentView(binding.getRoot());
                                     ViewCompat.setOnApplyWindowInsetsListener(
-                                            binding.main,
+                                            binding.getRoot(),
                                             new OnApplyWindowInsetsListener() {
 
                                                 @Override
                                                 public @NonNull WindowInsetsCompat onApplyWindowInsets(@NonNull final View view, @NonNull final WindowInsetsCompat insets) {
                                                     final Insets systemBars = insets.getInsets(WindowInsetsCompat.Type.systemBars());
                                                     final int topInset = systemBars.top;
-                                                    view.setPadding(systemBars.left, systemBars.top, systemBars.right, systemBars.bottom);
                                                     if (binding.btnBurgerMenu.getLayoutParams() instanceof final ViewGroup.MarginLayoutParams params) {
-                                                        params.topMargin = topInset + PixelConverter.of(getResources().getDisplayMetrics()).dpToPx(16);
+                                                        params.topMargin = topInset;
                                                         binding.btnBurgerMenu.setLayoutParams(params);
                                                     }
+                                                    final ViewGroup.LayoutParams spacerParams = binding.drawerContent.drawerHeaderTopSpacer.getLayoutParams();
+                                                    spacerParams.height = topInset + PixelConverter.of(getResources().getDisplayMetrics()).dpToPx(8);
+                                                    binding.drawerContent.drawerHeaderTopSpacer.setLayoutParams(spacerParams);
                                                     return insets;
                                                 }
                                             });
+                                    ViewCompat.requestApplyInsets(binding.main);
                                     mapController =
                                             new MapController(
                                                     binding.map,
