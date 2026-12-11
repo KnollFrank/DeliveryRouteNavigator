@@ -5,13 +5,18 @@ import android.annotation.SuppressLint;
 import android.location.Location;
 import android.os.Bundle;
 import android.util.Log;
+import android.view.View;
+import android.view.ViewGroup;
 
 import androidx.annotation.RequiresPermission;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.core.graphics.Insets;
+import androidx.core.view.OnApplyWindowInsetsListener;
 import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsCompat;
+
+import org.jspecify.annotations.NonNull;
 
 import java.util.List;
 import java.util.Objects;
@@ -25,6 +30,7 @@ import app.organicmaps.sdk.downloader.MapManager;
 import app.organicmaps.sdk.location.LocationHelper;
 import app.organicmaps.sdk.location.LocationState;
 import app.organicmaps.sdk.util.log.Logger;
+import de.deliveryroutenavigator.common.PixelConverter;
 import de.deliveryroutenavigator.common.location.LocationPermissionRequester;
 import de.deliveryroutenavigator.common.location.LocationProvider;
 import de.deliveryroutenavigator.databinding.ActivityMainBinding;
@@ -57,11 +63,20 @@ public class MainActivity extends AppCompatActivity {
                                     final ActivityMainBinding binding = ActivityMainBinding.inflate(getLayoutInflater());
                                     setContentView(binding.getRoot());
                                     ViewCompat.setOnApplyWindowInsetsListener(
-                                            binding.getRoot(),
-                                            (view, insets) -> {
-                                                final Insets systemBars = insets.getInsets(WindowInsetsCompat.Type.systemBars());
-                                                view.setPadding(systemBars.left, systemBars.top, systemBars.right, systemBars.bottom);
-                                                return insets;
+                                            binding.main,
+                                            new OnApplyWindowInsetsListener() {
+
+                                                @Override
+                                                public @NonNull WindowInsetsCompat onApplyWindowInsets(@NonNull final View view, @NonNull final WindowInsetsCompat insets) {
+                                                    final Insets systemBars = insets.getInsets(WindowInsetsCompat.Type.systemBars());
+                                                    final int topInset = systemBars.top;
+                                                    view.setPadding(systemBars.left, systemBars.top, systemBars.right, systemBars.bottom);
+                                                    if (binding.btnBurgerMenu.getLayoutParams() instanceof final ViewGroup.MarginLayoutParams params) {
+                                                        params.topMargin = topInset + PixelConverter.of(getResources().getDisplayMetrics()).dpToPx(16);
+                                                        binding.btnBurgerMenu.setLayoutParams(params);
+                                                    }
+                                                    return insets;
+                                                }
                                             });
                                     mapController =
                                             new MapController(
@@ -84,6 +99,8 @@ public class MainActivity extends AppCompatActivity {
                                     getLifecycle().addObserver(mapController);
                                     binding.myPosition.setOnClickListener(
                                             view -> LocationState.nativeSwitchToNextMode());
+                                    binding.btnBurgerMenu.setOnClickListener(
+                                            view -> binding.drawerLayout.open());
                                     downloadMap(
                                             () ->
                                                     new Search(getApplicationContext()).search(
