@@ -80,7 +80,7 @@ public class MainActivity extends AppCompatActivity {
                                                     return insets;
                                                 }
                                             });
-                                    ViewCompat.requestApplyInsets(binding.main);
+                                    ViewCompat.requestApplyInsets(binding.getRoot());
                                     mapController =
                                             new MapController(
                                                     binding.map,
