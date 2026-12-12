@@ -38,8 +38,6 @@ public class MainActivity extends AppCompatActivity {
 
     public static final String TAG = MainActivity.class.getSimpleName();
 
-    private MapController mapController;
-
     @SuppressLint("MissingPermission")
     @Override
     protected void onCreate(final Bundle savedInstanceState) {
@@ -56,7 +54,7 @@ public class MainActivity extends AppCompatActivity {
                                 organicMaps -> {
                                     final ActivityMainBinding binding = ActivityMainBinding.inflate(getLayoutInflater());
                                     setContentView(binding.getRoot());
-                                    mapController =
+                                    final MapController mapController =
                                             new MapController(
                                                     binding.map,
                                                     organicMaps.getLocationHelper(),
@@ -75,16 +73,7 @@ public class MainActivity extends AppCompatActivity {
                                                     },
                                                     false);
                                     getLifecycle().addObserver(mapController);
-                                    final UiHelper uiHelper =
-                                            new UiHelper(
-                                                    binding,
-                                                    mapController,
-                                                    PixelConverter.of(getResources().getDisplayMetrics()));
-                                    uiHelper.keepMapVisibleAboveBottomSheet(BottomSheetBehavior.from(binding.bottomSheet));
-                                    binding.myPosition.setOnClickListener(
-                                            view -> LocationState.nativeSwitchToNextMode());
-                                    binding.btnBurgerMenu.setOnClickListener(
-                                            view -> binding.drawerLayout.open());
+                                    configureUI(binding, mapController);
                                     downloadMap(
                                             () ->
                                                     new Search(getApplicationContext()).search(
@@ -176,5 +165,21 @@ public class MainActivity extends AppCompatActivity {
         if (LocationState.getMode() == LocationState.NOT_FOLLOW_NO_POSITION) {
             LocationState.nativeSwitchToNextMode();
         }
+    }
+
+    private void configureUI(final ActivityMainBinding binding,
+                             final MapController mapController) {
+        {
+            final UiHelper uiHelper =
+                    new UiHelper(
+                            binding,
+                            mapController,
+                            PixelConverter.of(getResources().getDisplayMetrics()));
+            uiHelper.keepMapVisibleAboveBottomSheet(BottomSheetBehavior.from(binding.bottomSheet));
+        }
+        binding.myPosition.setOnClickListener(
+                view -> LocationState.nativeSwitchToNextMode());
+        binding.btnBurgerMenu.setOnClickListener(
+                view -> binding.drawerLayout.open());
     }
 }
