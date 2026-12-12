@@ -5,18 +5,12 @@ import android.annotation.SuppressLint;
 import android.location.Location;
 import android.os.Bundle;
 import android.util.Log;
-import android.view.View;
-import android.view.ViewGroup;
 
 import androidx.annotation.RequiresPermission;
 import androidx.appcompat.app.AppCompatActivity;
-import androidx.core.graphics.Insets;
-import androidx.core.view.OnApplyWindowInsetsListener;
-import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowCompat;
-import androidx.core.view.WindowInsetsCompat;
 
-import org.jspecify.annotations.NonNull;
+import com.google.android.material.bottomsheet.BottomSheetBehavior;
 
 import java.util.List;
 import java.util.Objects;
@@ -62,25 +56,6 @@ public class MainActivity extends AppCompatActivity {
                                 organicMaps -> {
                                     final ActivityMainBinding binding = ActivityMainBinding.inflate(getLayoutInflater());
                                     setContentView(binding.getRoot());
-                                    ViewCompat.setOnApplyWindowInsetsListener(
-                                            binding.getRoot(),
-                                            new OnApplyWindowInsetsListener() {
-
-                                                @Override
-                                                public @NonNull WindowInsetsCompat onApplyWindowInsets(@NonNull final View view, @NonNull final WindowInsetsCompat insets) {
-                                                    final Insets systemBars = insets.getInsets(WindowInsetsCompat.Type.systemBars());
-                                                    final int topInset = systemBars.top;
-                                                    if (binding.btnBurgerMenu.getLayoutParams() instanceof final ViewGroup.MarginLayoutParams params) {
-                                                        params.topMargin = topInset;
-                                                        binding.btnBurgerMenu.setLayoutParams(params);
-                                                    }
-                                                    final ViewGroup.LayoutParams spacerParams = binding.drawerContent.drawerHeaderTopSpacer.getLayoutParams();
-                                                    spacerParams.height = topInset + PixelConverter.of(getResources().getDisplayMetrics()).dpToPx(8);
-                                                    binding.drawerContent.drawerHeaderTopSpacer.setLayoutParams(spacerParams);
-                                                    return insets;
-                                                }
-                                            });
-                                    ViewCompat.requestApplyInsets(binding.getRoot());
                                     mapController =
                                             new MapController(
                                                     binding.map,
@@ -100,6 +75,12 @@ public class MainActivity extends AppCompatActivity {
                                                     },
                                                     false);
                                     getLifecycle().addObserver(mapController);
+                                    final UiHelper uiHelper =
+                                            new UiHelper(
+                                                    binding,
+                                                    mapController,
+                                                    PixelConverter.of(getResources().getDisplayMetrics()));
+                                    uiHelper.keepMapVisibleAboveBottomSheet(BottomSheetBehavior.from(binding.bottomSheet));
                                     binding.myPosition.setOnClickListener(
                                             view -> LocationState.nativeSwitchToNextMode());
                                     binding.btnBurgerMenu.setOnClickListener(
