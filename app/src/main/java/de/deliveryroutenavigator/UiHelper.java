@@ -1,5 +1,8 @@
 package de.deliveryroutenavigator;
 
+import static de.deliveryroutenavigator.common.ui.UiHelper.setHeight;
+import static de.deliveryroutenavigator.common.ui.UiHelper.setTopMargin;
+
 import android.view.View;
 
 import androidx.core.view.OnApplyWindowInsetsListener;
@@ -61,9 +64,9 @@ class UiHelper {
                     }
 
                     private void setTopInsets(final int topInset) {
-                        de.deliveryroutenavigator.common.ui.UiHelper.setTopMargin(binding.btnBurgerMenu, topInset);
-                        de.deliveryroutenavigator.common.ui.UiHelper.setTopMargin(binding.mapButtons, topInset);
-                        de.deliveryroutenavigator.common.ui.UiHelper.setHeight(binding.drawerContent.drawerHeaderTopSpacer, topInset + pixelConverter.dpToPx(8));
+                        setTopMargin(binding.btnBurgerMenu, topInset);
+                        setTopMargin(binding.mapButtons, topInset);
+                        setHeight(binding.drawerContent.drawerHeaderTopSpacer, topInset + pixelConverter.dpToPx(8));
                     }
                 });
         ViewCompat.requestApplyInsets(binding.getRoot());
