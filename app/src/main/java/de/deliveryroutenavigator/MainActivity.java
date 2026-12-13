@@ -31,8 +31,8 @@ import de.deliveryroutenavigator.databinding.ActivityMainBinding;
 import de.deliveryroutenavigator.organicmaps.CountryId;
 import de.deliveryroutenavigator.organicmaps.MapDownloader;
 import de.deliveryroutenavigator.organicmaps.OrganicMapsInitializer;
-import de.deliveryroutenavigator.organicmaps.Search;
 import de.deliveryroutenavigator.organicmaps.StorageCallback;
+import de.deliveryroutenavigator.organicmaps.places.Search;
 
 public class MainActivity extends AppCompatActivity {
 

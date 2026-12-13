@@ -1,4 +1,4 @@
-package de.deliveryroutenavigator.organicmaps;
+package de.deliveryroutenavigator.organicmaps.places;
 
 import android.Manifest;
 import android.content.Context;

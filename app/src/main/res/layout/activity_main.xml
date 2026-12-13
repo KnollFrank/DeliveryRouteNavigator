@@ -77,11 +77,13 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content" />
 
-                <TextView
-                    android:id="@+id/textView"
-                    android:layout_width="wrap_content"
+                <androidx.fragment.app.FragmentContainerView
+                    android:id="@+id/search_fragment_container"
+                    android:name="de.deliveryroutenavigator.organicmaps.places.SearchPlacesFragment"
+                    android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:text="TextView" />
+                    android:layout_marginBottom="12dp"
+                    android:visibility="visible" />
             </LinearLayout>
         </androidx.core.widget.NestedScrollView>
     </androidx.coordinatorlayout.widget.CoordinatorLayout>
