@@ -11,6 +11,7 @@ import androidx.appcompat.app.AppCompatActivity;
 import androidx.core.view.WindowCompat;
 
 import com.google.android.material.bottomsheet.BottomSheetBehavior;
+import com.google.common.util.concurrent.Runnables;
 
 import java.util.List;
 import java.util.Objects;
@@ -32,12 +33,11 @@ import de.deliveryroutenavigator.organicmaps.CountryId;
 import de.deliveryroutenavigator.organicmaps.MapDownloader;
 import de.deliveryroutenavigator.organicmaps.OrganicMapsInitializer;
 import de.deliveryroutenavigator.organicmaps.StorageCallback;
-import de.deliveryroutenavigator.organicmaps.places.PlacesSearch;
 import de.deliveryroutenavigator.organicmaps.places.SearchResultViewModel;
 
 public class MainActivity extends AppCompatActivity {
 
-    public static final String TAG = MainActivity.class.getSimpleName();
+    private static final String TAG = MainActivity.class.getSimpleName();
 
     @SuppressLint("MissingPermission")
     @Override
@@ -75,20 +75,7 @@ public class MainActivity extends AppCompatActivity {
                                                     false);
                                     getLifecycle().addObserver(mapController);
                                     configureUI(binding, mapController);
-                                    downloadMap(
-                                            () ->
-                                                    new PlacesSearch(getApplicationContext()).search(
-                                                            "Kingersheimer Straße 70",
-                                                            searchResults ->
-                                                                    searchResults
-                                                                            .stream()
-                                                                            .map(searchResult ->
-                                                                                         String.format(
-                                                                                                 "Title: %s, Address: %s",
-                                                                                                 searchResult.getTitle(getApplicationContext()),
-                                                                                                 searchResult.getFormattedAddress(getApplicationContext())))
-                                                                            .toList()
-                                                                            .forEach(searchResult -> Log.i(TAG, searchResult))));
+                                    downloadMap(Runnables.doNothing());
                                 });
                     }
 
