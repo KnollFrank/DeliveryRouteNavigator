@@ -47,6 +47,8 @@ dependencies {
     implementation(libs.appcompat)
     implementation(libs.constraintlayout)
     implementation(libs.material)
+    // FK-TODO: remove okhttp dependency
+    implementation(libs.okhttp)
 
     testImplementation(libs.junit)
 

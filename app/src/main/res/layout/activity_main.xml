@@ -79,7 +79,7 @@
 
                 <androidx.fragment.app.FragmentContainerView
                     android:id="@+id/search_fragment_container"
-                    android:name="de.deliveryroutenavigator.organicmaps.places.SearchPlacesFragment"
+                    android:name="de.deliveryroutenavigator.organicmaps.places.PhotonSuggestionsFragment"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginBottom="12dp"

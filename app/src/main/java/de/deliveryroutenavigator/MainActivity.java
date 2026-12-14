@@ -32,6 +32,7 @@ import de.deliveryroutenavigator.organicmaps.CountryId;
 import de.deliveryroutenavigator.organicmaps.MapDownloader;
 import de.deliveryroutenavigator.organicmaps.OrganicMapsInitializer;
 import de.deliveryroutenavigator.organicmaps.StorageCallback;
+import de.deliveryroutenavigator.organicmaps.places.ItemViewModel;
 import de.deliveryroutenavigator.organicmaps.places.Search;
 
 public class MainActivity extends AppCompatActivity {
@@ -181,5 +182,8 @@ public class MainActivity extends AppCompatActivity {
                 view -> LocationState.nativeSwitchToNextMode());
         binding.btnBurgerMenu.setOnClickListener(
                 view -> binding.drawerLayout.open());
+        ItemViewModel.of(this).getSelectedItem().observe(
+                this,
+                item -> Log.i(TAG, item.getDisplayName() + " selected"));
     }
 }

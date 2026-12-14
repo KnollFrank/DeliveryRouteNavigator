@@ -9,11 +9,6 @@ import androidx.fragment.app.Fragment;
 
 import de.deliveryroutenavigator.R;
 
-/**
- * A simple {@link Fragment} subclass.
- * Use the {@link SearchPlacesFragment#newInstance} factory method to
- * create an instance of this fragment.
- */
 public class SearchPlacesFragment extends Fragment {
 
     // TODO: Rename parameter arguments, choose names that match

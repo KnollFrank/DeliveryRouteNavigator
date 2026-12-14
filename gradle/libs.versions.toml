@@ -10,6 +10,7 @@ constraintlayout = "2.2.2"
 desugarJdkLibs = "2.1.5"
 organicmapsSdkVersion = "0.0.0-sdk-check"
 playServicesLocation = "21.4.0"
+okhttp = "5.5.1"
 
 [libraries]
 junit = { group = "junit", name = "junit", version.ref = "junit" }
@@ -23,6 +24,7 @@ desugar-jdk-libs = { group = "com.android.tools", name = "desugar_jdk_libs_nio",
 organicmaps-sdk = { module = "app.organicmaps.sdk:sdk", version.ref = "organicmapsSdkVersion" }
 organicmaps-world = { module = "app.organicmaps.sdk:maps-world", version.ref = "organicmapsSdkVersion" }
 play-services-location = { module = "com.google.android.gms:play-services-location", version.ref = "playServicesLocation" }
+okhttp = { group = "com.squareup.okhttp3", name = "okhttp", version.ref = "okhttp" }
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }
