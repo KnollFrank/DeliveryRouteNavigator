@@ -17,9 +17,6 @@ import androidx.fragment.app.Fragment;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 
-import java.util.List;
-
-import app.organicmaps.sdk.search.SearchResult;
 import de.deliveryroutenavigator.R;
 
 public class SearchPlacesFragment extends Fragment {
@@ -72,12 +69,8 @@ public class SearchPlacesFragment extends Fragment {
                         });
     }
 
-    public void setSuggestions(final List<SearchResult> places) {
-        adapter.setSearchResults(places);
-    }
-
     @SuppressLint("MissingPermission")
     private void performSearch(final String query) {
-        new PlacesSearch(requireContext()).search(query, this::setSuggestions);
+        new PlacesSearch(requireContext()).search(query, adapter::setSearchResults);
     }
 }
