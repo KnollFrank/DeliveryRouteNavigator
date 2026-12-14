@@ -1,0 +1,49 @@
+package de.deliveryroutenavigator.organicmaps.places;
+
+import android.view.LayoutInflater;
+import android.view.ViewGroup;
+
+import androidx.annotation.NonNull;
+import androidx.recyclerview.widget.RecyclerView;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.function.Consumer;
+
+import app.organicmaps.sdk.search.SearchResult;
+import de.deliveryroutenavigator.R;
+
+public class PlacesSearchAdapter extends RecyclerView.Adapter<ViewHolder> {
+
+    private final List<SearchResult> searchResults = new ArrayList<>();
+    private final Consumer<SearchResult> listener;
+
+    public PlacesSearchAdapter(final Consumer<SearchResult> listener) {
+        this.listener = listener;
+    }
+
+    public void setSearchResults(final List<SearchResult> searchResults) {
+        this.searchResults.clear();
+        this.searchResults.addAll(searchResults);
+        notifyDataSetChanged();
+    }
+
+    @NonNull
+    @Override
+    public ViewHolder onCreateViewHolder(final @NonNull ViewGroup parent, final int viewType) {
+        return new ViewHolder(
+                LayoutInflater
+                        .from(parent.getContext())
+                        .inflate(R.layout.item_photon_place, parent, false));
+    }
+
+    @Override
+    public void onBindViewHolder(final @NonNull ViewHolder holder, final int position) {
+        holder.bind(searchResults.get(position), listener);
+    }
+
+    @Override
+    public int getItemCount() {
+        return searchResults.size();
+    }
+}

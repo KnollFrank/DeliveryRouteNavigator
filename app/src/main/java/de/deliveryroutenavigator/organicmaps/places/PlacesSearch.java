@@ -18,7 +18,7 @@ import app.organicmaps.sdk.search.SearchListener;
 import app.organicmaps.sdk.search.SearchResult;
 import de.deliveryroutenavigator.common.location.LocationProvider;
 
-public class Search {
+public class PlacesSearch {
 
     private final Context context;
     private static final AtomicLong requestIdGenerator = new AtomicLong();
@@ -26,7 +26,7 @@ public class Search {
     private record SearchParams(boolean hasLocation, double lat, double lon) {
     }
 
-    public Search(final Context context) {
+    public PlacesSearch(final Context context) {
         this.context = context;
     }
 

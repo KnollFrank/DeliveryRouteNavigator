@@ -32,8 +32,8 @@ import de.deliveryroutenavigator.organicmaps.CountryId;
 import de.deliveryroutenavigator.organicmaps.MapDownloader;
 import de.deliveryroutenavigator.organicmaps.OrganicMapsInitializer;
 import de.deliveryroutenavigator.organicmaps.StorageCallback;
-import de.deliveryroutenavigator.organicmaps.places.ItemViewModel;
-import de.deliveryroutenavigator.organicmaps.places.Search;
+import de.deliveryroutenavigator.organicmaps.places.PlacesSearch;
+import de.deliveryroutenavigator.organicmaps.places.SearchResultViewModel;
 
 public class MainActivity extends AppCompatActivity {
 
@@ -77,7 +77,7 @@ public class MainActivity extends AppCompatActivity {
                                     configureUI(binding, mapController);
                                     downloadMap(
                                             () ->
-                                                    new Search(getApplicationContext()).search(
+                                                    new PlacesSearch(getApplicationContext()).search(
                                                             "Kingersheimer Straße 70",
                                                             searchResults ->
                                                                     searchResults
@@ -182,8 +182,8 @@ public class MainActivity extends AppCompatActivity {
                 view -> LocationState.nativeSwitchToNextMode());
         binding.btnBurgerMenu.setOnClickListener(
                 view -> binding.drawerLayout.open());
-        ItemViewModel.of(this).getSelectedItem().observe(
+        SearchResultViewModel.of(this).getSelectedSearchResult().observe(
                 this,
-                item -> Log.i(TAG, item.getDisplayName() + " selected"));
+                searchResult -> Log.i(TAG, searchResult.getTitle(this) + " selected"));
     }
 }
