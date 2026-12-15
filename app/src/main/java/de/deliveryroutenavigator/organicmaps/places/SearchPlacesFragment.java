@@ -30,6 +30,7 @@ public class SearchPlacesFragment extends Fragment {
     public View onCreateView(final @NonNull LayoutInflater inflater,
                              final @Nullable ViewGroup container,
                              final @Nullable Bundle savedInstanceState) {
+        // FK-TODO: use FragmentSearchPlacesBinding analogous to StopOverviewFragment
         return inflater.inflate(R.layout.fragment_search_places, container, false);
     }
 
@@ -40,8 +41,12 @@ public class SearchPlacesFragment extends Fragment {
         recyclerView.setLayoutManager(new LinearLayoutManager(requireContext()));
         adapter =
                 new PlacesSearchAdapter(
-                        searchResult ->
-                                SearchResultViewModel.of(requireActivity()).selectSearchResult(searchResult));
+                        searchResult -> {
+                            SearchResultViewModel.of(requireActivity()).selectSearchResult(searchResult);
+                            if (getParentFragmentManager().getBackStackEntryCount() > 0) {
+                                getParentFragmentManager().popBackStack();
+                            }
+                        });
         recyclerView.setAdapter(adapter);
         view
                 .<EditText>findViewById(R.id.edit_text_search)

@@ -4,4 +4,5 @@
     <string name="settings">Einstellungen</string>
     <string name="main_menu">Hauptmenü</string>
     <string name="search">Suchen</string>
+    <string name="add_stop">Add Stop</string>
 </resources>

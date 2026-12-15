@@ -16,10 +16,10 @@ import de.deliveryroutenavigator.R;
 public class PlacesSearchAdapter extends RecyclerView.Adapter<ViewHolder> {
 
     private final List<SearchResult> searchResults = new ArrayList<>();
-    private final Consumer<SearchResult> listener;
+    private final Consumer<SearchResult> onSearchResultClickedListener;
 
-    public PlacesSearchAdapter(final Consumer<SearchResult> listener) {
-        this.listener = listener;
+    public PlacesSearchAdapter(final Consumer<SearchResult> onSearchResultClickedListener) {
+        this.onSearchResultClickedListener = onSearchResultClickedListener;
     }
 
     public void setSearchResults(final List<SearchResult> searchResults) {
@@ -39,7 +39,7 @@ public class PlacesSearchAdapter extends RecyclerView.Adapter<ViewHolder> {
 
     @Override
     public void onBindViewHolder(final @NonNull ViewHolder holder, final int position) {
-        holder.bind(searchResults.get(position), listener);
+        holder.bind(searchResults.get(position), onSearchResultClickedListener);
     }
 
     @Override

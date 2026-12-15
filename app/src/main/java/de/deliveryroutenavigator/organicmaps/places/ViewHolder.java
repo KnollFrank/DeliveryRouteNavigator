@@ -24,7 +24,7 @@ class ViewHolder extends RecyclerView.ViewHolder {
         textAddress = itemView.findViewById(R.id.text_place_address);
     }
 
-    public void bind(final SearchResult searchResult, final Consumer<SearchResult> listener) {
+    public void bind(final SearchResult searchResult, final Consumer<SearchResult> onSearchResultClickedListener) {
         textName.setText(searchResult.getTitle(itemView.getContext()));
         final String address = getFormattedAddress(searchResult).toString();
         if (address.isEmpty()) {
@@ -33,7 +33,7 @@ class ViewHolder extends RecyclerView.ViewHolder {
             textAddress.setVisibility(View.VISIBLE);
             textAddress.setText(address);
         }
-        itemView.setOnClickListener(view -> listener.accept(searchResult));
+        itemView.setOnClickListener(view -> onSearchResultClickedListener.accept(searchResult));
     }
 
     private static Spannable getFormattedAddress(final SearchResult searchResult) {
