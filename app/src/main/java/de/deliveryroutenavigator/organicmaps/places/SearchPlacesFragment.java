@@ -43,8 +43,8 @@ public class SearchPlacesFragment extends Fragment {
                 new PlacesSearchAdapter(
                         searchResult -> {
                             SearchResultViewModel.of(requireActivity()).selectSearchResult(searchResult);
-                            if (getParentFragmentManager().getBackStackEntryCount() > 0) {
-                                getParentFragmentManager().popBackStack();
+                            if (requireActivity() instanceof final PlacesNavigator navigator) {
+                                navigator.closeSearchPlaces();
                             }
                         });
         recyclerView.setAdapter(adapter);

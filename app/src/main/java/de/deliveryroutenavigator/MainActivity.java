@@ -33,9 +33,11 @@ import de.deliveryroutenavigator.organicmaps.CountryId;
 import de.deliveryroutenavigator.organicmaps.MapDownloader;
 import de.deliveryroutenavigator.organicmaps.OrganicMapsInitializer;
 import de.deliveryroutenavigator.organicmaps.StorageCallback;
+import de.deliveryroutenavigator.organicmaps.places.PlacesNavigator;
+import de.deliveryroutenavigator.organicmaps.places.SearchPlacesFragment;
 import de.deliveryroutenavigator.organicmaps.places.SearchResultViewModel;
 
-public class MainActivity extends AppCompatActivity {
+public class MainActivity extends AppCompatActivity implements PlacesNavigator {
 
     private static final String TAG = MainActivity.class.getSimpleName();
 
@@ -91,6 +93,23 @@ public class MainActivity extends AppCompatActivity {
     protected void onPause() {
         getOrganicMaps().getLocationHelper().stop();
         super.onPause();
+    }
+
+    @Override
+    public void openSearchPlaces() {
+        this
+                .getSupportFragmentManager()
+                .beginTransaction()
+                .replace(R.id.search_fragment_container, new SearchPlacesFragment())
+                .addToBackStack(null)
+                .commit();
+    }
+
+    @Override
+    public void closeSearchPlaces() {
+        if (getSupportFragmentManager().getBackStackEntryCount() > 0) {
+            getSupportFragmentManager().popBackStack();
+        }
     }
 
     private OrganicMaps getOrganicMaps() {
