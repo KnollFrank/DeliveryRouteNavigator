@@ -34,24 +34,16 @@ import de.deliveryroutenavigator.organicmaps.MapDownloader;
 import de.deliveryroutenavigator.organicmaps.OrganicMapsInitializer;
 import de.deliveryroutenavigator.organicmaps.StorageCallback;
 import de.deliveryroutenavigator.organicmaps.places.SearchResultViewModel;
-import de.deliveryroutenavigator.organicmaps.places.navigation.FragmentPlacesNavigator;
-import de.deliveryroutenavigator.organicmaps.places.navigation.PlacesNavigator;
 
 public class MainActivity extends AppCompatActivity {
 
     private static final String TAG = MainActivity.class.getSimpleName();
-    private PlacesNavigator placesNavigator;
-
-    public PlacesNavigator getPlacesNavigator() {
-        return placesNavigator;
-    }
 
     @SuppressLint("MissingPermission")
     @Override
     protected void onCreate(final Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         WindowCompat.enableEdgeToEdge(getWindow());
-        placesNavigator = FragmentPlacesNavigator.of(this, R.id.search_fragment_container);
         LocationPermissionRequester.requestLocationPermission(
                 new LocationPermissionRequester.LocationPermissionCallback() {
 

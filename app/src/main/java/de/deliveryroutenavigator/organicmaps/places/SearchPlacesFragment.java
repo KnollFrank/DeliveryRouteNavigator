@@ -17,8 +17,8 @@ import androidx.fragment.app.Fragment;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 
-import de.deliveryroutenavigator.MainActivity;
 import de.deliveryroutenavigator.R;
+import de.deliveryroutenavigator.organicmaps.places.navigation.FragmentPlacesNavigator;
 
 public class SearchPlacesFragment extends Fragment {
 
@@ -45,7 +45,7 @@ public class SearchPlacesFragment extends Fragment {
                         searchResult -> {
                             final SearchResultViewModel searchResultViewModel = SearchResultViewModel.of(requireActivity());
                             searchResultViewModel.selectSearchResult(searchResult);
-                            ((MainActivity) requireActivity()).getPlacesNavigator().goBack();
+                            FragmentPlacesNavigator.of(this).goBack();
                         });
         recyclerView.setAdapter(adapter);
         view
