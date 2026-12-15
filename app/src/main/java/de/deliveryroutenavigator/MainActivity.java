@@ -33,11 +33,10 @@ import de.deliveryroutenavigator.organicmaps.CountryId;
 import de.deliveryroutenavigator.organicmaps.MapDownloader;
 import de.deliveryroutenavigator.organicmaps.OrganicMapsInitializer;
 import de.deliveryroutenavigator.organicmaps.StorageCallback;
-import de.deliveryroutenavigator.organicmaps.places.PlacesNavigator;
-import de.deliveryroutenavigator.organicmaps.places.SearchPlacesFragment;
 import de.deliveryroutenavigator.organicmaps.places.SearchResultViewModel;
+import de.deliveryroutenavigator.organicmaps.places.navigation.FragmentPlacesNavigator;
 
-public class MainActivity extends AppCompatActivity implements PlacesNavigator {
+public class MainActivity extends AppCompatActivity {
 
     private static final String TAG = MainActivity.class.getSimpleName();
 
@@ -46,6 +45,7 @@ public class MainActivity extends AppCompatActivity implements PlacesNavigator {
     protected void onCreate(final Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         WindowCompat.enableEdgeToEdge(getWindow());
+        SearchResultViewModel.of(this).fragmentPlacesNavigator = FragmentPlacesNavigator.of(this, R.id.search_fragment_container);
         LocationPermissionRequester.requestLocationPermission(
                 new LocationPermissionRequester.LocationPermissionCallback() {
 
@@ -93,23 +93,6 @@ public class MainActivity extends AppCompatActivity implements PlacesNavigator {
     protected void onPause() {
         getOrganicMaps().getLocationHelper().stop();
         super.onPause();
-    }
-
-    @Override
-    public void openSearchPlaces() {
-        this
-                .getSupportFragmentManager()
-                .beginTransaction()
-                .replace(R.id.search_fragment_container, new SearchPlacesFragment())
-                .addToBackStack(null)
-                .commit();
-    }
-
-    @Override
-    public void closeSearchPlaces() {
-        if (getSupportFragmentManager().getBackStackEntryCount() > 0) {
-            getSupportFragmentManager().popBackStack();
-        }
     }
 
     private OrganicMaps getOrganicMaps() {

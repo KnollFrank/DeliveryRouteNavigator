@@ -27,13 +27,10 @@ public class StopOverviewFragment extends Fragment {
     @Override
     public void onViewCreated(final @NonNull View view, final @Nullable Bundle savedInstanceState) {
         super.onViewCreated(view, savedInstanceState);
+        final SearchResultViewModel searchResultViewModel = SearchResultViewModel.of(requireActivity());
         binding.btnAddStop.setOnClickListener(
-                _view -> {
-                    if (requireActivity() instanceof final PlacesNavigator navigator) {
-                        navigator.openSearchPlaces();
-                    }
-                });
-        SearchResultViewModel.of(requireActivity()).getSelectedSearchResult().observe(
+                _view -> searchResultViewModel.fragmentPlacesNavigator.openSearchPlaces());
+        searchResultViewModel.getSelectedSearchResult().observe(
                 getViewLifecycleOwner(),
                 searchResult -> {
                     binding.tvSelectedStop.setText(searchResult.getTitle(requireContext()));

@@ -42,10 +42,9 @@ public class SearchPlacesFragment extends Fragment {
         adapter =
                 new PlacesSearchAdapter(
                         searchResult -> {
-                            SearchResultViewModel.of(requireActivity()).selectSearchResult(searchResult);
-                            if (requireActivity() instanceof final PlacesNavigator navigator) {
-                                navigator.closeSearchPlaces();
-                            }
+                            final SearchResultViewModel searchResultViewModel = SearchResultViewModel.of(requireActivity());
+                            searchResultViewModel.selectSearchResult(searchResult);
+                            searchResultViewModel.fragmentPlacesNavigator.goBack();
                         });
         recyclerView.setAdapter(adapter);
         view
