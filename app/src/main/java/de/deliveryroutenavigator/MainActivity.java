@@ -19,19 +19,16 @@ import java.util.StringJoiner;
 
 import app.organicmaps.sdk.Map;
 import app.organicmaps.sdk.MapController;
-import app.organicmaps.sdk.MapRenderingListener;
 import app.organicmaps.sdk.OrganicMaps;
 import app.organicmaps.sdk.downloader.MapManager;
-import app.organicmaps.sdk.location.LocationHelper;
 import app.organicmaps.sdk.location.LocationState;
-import app.organicmaps.sdk.location.SensorHelper;
-import app.organicmaps.sdk.location.SensorListener;
 import app.organicmaps.sdk.util.log.Logger;
 import de.deliveryroutenavigator.common.PixelConverter;
 import de.deliveryroutenavigator.common.location.LocationPermissionRequester;
 import de.deliveryroutenavigator.common.location.LocationProvider;
 import de.deliveryroutenavigator.databinding.ActivityMainBinding;
 import de.deliveryroutenavigator.organicmaps.CountryId;
+import de.deliveryroutenavigator.organicmaps.LocationAndCompassTracker;
 import de.deliveryroutenavigator.organicmaps.MapDownloader;
 import de.deliveryroutenavigator.organicmaps.OrganicMapsInitializer;
 import de.deliveryroutenavigator.organicmaps.StorageCallback;
@@ -57,17 +54,16 @@ public class MainActivity extends AppCompatActivity {
                                 organicMaps -> {
                                     final ActivityMainBinding binding = ActivityMainBinding.inflate(getLayoutInflater());
                                     setContentView(binding.getRoot());
+                                    final LocationAndCompassTracker tracking =
+                                            new LocationAndCompassTracker(
+                                                    organicMaps.getLocationHelper(),
+                                                    organicMaps.getSensorHelper(),
+                                                    getLifecycle());
                                     final MapController mapController =
                                             new MapController(
                                                     binding.map,
                                                     organicMaps.getLocationHelper(),
-                                                    new MapRenderingListener() {
-
-                                                        @Override
-                                                        public void onRenderingInitializationFinished() {
-                                                            startLocationTracking(organicMaps.getLocationHelper());
-                                                        }
-                                                    },
+                                                    tracking,
                                                     new Map.CallbackUnsupported() {
 
                                                         @Override
@@ -75,8 +71,8 @@ public class MainActivity extends AppCompatActivity {
                                                         }
                                                     },
                                                     false);
-                                    forwardOnCompassUpdatedToMap(organicMaps.getSensorHelper());
                                     getLifecycle().addObserver(mapController);
+                                    getLifecycle().addObserver(tracking);
                                     configureUI(binding, mapController);
                                     downloadMap(Runnables.doNothing());
                                 });
@@ -88,12 +84,6 @@ public class MainActivity extends AppCompatActivity {
                     }
                 },
                 this);
-    }
-
-    @Override
-    protected void onPause() {
-        getOrganicMaps().getLocationHelper().stop();
-        super.onPause();
     }
 
     private OrganicMaps getOrganicMaps() {
@@ -149,26 +139,6 @@ public class MainActivity extends AppCompatActivity {
                                         }
                                     });
                         });
-    }
-
-    private static void forwardOnCompassUpdatedToMap(final SensorHelper sensorHelper) {
-        sensorHelper.addListener(
-                new SensorListener() {
-
-                    @Override
-                    public void onCompassUpdated(final double north) {
-                        if (Map.isEngineCreated()) {
-                            Map.onCompassUpdated(north, false);
-                        }
-                    }
-                });
-    }
-
-    private static void startLocationTracking(final LocationHelper locationHelper) {
-        locationHelper.resumeLocationInForeground();
-        if (LocationState.getMode() == LocationState.NOT_FOLLOW_NO_POSITION) {
-            LocationState.nativeSwitchToNextMode();
-        }
     }
 
     private void configureUI(final ActivityMainBinding binding,
