@@ -1,69 +1,103 @@
 package de.deliveryroutenavigator.organicmaps.routing;
 
-import java.util.List;
+import android.util.Range;
 
-import app.organicmaps.sdk.Framework;
+import java.util.List;
+import java.util.function.Function;
+
 import app.organicmaps.sdk.bookmarks.data.MapObject;
+import app.organicmaps.sdk.location.LatLon;
+import de.deliveryroutenavigator.organicmaps.sdk.FrameworkHelper;
 
 public class ZoomHelper {
 
-    // FK-TODO: refactor
     public static void zoomToFitAllStops(final List<MapObject> stops) {
         if (stops.isEmpty()) {
             return;
         }
-
-        if (stops.size() == 1) {
-            MapObject stop = stops.get(0);
-            Framework.nativeSetViewportCenter(stop.getLat(), stop.getLon(), 15);
-            return;
-        }
-
-        // 1. Bounding Box (Min/Max Koordinaten) ermitteln
-        double minLat = Double.MAX_VALUE;
-        double maxLat = -Double.MAX_VALUE;
-        double minLon = Double.MAX_VALUE;
-        double maxLon = -Double.MAX_VALUE;
-
-        for (MapObject stop : stops) {
-            minLat = Math.min(minLat, stop.getLat());
-            maxLat = Math.max(maxLat, stop.getLat());
-            minLon = Math.min(minLon, stop.getLon());
-            maxLon = Math.max(maxLon, stop.getLon());
-        }
-
-        // 2. Mittelpunkt berechnen
-        double centerLat = (minLat + maxLat) / 2.0;
-        double centerLon = (minLon + maxLon) / 2.0;
-
-        // 3. Ausdehnung (Span) berechnen
-        double latSpan = maxLat - minLat;
-        double lonSpan = maxLon - minLon;
-        double maxSpan = Math.max(latSpan, lonSpan);
-
-        // 4. Dynamischen Zoom-Level basierend auf der Spanne ermitteln
-        int zoom = 15;
-        if (maxSpan > 10.0) zoom = 5;
-        else if (maxSpan > 5.0) zoom = 6;
-        else if (maxSpan > 2.0) zoom = 7;
-        else if (maxSpan > 1.0) zoom = 8;
-        else if (maxSpan > 0.5) zoom = 9;
-        else if (maxSpan > 0.2) zoom = 10;
-        else if (maxSpan > 0.1) zoom = 11;
-        else if (maxSpan > 0.05) zoom = 12;
-        else if (maxSpan > 0.02) zoom = 13;
-        else if (maxSpan > 0.01) zoom = 14;
-        else if (maxSpan > 0.005) zoom = 15;
-        else zoom = 16;
-
-        // 5. Karte zentrieren und zoomen
-        Framework.nativeSetViewportCenter(centerLat, centerLon, zoom);
+        final MinMax minMax = getMinMax(stops);
+        FrameworkHelper.nativeSetViewportCenter(
+                minMax.getCenter(),
+                getZoom(getMaxSpan(minMax)));
     }
 
     public static void zoomToFitStop(final MapObject stop) {
-        Framework.nativeSetViewportCenter(
-                stop.getLat(),
-                stop.getLon(),
+        FrameworkHelper.nativeSetViewportCenter(
+                new LatLon(stop.getLat(), stop.getLon()),
                 15);
+    }
+
+    private record MinMax(LatLon min, LatLon max) {
+
+        public LatLon getCenter() {
+            return new LatLon(
+                    getCenter(min.lat(), max.lat()),
+                    getCenter(min.lon(), max.lon()));
+        }
+
+        private static double getCenter(final double x, final double y) {
+            return (x + y) / 2.0;
+        }
+    }
+
+    private static MinMax getMinMax(final List<MapObject> stops) {
+        final List<LatLon> latLons = getLatLons(stops);
+        final Range<Double> latRange = getRange(map(latLons, LatLon::lat));
+        final Range<Double> lonRange = getRange(map(latLons, LatLon::lon));
+        return new MinMax(
+                new LatLon(latRange.getLower(), lonRange.getLower()),
+                new LatLon(latRange.getUpper(), lonRange.getUpper()));
+    }
+
+    private static List<LatLon> getLatLons(final List<MapObject> stops) {
+        return stops
+                .stream()
+                .map(stop -> new LatLon(stop.getLat(), stop.getLon()))
+                .toList();
+    }
+
+    private static List<Double> map(final List<LatLon> latLons,
+                                    final Function<LatLon, Double> mapper) {
+        return latLons.stream().map(mapper).toList();
+    }
+
+    private static Range<Double> getRange(final List<Double> doubles) {
+        return Range.create(
+                doubles.stream().min(Double::compareTo).orElseThrow(),
+                doubles.stream().max(Double::compareTo).orElseThrow());
+    }
+
+    private static int getZoom(final double latOrLonSpan) {
+        if (latOrLonSpan > 10.0) {
+            return 5;
+        } else if (latOrLonSpan > 5.0) {
+            return 6;
+        } else if (latOrLonSpan > 2.0) {
+            return 7;
+        } else if (latOrLonSpan > 1.0) {
+            return 8;
+        } else if (latOrLonSpan > 0.5) {
+            return 9;
+        } else if (latOrLonSpan > 0.2) {
+            return 10;
+        } else if (latOrLonSpan > 0.1) {
+            return 11;
+        } else if (latOrLonSpan > 0.05) {
+            return 12;
+        } else if (latOrLonSpan > 0.02) {
+            return 13;
+        } else if (latOrLonSpan > 0.01) {
+            return 14;
+        } else if (latOrLonSpan > 0.005) {
+            return 15;
+        } else {
+            return 16;
+        }
+    }
+
+    private static double getMaxSpan(final MinMax minMax) {
+        return Math.max(
+                minMax.max().lat() - minMax.min().lat(),
+                minMax.max().lon() - minMax.min().lon());
     }
 }
