@@ -11,7 +11,7 @@ import java.util.List;
 import java.util.function.Consumer;
 
 import app.organicmaps.sdk.search.SearchResult;
-import de.deliveryroutenavigator.R;
+import de.deliveryroutenavigator.databinding.ItemPlaceBinding;
 
 public class PlacesSearchAdapter extends RecyclerView.Adapter<ViewHolder> {
 
@@ -32,9 +32,10 @@ public class PlacesSearchAdapter extends RecyclerView.Adapter<ViewHolder> {
     @Override
     public ViewHolder onCreateViewHolder(final @NonNull ViewGroup parent, final int viewType) {
         return new ViewHolder(
-                LayoutInflater
-                        .from(parent.getContext())
-                        .inflate(R.layout.item_photon_place, parent, false));
+                ItemPlaceBinding.inflate(
+                        LayoutInflater.from(parent.getContext()),
+                        parent,
+                        false));
     }
 
     @Override
