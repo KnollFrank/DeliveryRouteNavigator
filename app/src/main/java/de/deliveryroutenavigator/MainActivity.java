@@ -24,6 +24,8 @@ import app.organicmaps.sdk.OrganicMaps;
 import app.organicmaps.sdk.downloader.MapManager;
 import app.organicmaps.sdk.location.LocationHelper;
 import app.organicmaps.sdk.location.LocationState;
+import app.organicmaps.sdk.location.SensorHelper;
+import app.organicmaps.sdk.location.SensorListener;
 import app.organicmaps.sdk.util.log.Logger;
 import de.deliveryroutenavigator.common.PixelConverter;
 import de.deliveryroutenavigator.common.location.LocationPermissionRequester;
@@ -73,6 +75,7 @@ public class MainActivity extends AppCompatActivity {
                                                         }
                                                     },
                                                     false);
+                                    forwardOnCompassUpdatedToMap(organicMaps.getSensorHelper());
                                     getLifecycle().addObserver(mapController);
                                     configureUI(binding, mapController);
                                     downloadMap(Runnables.doNothing());
@@ -148,7 +151,20 @@ public class MainActivity extends AppCompatActivity {
                         });
     }
 
-    private void startLocationTracking(final LocationHelper locationHelper) {
+    private static void forwardOnCompassUpdatedToMap(final SensorHelper sensorHelper) {
+        sensorHelper.addListener(
+                new SensorListener() {
+
+                    @Override
+                    public void onCompassUpdated(final double north) {
+                        if (Map.isEngineCreated()) {
+                            Map.onCompassUpdated(north, false);
+                        }
+                    }
+                });
+    }
+
+    private static void startLocationTracking(final LocationHelper locationHelper) {
         locationHelper.resumeLocationInForeground();
         if (LocationState.getMode() == LocationState.NOT_FOLLOW_NO_POSITION) {
             LocationState.nativeSwitchToNextMode();
