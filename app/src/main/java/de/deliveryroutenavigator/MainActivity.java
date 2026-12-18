@@ -54,7 +54,7 @@ public class MainActivity extends AppCompatActivity {
                                 organicMaps -> {
                                     final ActivityMainBinding binding = ActivityMainBinding.inflate(getLayoutInflater());
                                     setContentView(binding.getRoot());
-                                    final LocationAndCompassTracker tracking =
+                                    final LocationAndCompassTracker locationAndCompassTracker =
                                             new LocationAndCompassTracker(
                                                     organicMaps.getLocationHelper(),
                                                     organicMaps.getSensorHelper(),
@@ -63,7 +63,7 @@ public class MainActivity extends AppCompatActivity {
                                             new MapController(
                                                     binding.map,
                                                     organicMaps.getLocationHelper(),
-                                                    tracking,
+                                                    locationAndCompassTracker,
                                                     new Map.CallbackUnsupported() {
 
                                                         @Override
@@ -72,7 +72,7 @@ public class MainActivity extends AppCompatActivity {
                                                     },
                                                     false);
                                     getLifecycle().addObserver(mapController);
-                                    getLifecycle().addObserver(tracking);
+                                    getLifecycle().addObserver(locationAndCompassTracker);
                                     configureUI(binding, mapController);
                                     downloadMap(Runnables.doNothing());
                                 });
