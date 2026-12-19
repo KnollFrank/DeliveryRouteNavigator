@@ -41,8 +41,9 @@ public class SearchPlacesFragment extends Fragment {
         adapter =
                 new PlacesSearchAdapter(
                         searchResult -> {
-                            final SearchResultViewModel searchResultViewModel = SearchResultViewModel.of(requireActivity());
-                            searchResultViewModel.selectSearchResult(searchResult);
+                            SearchResultViewModel
+                                    .of(requireActivity())
+                                    .selectSearchResult(searchResult);
                             PlacesNavigatorFactory.createPlacesNavigator(this).goBack();
                         });
         binding.recyclerViewSuggestions.setAdapter(adapter);

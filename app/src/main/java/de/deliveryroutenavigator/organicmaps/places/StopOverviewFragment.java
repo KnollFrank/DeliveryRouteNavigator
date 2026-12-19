@@ -37,24 +37,26 @@ public class StopOverviewFragment extends Fragment {
     @Override
     public void onViewCreated(final @NonNull View view, final @Nullable Bundle savedInstanceState) {
         super.onViewCreated(view, savedInstanceState);
-        final SearchResultViewModel searchResultViewModel = SearchResultViewModel.of(requireActivity());
         binding.btnAddStop.setOnClickListener(
                 _view -> PlacesNavigatorFactory.createPlacesNavigator(this).openSearchPlaces());
-        searchResultViewModel.getSelectedSearchResult().observe(
-                getViewLifecycleOwner(),
-                searchResult -> {
-                    binding.tvSelectedStop.setText(searchResult.getTitle(requireContext()));
-                    binding.tvSelectedStop.setVisibility(View.VISIBLE);
-                    stops.add(
-                            MapObject.createMapObject(
-                                    MapObject.SEARCH,
-                                    searchResult.name,
-                                    searchResult.description != null ? searchResult.description.localizedFeatureType : "",
-                                    searchResult.lat,
-                                    searchResult.lon));
-                    Routes.setRouteOnMap(stops);
-                    ZoomHelper.zoomToFitAllStops(stops);
-                });
+        SearchResultViewModel
+                .of(requireActivity())
+                .getSelectedSearchResult()
+                .observe(
+                        getViewLifecycleOwner(),
+                        searchResult -> {
+                            binding.tvSelectedStop.setText(searchResult.getTitle(requireContext()));
+                            binding.tvSelectedStop.setVisibility(View.VISIBLE);
+                            stops.add(
+                                    MapObject.createMapObject(
+                                            MapObject.SEARCH,
+                                            searchResult.name,
+                                            searchResult.description != null ? searchResult.description.localizedFeatureType : "",
+                                            searchResult.lat,
+                                            searchResult.lon));
+                            Routes.setRouteOnMap(stops);
+                            ZoomHelper.zoomToFitAllStops(stops);
+                        });
     }
 
     @Override

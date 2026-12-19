@@ -155,8 +155,11 @@ public class MainActivity extends AppCompatActivity {
                 view -> LocationState.nativeSwitchToNextMode());
         binding.btnBurgerMenu.setOnClickListener(
                 view -> binding.drawerLayout.open());
-        SearchResultViewModel.of(this).getSelectedSearchResult().observe(
-                this,
-                searchResult -> Log.i(TAG, searchResult.getTitle(this) + " selected"));
+        SearchResultViewModel
+                .of(this)
+                .getSelectedSearchResult()
+                .observe(
+                        this,
+                        searchResult -> Log.i(TAG, searchResult.getTitle(this) + " selected"));
     }
 }
