@@ -11,6 +11,7 @@ import androidx.fragment.app.Fragment;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.stream.Collectors;
 
 import app.organicmaps.sdk.bookmarks.data.MapObject;
 import de.deliveryroutenavigator.common.Lists;
@@ -22,6 +23,7 @@ import de.deliveryroutenavigator.organicmaps.routing.ZoomHelper;
 public class StopOverviewFragment extends Fragment {
 
     private FragmentStopOverviewBinding binding;
+    private final List<MapObject> stops = new ArrayList<>();
 
     @Nullable
     @Override
@@ -31,8 +33,6 @@ public class StopOverviewFragment extends Fragment {
         binding = FragmentStopOverviewBinding.inflate(inflater, container, false);
         return binding.getRoot();
     }
-
-    private final List<MapObject> stops = new ArrayList<>();
 
     @Override
     public void onViewCreated(final @NonNull View view, final @Nullable Bundle savedInstanceState) {
@@ -54,6 +54,8 @@ public class StopOverviewFragment extends Fragment {
                                             searchResult.description != null ? searchResult.description.localizedFeatureType : "",
                                             searchResult.lat,
                                             searchResult.lon));
+                            binding.tvAllStops.setText(toString(stops));
+                            binding.tvAllStops.setVisibility(View.VISIBLE);
                             Routes.setRouteOnMap(stops);
                             ZoomHelper.zoomToFitAllStops(stops);
                         });
@@ -67,5 +69,12 @@ public class StopOverviewFragment extends Fragment {
 
     private static void zoomToFitLatestStop(final List<MapObject> stops) {
         Lists.getLast(stops).ifPresent(ZoomHelper::zoomToFitStop);
+    }
+
+    private static String toString(final List<MapObject> stops) {
+        return stops
+                .stream()
+                .map(MapObject::getTitle)
+                .collect(Collectors.joining(", "));
     }
 }

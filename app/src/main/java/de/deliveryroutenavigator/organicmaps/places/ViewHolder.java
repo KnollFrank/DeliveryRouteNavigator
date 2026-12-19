@@ -33,7 +33,10 @@ class ViewHolder extends RecyclerView.ViewHolder {
     }
 
     private static Spannable getFormattedAddress(final SearchResult searchResult) {
-        final String address = searchResult.description != null ? searchResult.description.region : "?";
+        final String address =
+                searchResult.description != null ?
+                        searchResult.description.region :
+                        "?";
         final SpannableStringBuilder builder = new SpannableStringBuilder(address);
         searchResult.formatText(builder, searchResult.descHighlightRanges);
         return builder;
