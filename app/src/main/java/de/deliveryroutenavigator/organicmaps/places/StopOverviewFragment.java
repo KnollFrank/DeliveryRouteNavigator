@@ -26,8 +26,6 @@ public class StopOverviewFragment extends Fragment {
     private FragmentStopOverviewBinding binding;
     private final List<MapObject> stops = new ArrayList<>();
 
-    private static final String REQUEST_KEY_SEARCH_RESULT = "request_key_search_result";
-
     @Nullable
     @Override
     public View onCreateView(final @NonNull LayoutInflater inflater,
@@ -40,22 +38,25 @@ public class StopOverviewFragment extends Fragment {
     @Override
     public void onViewCreated(final @NonNull View view, final @Nullable Bundle savedInstanceState) {
         super.onViewCreated(view, savedInstanceState);
-        getParentFragmentManager().setFragmentResultListener(
-                REQUEST_KEY_SEARCH_RESULT,
-                getViewLifecycleOwner(),
-                new FragmentResultListener() {
+        {
+            final String requestKeySearchResult = "request_key_search_result";
+            getParentFragmentManager().setFragmentResultListener(
+                    requestKeySearchResult,
+                    getViewLifecycleOwner(),
+                    new FragmentResultListener() {
 
-                    @Override
-                    public void onFragmentResult(@NonNull final String requestKey, @NonNull final Bundle bundle) {
-                        getParentFragmentManager().clearFragmentResult(requestKey);
-                        onSearchResultSelected(SearchPlacesResultHelper.bundleToMapObject(bundle));
-                    }
-                });
-        binding.btnAddStop.setOnClickListener(
-                _view ->
-                        PlacesNavigatorProvider
-                                .getPlacesNavigator(this)
-                                .openSearchPlaces(REQUEST_KEY_SEARCH_RESULT));
+                        @Override
+                        public void onFragmentResult(@NonNull final String requestKey, @NonNull final Bundle bundle) {
+                            getParentFragmentManager().clearFragmentResult(requestKey);
+                            onSearchResultSelected(SearchPlacesResultHelper.bundleToMapObject(bundle));
+                        }
+                    });
+            binding.btnAddStop.setOnClickListener(
+                    _view ->
+                            PlacesNavigatorProvider
+                                    .getPlacesNavigator(this)
+                                    .openSearchPlaces(requestKeySearchResult));
+        }
     }
 
     private void onSearchResultSelected(final MapObject searchResult) {
