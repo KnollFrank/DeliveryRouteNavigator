@@ -59,6 +59,12 @@ public class StopOverviewFragment extends Fragment {
         }
     }
 
+    @Override
+    public void onDestroyView() {
+        super.onDestroyView();
+        binding = null;
+    }
+
     private void onSearchResultSelected(final MapObject searchResult) {
         stops.add(searchResult);
         renderSelectedStop(searchResult);
@@ -75,12 +81,6 @@ public class StopOverviewFragment extends Fragment {
         binding.tvAllStops.setVisibility(View.VISIBLE);
         Routes.setRouteOnMap(stops);
         ZoomHelper.zoomToFitAllStops(stops);
-    }
-
-    @Override
-    public void onDestroyView() {
-        super.onDestroyView();
-        binding = null;
     }
 
     private static void zoomToFitLatestStop(final List<MapObject> stops) {
