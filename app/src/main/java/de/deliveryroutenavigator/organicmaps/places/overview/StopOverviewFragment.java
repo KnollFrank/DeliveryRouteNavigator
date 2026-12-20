@@ -9,10 +9,11 @@ import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.fragment.app.Fragment;
 import androidx.fragment.app.FragmentResultListener;
+import androidx.recyclerview.widget.LinearLayoutManager;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.stream.Collectors;
+import java.util.function.Consumer;
 
 import app.organicmaps.sdk.bookmarks.data.MapObject;
 import de.deliveryroutenavigator.common.Lists;
@@ -41,25 +42,18 @@ public class StopOverviewFragment extends Fragment {
     @Override
     public void onViewCreated(final @NonNull View view, final @Nullable Bundle savedInstanceState) {
         super.onViewCreated(view, savedInstanceState);
-        {
-            final String requestKeySearchResult = "request_key_search_result";
-            getParentFragmentManager().setFragmentResultListener(
-                    requestKeySearchResult,
-                    getViewLifecycleOwner(),
-                    new FragmentResultListener() {
-
-                        @Override
-                        public void onFragmentResult(@NonNull final String requestKey, @NonNull final Bundle bundle) {
-                            getParentFragmentManager().clearFragmentResult(requestKey);
-                            onSearchResultSelected(SearchPlacesResultHelper.bundleToMapObject(bundle));
-                        }
-                    });
-            binding.btnAddStop.setOnClickListener(
-                    _view ->
-                            PlacesNavigatorProvider
-                                    .getPlacesNavigator(this)
-                                    .openSearchPlaces(requestKeySearchResult));
-        }
+        final StopsAdapter stopsAdapter = new StopsAdapter();
+        final String requestKeySearchResult = "request_key_search_result";
+        binding.recyclerViewStops.setLayoutManager(new LinearLayoutManager(requireContext()));
+        binding.recyclerViewStops.setAdapter(stopsAdapter);
+        binding.btnAddStop.setOnClickListener(
+                _view ->
+                        PlacesNavigatorProvider
+                                .getPlacesNavigator(this)
+                                .openSearchPlaces(requestKeySearchResult));
+        setFragmentResultListener(
+                searchResult -> onSearchResultSelected(searchResult, stopsAdapter),
+                requestKeySearchResult);
     }
 
     @Override
@@ -68,42 +62,35 @@ public class StopOverviewFragment extends Fragment {
         binding = null;
     }
 
-    private void onSearchResultSelected(final MapObject searchResult) {
+    private void setFragmentResultListener(final Consumer<MapObject> onSearchResultSelected,
+                                           final String requestKeySearchResult) {
+        getParentFragmentManager().setFragmentResultListener(
+                requestKeySearchResult,
+                getViewLifecycleOwner(),
+                new FragmentResultListener() {
+
+                    @Override
+                    public void onFragmentResult(@NonNull final String requestKey, @NonNull final Bundle bundle) {
+                        getParentFragmentManager().clearFragmentResult(requestKey);
+                        onSearchResultSelected.accept(SearchPlacesResultHelper.bundleToMapObject(bundle));
+                    }
+                });
+    }
+
+    private void onSearchResultSelected(final MapObject searchResult, final StopsAdapter stopsAdapter) {
         stops.add(searchResult);
-        renderSelectedStop(searchResult);
-        renderAllStops(stops);
-        RoutePreviewDialog.show(
+        Routes.setRouteOnMap(stops);
+        ZoomHelper.zoomToFitAllStops(stops);
+        stopsAdapter.setRoute(
                 new Route(
                         stops
                                 .stream()
                                 .map(Stop::new)
                                 .toList()),
-                OptimizationType.ANY_DESTINATION,
-                route -> {
-                },
-                requireContext());
-    }
-
-    private void renderSelectedStop(final MapObject stop) {
-        binding.tvSelectedStop.setText(stop.getTitle());
-        binding.tvSelectedStop.setVisibility(View.VISIBLE);
-    }
-
-    private void renderAllStops(final List<MapObject> stops) {
-        binding.tvAllStops.setText(toString(stops));
-        binding.tvAllStops.setVisibility(View.VISIBLE);
-        Routes.setRouteOnMap(stops);
-        ZoomHelper.zoomToFitAllStops(stops);
+                OptimizationType.ANY_DESTINATION);
     }
 
     private static void zoomToFitLatestStop(final List<MapObject> stops) {
         Lists.getLast(stops).ifPresent(ZoomHelper::zoomToFitStop);
-    }
-
-    private static String toString(final List<MapObject> stops) {
-        return stops
-                .stream()
-                .map(MapObject::getTitle)
-                .collect(Collectors.joining(", "));
     }
 }
