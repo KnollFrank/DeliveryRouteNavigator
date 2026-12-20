@@ -5,4 +5,7 @@
     <string name="main_menu">Hauptmenü</string>
     <string name="search">Suchen</string>
     <string name="add_stop">Add Stop</string>
+    <string name="route_preview_title">Route Preview</string>
+    <string name="ok">OK</string>
+    <string name="cancel">Cancel</string>
 </resources>

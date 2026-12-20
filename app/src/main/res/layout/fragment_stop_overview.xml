@@ -5,7 +5,7 @@
     android:layout_height="wrap_content"
     android:orientation="vertical"
     android:padding="16dp"
-    tools:context=".organicmaps.places.StopOverviewFragment">
+    tools:context=".organicmaps.places.overview.StopOverviewFragment">
 
     <com.google.android.material.button.MaterialButton
         android:id="@+id/btn_add_stop"

@@ -1,4 +1,4 @@
-package de.deliveryroutenavigator.organicmaps.places;
+package de.deliveryroutenavigator.organicmaps.places.search;
 
 import android.os.Bundle;
 
@@ -6,7 +6,7 @@ import androidx.core.os.BundleCompat;
 
 import app.organicmaps.sdk.bookmarks.data.MapObject;
 
-class SearchPlacesResultHelper {
+public class SearchPlacesResultHelper {
 
     private static final String BUNDLE_SEARCH_RESULT = "bundle_search_result";
 

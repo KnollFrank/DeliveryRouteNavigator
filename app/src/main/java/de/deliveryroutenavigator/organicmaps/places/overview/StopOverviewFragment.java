@@ -1,4 +1,4 @@
-package de.deliveryroutenavigator.organicmaps.places;
+package de.deliveryroutenavigator.organicmaps.places.overview;
 
 import android.os.Bundle;
 import android.view.LayoutInflater;
@@ -18,7 +18,10 @@ import app.organicmaps.sdk.bookmarks.data.MapObject;
 import de.deliveryroutenavigator.common.Lists;
 import de.deliveryroutenavigator.databinding.FragmentStopOverviewBinding;
 import de.deliveryroutenavigator.organicmaps.places.navigation.PlacesNavigatorProvider;
+import de.deliveryroutenavigator.organicmaps.places.search.SearchPlacesResultHelper;
+import de.deliveryroutenavigator.organicmaps.routing.Route;
 import de.deliveryroutenavigator.organicmaps.routing.Routes;
+import de.deliveryroutenavigator.organicmaps.routing.Stop;
 import de.deliveryroutenavigator.organicmaps.routing.ZoomHelper;
 
 public class StopOverviewFragment extends Fragment {
@@ -69,6 +72,16 @@ public class StopOverviewFragment extends Fragment {
         stops.add(searchResult);
         renderSelectedStop(searchResult);
         renderAllStops(stops);
+        RoutePreviewDialog.show(
+                new Route(
+                        stops
+                                .stream()
+                                .map(Stop::new)
+                                .toList()),
+                OptimizationType.ANY_DESTINATION,
+                route -> {
+                },
+                requireContext());
     }
 
     private void renderSelectedStop(final MapObject stop) {

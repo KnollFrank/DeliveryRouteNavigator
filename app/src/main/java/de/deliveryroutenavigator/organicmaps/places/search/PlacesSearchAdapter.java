@@ -1,4 +1,4 @@
-package de.deliveryroutenavigator.organicmaps.places;
+package de.deliveryroutenavigator.organicmaps.places.search;
 
 import android.view.LayoutInflater;
 import android.view.ViewGroup;
@@ -13,7 +13,7 @@ import java.util.function.Consumer;
 import app.organicmaps.sdk.search.SearchResult;
 import de.deliveryroutenavigator.databinding.ItemPlaceBinding;
 
-public class PlacesSearchAdapter extends RecyclerView.Adapter<ViewHolder> {
+class PlacesSearchAdapter extends RecyclerView.Adapter<ViewHolder> {
 
     private final List<SearchResult> searchResults = new ArrayList<>();
     private final Consumer<SearchResult> onSearchResultClickedListener;

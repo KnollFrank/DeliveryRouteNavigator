@@ -1,4 +1,4 @@
-package de.deliveryroutenavigator.organicmaps.places;
+package de.deliveryroutenavigator.organicmaps.places.search;
 
 import android.text.Spannable;
 import android.text.SpannableStringBuilder;
