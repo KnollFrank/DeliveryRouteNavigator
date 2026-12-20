@@ -11,7 +11,25 @@ import de.deliveryroutenavigator.organicmaps.sdk.FrameworkHelper;
 
 public class ZoomHelper {
 
-    public static void zoomToFitAllStops(final List<MapObject> stops) {
+    public static void zoomToFitRoute(final Route route) {
+        zoomToFitStops(getMapObjects(route));
+    }
+
+    public static void zoomToFitStop(final Stop stop) {
+        FrameworkHelper.nativeSetViewportCenter(
+                new LatLon(stop.mapObject().getLat(), stop.mapObject().getLon()),
+                15);
+    }
+
+    private static List<MapObject> getMapObjects(final Route route) {
+        return route
+                .stops()
+                .stream()
+                .map(Stop::mapObject)
+                .toList();
+    }
+
+    private static void zoomToFitStops(final List<MapObject> stops) {
         if (stops.isEmpty()) {
             return;
         }
@@ -19,12 +37,6 @@ public class ZoomHelper {
         FrameworkHelper.nativeSetViewportCenter(
                 minMax.getCenter(),
                 getZoom(getMaxSpan(minMax)));
-    }
-
-    public static void zoomToFitStop(final MapObject stop) {
-        FrameworkHelper.nativeSetViewportCenter(
-                new LatLon(stop.getLat(), stop.getLon()),
-                15);
     }
 
     private record MinMax(LatLon min, LatLon max) {

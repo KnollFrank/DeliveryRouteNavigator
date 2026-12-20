@@ -11,7 +11,6 @@ import androidx.fragment.app.Fragment;
 import androidx.fragment.app.FragmentResultListener;
 import androidx.recyclerview.widget.LinearLayoutManager;
 
-import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Consumer;
 
@@ -28,7 +27,7 @@ import de.deliveryroutenavigator.organicmaps.routing.ZoomHelper;
 public class StopOverviewFragment extends Fragment {
 
     private FragmentStopOverviewBinding binding;
-    private final List<MapObject> stops = new ArrayList<>();
+    private Route route = new Route(List.of());
 
     @Nullable
     @Override
@@ -78,19 +77,17 @@ public class StopOverviewFragment extends Fragment {
     }
 
     private void onSearchResultSelected(final MapObject searchResult, final StopsAdapter stopsAdapter) {
-        stops.add(searchResult);
-        Routes.setRouteOnMap(stops);
-        ZoomHelper.zoomToFitAllStops(stops);
-        stopsAdapter.setRoute(
-                new Route(
-                        stops
-                                .stream()
-                                .map(Stop::new)
-                                .toList()),
-                OptimizationType.ANY_DESTINATION);
+        route = concat(route, new Stop(searchResult));
+        Routes.setRouteOnMap(route);
+        ZoomHelper.zoomToFitRoute(route);
+        stopsAdapter.setRoute(route, OptimizationType.ANY_DESTINATION);
     }
 
-    private static void zoomToFitLatestStop(final List<MapObject> stops) {
+    private static Route concat(final Route route, final Stop stop) {
+        return new Route(Lists.concat(route.stops(), stop));
+    }
+
+    private static void zoomToFitLatestStop(final List<Stop> stops) {
         Lists.getLast(stops).ifPresent(ZoomHelper::zoomToFitStop);
     }
 }

@@ -12,11 +12,22 @@ public class Routes {
     private Routes() {
     }
 
-    // FK-TODO: refactor
-    public static void setRouteOnMap(final List<MapObject> stops) {
+    public static void setRouteOnMap(final Route route) {
+        setStopsOnMap(route.stops());
+    }
+
+    private static void setStopsOnMap(final List<Stop> stops) {
         Framework.nativeRemoveRoutePoints();
+        nativeAddRoutePoints(stops);
+        if (stops.size() >= 2) {
+            RoutingController.get().launchPlanning();
+            RoutingController.get().checkAndBuildRoute();
+        }
+    }
+
+    private static void nativeAddRoutePoints(final List<Stop> stops) {
         for (int i = 0; i < stops.size(); i++) {
-            final MapObject stop = stops.get(i);
+            final MapObject stop = stops.get(i).mapObject();
             Framework.nativeAddRoutePoint(
                     stop.getTitle(),
                     stop.getSubtitle(),
@@ -25,10 +36,6 @@ public class Routes {
                     stop.getLat(),
                     stop.getLon(),
                     false);
-        }
-        if (stops.size() >= 2) {
-            RoutingController.get().launchPlanning();
-            RoutingController.get().checkAndBuildRoute();
         }
     }
 
