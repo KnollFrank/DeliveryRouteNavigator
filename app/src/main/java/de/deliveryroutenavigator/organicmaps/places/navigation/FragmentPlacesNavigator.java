@@ -10,17 +10,17 @@ class FragmentPlacesNavigator implements PlacesNavigator {
     private final FragmentManager fragmentManager;
     private final @IdRes int containerId;
 
-    public FragmentPlacesNavigator(final FragmentManager fragmentManager, final @IdRes int containerId) {
+    public FragmentPlacesNavigator(final FragmentManager fragmentManager,
+                                   final @IdRes int containerId) {
         this.fragmentManager = fragmentManager;
         this.containerId = containerId;
     }
 
     @Override
-    public void openSearchPlaces() {
-        this
-                .fragmentManager
+    public void openSearchPlaces(final String requestKey) {
+        fragmentManager
                 .beginTransaction()
-                .replace(containerId, new SearchPlacesFragment())
+                .replace(containerId, SearchPlacesFragment.newInstance(requestKey))
                 .addToBackStack(null)
                 .commit();
     }

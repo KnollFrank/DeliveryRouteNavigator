@@ -8,6 +8,7 @@ import android.view.ViewGroup;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.fragment.app.Fragment;
+import androidx.fragment.app.FragmentResultListener;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -16,7 +17,7 @@ import java.util.stream.Collectors;
 import app.organicmaps.sdk.bookmarks.data.MapObject;
 import de.deliveryroutenavigator.common.Lists;
 import de.deliveryroutenavigator.databinding.FragmentStopOverviewBinding;
-import de.deliveryroutenavigator.organicmaps.places.navigation.PlacesNavigatorFactory;
+import de.deliveryroutenavigator.organicmaps.places.navigation.PlacesNavigatorProvider;
 import de.deliveryroutenavigator.organicmaps.routing.Routes;
 import de.deliveryroutenavigator.organicmaps.routing.ZoomHelper;
 
@@ -24,6 +25,8 @@ public class StopOverviewFragment extends Fragment {
 
     private FragmentStopOverviewBinding binding;
     private final List<MapObject> stops = new ArrayList<>();
+
+    private static final String REQUEST_KEY_SEARCH_RESULT = "request_key_search_result";
 
     @Nullable
     @Override
@@ -37,28 +40,40 @@ public class StopOverviewFragment extends Fragment {
     @Override
     public void onViewCreated(final @NonNull View view, final @Nullable Bundle savedInstanceState) {
         super.onViewCreated(view, savedInstanceState);
+        getParentFragmentManager().setFragmentResultListener(
+                REQUEST_KEY_SEARCH_RESULT,
+                getViewLifecycleOwner(),
+                new FragmentResultListener() {
+
+                    @Override
+                    public void onFragmentResult(@NonNull final String requestKey, @NonNull final Bundle bundle) {
+                        getParentFragmentManager().clearFragmentResult(requestKey);
+                        onSearchResultSelected(SearchPlacesResultHelper.bundleToMapObject(bundle));
+                    }
+                });
         binding.btnAddStop.setOnClickListener(
-                _view -> PlacesNavigatorFactory.createPlacesNavigator(this).openSearchPlaces());
-        SearchResultViewModel
-                .of(requireActivity())
-                .getSelectedSearchResult()
-                .observe(
-                        getViewLifecycleOwner(),
-                        searchResult -> {
-                            binding.tvSelectedStop.setText(searchResult.getTitle(requireContext()));
-                            binding.tvSelectedStop.setVisibility(View.VISIBLE);
-                            stops.add(
-                                    MapObject.createMapObject(
-                                            MapObject.SEARCH,
-                                            searchResult.name,
-                                            searchResult.description != null ? searchResult.description.localizedFeatureType : "",
-                                            searchResult.lat,
-                                            searchResult.lon));
-                            binding.tvAllStops.setText(toString(stops));
-                            binding.tvAllStops.setVisibility(View.VISIBLE);
-                            Routes.setRouteOnMap(stops);
-                            ZoomHelper.zoomToFitAllStops(stops);
-                        });
+                _view ->
+                        PlacesNavigatorProvider
+                                .getPlacesNavigator(this)
+                                .openSearchPlaces(REQUEST_KEY_SEARCH_RESULT));
+    }
+
+    private void onSearchResultSelected(final MapObject searchResult) {
+        stops.add(searchResult);
+        renderSelectedStop(searchResult);
+        renderAllStops(stops);
+    }
+
+    private void renderSelectedStop(final MapObject stop) {
+        binding.tvSelectedStop.setText(stop.getTitle());
+        binding.tvSelectedStop.setVisibility(View.VISIBLE);
+    }
+
+    private void renderAllStops(final List<MapObject> stops) {
+        binding.tvAllStops.setText(toString(stops));
+        binding.tvAllStops.setVisibility(View.VISIBLE);
+        Routes.setRouteOnMap(stops);
+        ZoomHelper.zoomToFitAllStops(stops);
     }
 
     @Override

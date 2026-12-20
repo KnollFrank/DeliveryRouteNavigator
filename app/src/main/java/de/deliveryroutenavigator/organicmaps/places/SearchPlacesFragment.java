@@ -15,15 +15,30 @@ import androidx.annotation.Nullable;
 import androidx.fragment.app.Fragment;
 import androidx.recyclerview.widget.LinearLayoutManager;
 
+import java.util.Optional;
+
+import app.organicmaps.sdk.bookmarks.data.MapObject;
+import app.organicmaps.sdk.search.SearchResult;
 import de.deliveryroutenavigator.databinding.FragmentSearchPlacesBinding;
-import de.deliveryroutenavigator.organicmaps.places.navigation.PlacesNavigatorFactory;
+import de.deliveryroutenavigator.organicmaps.places.navigation.PlacesNavigatorProvider;
 
 public class SearchPlacesFragment extends Fragment {
+
+    private static final String ARG_REQUEST_KEY = "arg_request_key";
 
     private FragmentSearchPlacesBinding binding;
     private PlacesSearchAdapter adapter;
     private Runnable searchRunnable;
     private final Handler searchHandler = new Handler(Looper.getMainLooper());
+
+    public static SearchPlacesFragment newInstance(final String requestKey) {
+        final Bundle args = new Bundle();
+        args.putString(ARG_REQUEST_KEY, requestKey);
+
+        final SearchPlacesFragment fragment = new SearchPlacesFragment();
+        fragment.setArguments(args);
+        return fragment;
+    }
 
     @Nullable
     @Override
@@ -41,10 +56,10 @@ public class SearchPlacesFragment extends Fragment {
         adapter =
                 new PlacesSearchAdapter(
                         searchResult -> {
-                            SearchResultViewModel
-                                    .of(requireActivity())
-                                    .selectSearchResult(searchResult);
-                            PlacesNavigatorFactory.createPlacesNavigator(this).goBack();
+                            getParentFragmentManager().setFragmentResult(
+                                    getRequestKey(),
+                                    SearchPlacesResultHelper.mapObjectToBundle(toMapObject(searchResult)));
+                            PlacesNavigatorProvider.getPlacesNavigator(this).goBack();
                         });
         binding.recyclerViewSuggestions.setAdapter(adapter);
         binding.editTextSearch.addTextChangedListener(
@@ -71,8 +86,29 @@ public class SearchPlacesFragment extends Fragment {
                 });
     }
 
+    @Override
+    public void onDestroyView() {
+        Optional.ofNullable(searchRunnable).ifPresent(searchHandler::removeCallbacks);
+        searchRunnable = null;
+        super.onDestroyView();
+        binding = null;
+    }
+
+    private String getRequestKey() {
+        return requireArguments().getString(ARG_REQUEST_KEY);
+    }
+
     @SuppressLint("MissingPermission")
     private void performSearch(final String query) {
         new PlacesSearch(requireContext()).search(query, adapter::setSearchResults);
+    }
+
+    private static MapObject toMapObject(final SearchResult searchResult) {
+        return MapObject.createMapObject(
+                MapObject.SEARCH,
+                searchResult.name,
+                searchResult.description != null ? searchResult.description.localizedFeatureType : "",
+                searchResult.lat,
+                searchResult.lon);
     }
 }

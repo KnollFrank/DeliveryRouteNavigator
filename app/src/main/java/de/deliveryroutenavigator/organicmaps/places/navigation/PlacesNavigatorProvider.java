@@ -6,18 +6,18 @@ import androidx.fragment.app.FragmentActivity;
 
 import de.deliveryroutenavigator.R;
 
-public class PlacesNavigatorFactory {
+public class PlacesNavigatorProvider {
 
     private static final @IdRes int SEARCH_FRAGMENT_CONTAINER = R.id.search_fragment_container;
 
-    private PlacesNavigatorFactory() {
+    private PlacesNavigatorProvider() {
     }
 
-    public static PlacesNavigator createPlacesNavigator(final FragmentActivity activity) {
+    public static PlacesNavigator getPlacesNavigator(final FragmentActivity activity) {
         return new FragmentPlacesNavigator(activity.getSupportFragmentManager(), SEARCH_FRAGMENT_CONTAINER);
     }
 
-    public static PlacesNavigator createPlacesNavigator(final Fragment fragment) {
+    public static PlacesNavigator getPlacesNavigator(final Fragment fragment) {
         return new FragmentPlacesNavigator(fragment.getParentFragmentManager(), SEARCH_FRAGMENT_CONTAINER);
     }
 }
