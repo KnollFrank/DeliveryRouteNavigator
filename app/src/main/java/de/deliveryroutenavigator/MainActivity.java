@@ -174,7 +174,7 @@ public class MainActivity extends AppCompatActivity implements SimulatedNavigati
                                                 getString(R.string.arrival_at_stop, stopArrivalEvent.stopIndex(), stopArrivalEvent.title());
                                 Log.i(TAG, message);
                                 Toast
-                                        .makeText(MainActivity.this, message, Toast.LENGTH_SHORT)
+                                        .makeText(MainActivity.this, message, Toast.LENGTH_LONG)
                                         .show();
                             }
                         });
