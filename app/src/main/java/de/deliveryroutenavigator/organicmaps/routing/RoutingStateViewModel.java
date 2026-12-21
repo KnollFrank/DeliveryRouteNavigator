@@ -14,6 +14,7 @@ public class RoutingStateViewModel extends ViewModel {
     private final MutableLiveData<Boolean> routeReadyForNavigation = new MutableLiveData<>(false);
     private final Set<Integer> notifiedPassedStopIndices = new HashSet<>();
     private boolean simulating;
+    private Route currentRoute;
 
     public static RoutingStateViewModel of(final FragmentActivity activity) {
         return new ViewModelProvider(activity).get(RoutingStateViewModel.class);
@@ -44,5 +45,13 @@ public class RoutingStateViewModel extends ViewModel {
 
     public void clearNotifiedStops() {
         notifiedPassedStopIndices.clear();
+    }
+
+    public void setCurrentRoute(final Route route) {
+        this.currentRoute = route;
+    }
+
+    public Route getCurrentRoute() {
+        return currentRoute;
     }
 }

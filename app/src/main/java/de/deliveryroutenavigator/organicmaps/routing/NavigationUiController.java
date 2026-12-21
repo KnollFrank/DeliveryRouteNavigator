@@ -12,11 +12,13 @@ import androidx.annotation.NonNull;
 import androidx.lifecycle.DefaultLifecycleObserver;
 import androidx.lifecycle.LifecycleOwner;
 
+import java.util.List;
 import java.util.Optional;
 
 import app.organicmaps.sdk.Framework;
 import app.organicmaps.sdk.Map;
 import app.organicmaps.sdk.Router;
+import app.organicmaps.sdk.bookmarks.data.MapObject;
 import app.organicmaps.sdk.location.LocationHelper;
 import app.organicmaps.sdk.location.LocationListener;
 import app.organicmaps.sdk.location.LocationState;
@@ -45,6 +47,7 @@ public class NavigationUiController implements DefaultLifecycleObserver {
     private final StopArrivalListener stopArrivalListener;
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
     private final Runnable navigationTickRunnable = this::handleNavigationTick;
+    private Location currentLocation;
 
     // LocationHelper notifies listeners before calling LocationState.nativeLocationUpdated(),
     // so defer reading native state until after the current fix has been processed.
@@ -56,6 +59,7 @@ public class NavigationUiController implements DefaultLifecycleObserver {
                     if (!RoutingController.get().isNavigating()) {
                         return;
                     }
+                    currentLocation = location;
                     mainHandler.removeCallbacks(navigationTickRunnable);
                     mainHandler.post(navigationTickRunnable);
                 }
@@ -208,12 +212,54 @@ public class NavigationUiController implements DefaultLifecycleObserver {
         final RoutingInfo info = Framework.nativeGetRouteFollowingInfo();
         final boolean arrived = updateNavigationInfo(Optional.ofNullable(info));
 
+        final Route route = routingStateViewModel.getCurrentRoute();
+        if (route != null && currentLocation != null) {
+            checkStopArrivals(route.stops());
+        }
+
         final RouteMarkData[] routePoints = Framework.nativeGetRoutePoints();
         notifyPassedStops(routePoints);
 
         if (arrived || isDestinationReached(info, routePoints)) {
             notifyDestinationIfPending(routePoints);
             stopNavigation();
+        }
+    }
+
+    private void checkStopArrivals(@NonNull final List<Stop> stops) {
+        for (int i = 0; i < stops.size(); i++) {
+            if (i == 0 && stops.size() > 1) {
+                continue;
+            }
+            final Stop stop = stops.get(i);
+            final MapObject mapObject = stop.mapObject();
+            final boolean isFinish = (i == stops.size() - 1);
+
+            final float[] results = new float[1];
+            Location.distanceBetween(
+                    currentLocation.getLatitude(),
+                    currentLocation.getLongitude(),
+                    mapObject.getLat(),
+                    mapObject.getLon(),
+                    results);
+
+            if (results[0] <= 15.0f) {
+                if (routingStateViewModel.markStopNotified(i)) {
+                    final RouteMarkData routeMarkData =
+                            new RouteMarkData(
+                                    mapObject.getTitle(),
+                                    mapObject.getSubtitle(),
+                                    isFinish ? RouteMarkType.Finish : RouteMarkType.Intermediate,
+                                    i,
+                                    true,
+                                    mapObject.isMyPosition(),
+                                    true,
+                                    mapObject.getLat(),
+                                    mapObject.getLon());
+                    stopArrivalListener.onStopArrived(
+                            new StopArrivalEvent(i, routeMarkData, isFinish));
+                }
+            }
         }
     }
 
@@ -239,14 +285,46 @@ public class NavigationUiController implements DefaultLifecycleObserver {
                 }
             }
         }
+        final Route route = routingStateViewModel.getCurrentRoute();
+        if (route != null && !route.stops().isEmpty() && currentLocation != null) {
+            final Stop lastStop = route.stops().get(route.stops().size() - 1);
+            final MapObject finishObj = lastStop.mapObject();
+            final float[] results = new float[1];
+            Location.distanceBetween(
+                    currentLocation.getLatitude(),
+                    currentLocation.getLongitude(),
+                    finishObj.getLat(),
+                    finishObj.getLon(),
+                    results);
+            if (results[0] <= 15.0f) {
+                return true;
+            }
+        }
         if (routePoints != null) {
             for (final RouteMarkData point : routePoints) {
-                if (point.mPointType == RouteMarkType.Finish && point.mIsPassed) {
+                if (point.mPointType == RouteMarkType.Finish && isPointPassed(point)) {
                     return true;
                 }
             }
         }
         return false;
+    }
+
+    private boolean isPointPassed(final RouteMarkData point) {
+        if (point.mIsPassed) {
+            return true;
+        }
+        if (currentLocation == null) {
+            return false;
+        }
+        final float[] results = new float[1];
+        Location.distanceBetween(
+                currentLocation.getLatitude(),
+                currentLocation.getLongitude(),
+                point.mLat,
+                point.mLon,
+                results);
+        return results[0] <= 15.0f;
     }
 
     private void ensureFollowMode() {
@@ -261,7 +339,7 @@ public class NavigationUiController implements DefaultLifecycleObserver {
     private void notifyPassedStops(@NonNull final RouteMarkData[] routePoints) {
         for (int i = 0; i < routePoints.length; i++) {
             final RouteMarkData point = routePoints[i];
-            if (point.mPointType == RouteMarkType.Start || !point.mIsPassed) {
+            if (point.mPointType == RouteMarkType.Start || !isPointPassed(point)) {
                 continue;
             }
             if (routingStateViewModel.markStopNotified(i)) {
@@ -274,7 +352,28 @@ public class NavigationUiController implements DefaultLifecycleObserver {
         }
     }
 
-    private void notifyDestinationIfPending(@NonNull final RouteMarkData[] routePoints) {
+    private void notifyDestinationIfPending(final RouteMarkData[] routePoints) {
+        final Route route = routingStateViewModel.getCurrentRoute();
+        if (route != null && !route.stops().isEmpty()) {
+            final int finishIndex = route.stops().size() - 1;
+            final Stop finishStop = route.stops().get(finishIndex);
+            final MapObject mapObject = finishStop.mapObject();
+            if (routingStateViewModel.markStopNotified(finishIndex)) {
+                final RouteMarkData routeMarkData =
+                        new RouteMarkData(
+                                mapObject.getTitle(),
+                                mapObject.getSubtitle(),
+                                RouteMarkType.Finish,
+                                finishIndex,
+                                true,
+                                mapObject.isMyPosition(),
+                                true,
+                                mapObject.getLat(),
+                                mapObject.getLon());
+                stopArrivalListener.onStopArrived(new StopArrivalEvent(finishIndex, routeMarkData, true));
+            }
+            return;
+        }
         for (int i = routePoints.length - 1; i >= 0; i--) {
             final RouteMarkData point = routePoints[i];
             if (point.mPointType == RouteMarkType.Finish) {

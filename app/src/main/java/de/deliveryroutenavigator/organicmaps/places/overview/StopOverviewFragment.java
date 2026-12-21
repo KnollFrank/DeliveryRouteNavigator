@@ -93,6 +93,7 @@ public class StopOverviewFragment extends Fragment {
     private void onSearchResultSelected(final MapObject searchResult, final StopsAdapter stopsAdapter) {
         route = concat(route, new Stop(searchResult));
         Routes.setRouteOnMap(route);
+        RoutingStateViewModel.of(requireActivity()).setCurrentRoute(route);
         ZoomHelper.zoomToFitRoute(route);
         stopsAdapter.setRoute(route, OptimizationType.ANY_DESTINATION);
     }
