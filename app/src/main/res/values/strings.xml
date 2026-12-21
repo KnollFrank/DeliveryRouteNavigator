@@ -19,4 +19,6 @@
     <string name="navigation_duration_under_minute">&lt; 1 min</string>
     <string name="navigation_duration_minutes">%1$d min</string>
     <string name="navigation_duration_hours_minutes">%1$d h %2$d min</string>
+    <string name="arrival_at_stop">Stopp %1$d erreicht: %2$s</string>
+    <string name="arrival_at_destination">Ziel erreicht: %1$s</string>
 </resources>

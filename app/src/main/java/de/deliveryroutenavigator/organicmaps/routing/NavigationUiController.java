@@ -1,6 +1,8 @@
 package de.deliveryroutenavigator.organicmaps.routing;
 
 import android.content.Context;
+import android.os.Handler;
+import android.os.Looper;
 import android.text.TextUtils;
 import android.view.View;
 import android.widget.Toast;
@@ -10,13 +12,17 @@ import androidx.lifecycle.DefaultLifecycleObserver;
 import androidx.lifecycle.LifecycleOwner;
 
 import app.organicmaps.sdk.Framework;
+import app.organicmaps.sdk.Map;
 import app.organicmaps.sdk.Router;
 import app.organicmaps.sdk.location.LocationHelper;
 import app.organicmaps.sdk.location.LocationListener;
+import app.organicmaps.sdk.location.LocationState;
 import app.organicmaps.sdk.routing.CarDirection;
 import app.organicmaps.sdk.routing.JunctionInfo;
 import app.organicmaps.sdk.routing.PedestrianDirection;
 import app.organicmaps.sdk.routing.ResultCodes;
+import app.organicmaps.sdk.routing.RouteMarkData;
+import app.organicmaps.sdk.routing.RouteMarkType;
 import app.organicmaps.sdk.routing.RoutingController;
 import app.organicmaps.sdk.routing.RoutingInfo;
 import de.deliveryroutenavigator.R;
@@ -32,11 +38,18 @@ public class NavigationUiController implements DefaultLifecycleObserver {
     private final LocationHelper locationHelper;
     private final RoutingStateViewModel routingStateViewModel;
     private final Runnable onOverlayVisibilityChanged;
+    private StopArrivalListener stopArrivalListener;
+    private final Handler mainHandler = new Handler(Looper.getMainLooper());
+    private final Runnable navigationTickRunnable = this::handleNavigationTick;
 
+    // LocationHelper notifies listeners before calling LocationState.nativeLocationUpdated(),
+    // so defer reading native state until after the current fix has been processed.
     private final LocationListener locationListener = location -> {
-        if (RoutingController.get().isNavigating()) {
-            updateNavigationInfo();
+        if (!RoutingController.get().isNavigating()) {
+            return;
         }
+        mainHandler.removeCallbacks(navigationTickRunnable);
+        mainHandler.post(navigationTickRunnable);
     };
 
     private final RoutingController.Container routingContainer = new RoutingController.Container() {
@@ -48,6 +61,7 @@ public class NavigationUiController implements DefaultLifecycleObserver {
             binding.mapButtons.setVisibility(show ? View.GONE : View.VISIBLE);
             binding.bottomSheet.setVisibility(show ? View.GONE : View.VISIBLE);
             if (show) {
+                ensureFollowMode();
                 updateNavigationInfo();
             }
             binding.main.post(onOverlayVisibilityChanged);
@@ -70,17 +84,21 @@ public class NavigationUiController implements DefaultLifecycleObserver {
 
         @Override
         public void onPlanningCancelled() {
+            routingStateViewModel.clearNotifiedStops();
             updateRouteReady();
         }
 
         @Override
         public void onNavigationStarted() {
+            ensureFollowMode();
             updateRouteReady();
         }
 
         @Override
         public void onNavigationCancelled() {
+            mainHandler.removeCallbacks(navigationTickRunnable);
             stopSimulationIfRunning();
+            routingStateViewModel.clearNotifiedStops();
             updateRouteReady();
         }
 
@@ -108,12 +126,26 @@ public class NavigationUiController implements DefaultLifecycleObserver {
                                   final LocationHelper locationHelper,
                                   final RoutingStateViewModel routingStateViewModel,
                                   final Runnable onOverlayVisibilityChanged) {
+        this(context, binding, locationHelper, routingStateViewModel, onOverlayVisibilityChanged, null);
+    }
+
+    public NavigationUiController(final Context context,
+                                  final ActivityMainBinding binding,
+                                  final LocationHelper locationHelper,
+                                  final RoutingStateViewModel routingStateViewModel,
+                                  final Runnable onOverlayVisibilityChanged,
+                                  final StopArrivalListener stopArrivalListener) {
         this.context = context;
         this.binding = binding;
         this.locationHelper = locationHelper;
         this.routingStateViewModel = routingStateViewModel;
         this.onOverlayVisibilityChanged = onOverlayVisibilityChanged;
+        this.stopArrivalListener = stopArrivalListener;
         binding.btnStopNavigation.setOnClickListener(_view -> stopNavigation());
+    }
+
+    public void setStopArrivalListener(final StopArrivalListener stopArrivalListener) {
+        this.stopArrivalListener = stopArrivalListener;
     }
 
     @Override
@@ -130,6 +162,7 @@ public class NavigationUiController implements DefaultLifecycleObserver {
 
     @Override
     public void onPause(@NonNull final LifecycleOwner owner) {
+        mainHandler.removeCallbacks(navigationTickRunnable);
         locationHelper.removeListener(locationListener);
     }
 
@@ -139,6 +172,7 @@ public class NavigationUiController implements DefaultLifecycleObserver {
     }
 
     public void cleanupOnFinish() {
+        mainHandler.removeCallbacks(navigationTickRunnable);
         stopSimulationIfRunning();
     }
 
@@ -152,15 +186,76 @@ public class NavigationUiController implements DefaultLifecycleObserver {
             Toast.makeText(context, R.string.navigation_no_route_points, Toast.LENGTH_SHORT).show();
             return;
         }
+        routingStateViewModel.clearNotifiedStops();
         routingController.start();
         if (routingController.isNavigating()) {
+            ensureFollowMode();
             startSimulation(points);
             updateNavigationInfo();
         }
     }
 
+    private void handleNavigationTick() {
+        if (!RoutingController.get().isNavigating()) {
+            return;
+        }
+        ensureFollowMode();
+        final boolean arrived = updateNavigationInfo();
+
+        final RouteMarkData[] routePoints = Framework.nativeGetRoutePoints();
+        notifyPassedStops(routePoints);
+
+        if (arrived || Framework.nativeIsRouteFinished()) {
+            notifyDestinationIfPending(routePoints);
+            stopNavigation();
+        }
+    }
+
+    private void ensureFollowMode() {
+        if (!Map.isEngineCreated()) {
+            return;
+        }
+        final int mode = LocationState.getMode();
+        if (mode != LocationState.FOLLOW_AND_ROTATE) {
+            LocationState.nativeSwitchToNextMode();
+        }
+    }
+
+    private void notifyPassedStops(@NonNull final RouteMarkData[] routePoints) {
+        if (stopArrivalListener == null) {
+            return;
+        }
+        for (int i = 0; i < routePoints.length; i++) {
+            final RouteMarkData point = routePoints[i];
+            if (point.mPointType == RouteMarkType.Start || !point.mIsPassed) {
+                continue;
+            }
+            if (routingStateViewModel.markStopNotified(i)) {
+                stopArrivalListener.onStopArrived(
+                        new StopArrivalEvent(i, point, point.mPointType == RouteMarkType.Finish));
+            }
+        }
+    }
+
+    private void notifyDestinationIfPending(@NonNull final RouteMarkData[] routePoints) {
+        if (stopArrivalListener == null) {
+            return;
+        }
+        for (int i = routePoints.length - 1; i >= 0; i--) {
+            final RouteMarkData point = routePoints[i];
+            if (point.mPointType == RouteMarkType.Finish) {
+                if (routingStateViewModel.markStopNotified(i)) {
+                    stopArrivalListener.onStopArrived(new StopArrivalEvent(i, point, true));
+                }
+                return;
+            }
+        }
+    }
+
     private void stopNavigation() {
+        mainHandler.removeCallbacks(navigationTickRunnable);
         stopSimulationIfRunning();
+        routingStateViewModel.clearNotifiedStops();
         RoutingController.get().cancel();
     }
 
@@ -186,10 +281,10 @@ public class NavigationUiController implements DefaultLifecycleObserver {
                 routingController.isPlanning() && routingController.isBuilt());
     }
 
-    private void updateNavigationInfo() {
+    private boolean updateNavigationInfo() {
         final RoutingInfo info = Framework.nativeGetRouteFollowingInfo();
         if (info == null) {
-            return;
+            return false;
         }
 
         final boolean isPedestrian = RoutingController.get().getLastRouterType() == Router.Pedestrian;
@@ -219,6 +314,8 @@ public class NavigationUiController implements DefaultLifecycleObserver {
         final String remainingDuration = formatDuration(info.totalTimeInSeconds);
         binding.tvNavRemaining.setText(
                 context.getString(R.string.navigation_remaining_format, remainingDuration, remainingDistance));
+
+        return arrived;
     }
 
     private String formatDuration(final int totalSeconds) {

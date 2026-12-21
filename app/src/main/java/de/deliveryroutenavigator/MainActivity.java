@@ -5,6 +5,7 @@ import android.annotation.SuppressLint;
 import android.location.Location;
 import android.os.Bundle;
 import android.util.Log;
+import android.widget.Toast;
 
 import androidx.annotation.RequiresPermission;
 import androidx.appcompat.app.AppCompatActivity;
@@ -160,7 +161,14 @@ public class MainActivity extends AppCompatActivity implements SimulatedNavigati
                         binding,
                         organicMaps.getLocationHelper(),
                         RoutingStateViewModel.of(this),
-                        uiHelper::makeMapVisibleAboveBottomSheet);
+                        uiHelper::makeMapVisibleAboveBottomSheet,
+                        event -> {
+                            final String message = event.isDestination()
+                                    ? getString(R.string.arrival_at_destination, event.title())
+                                    : getString(R.string.arrival_at_stop, event.stopIndex(), event.title());
+                            Log.i(TAG, message);
+                            Toast.makeText(this, message, Toast.LENGTH_SHORT).show();
+                        });
         getLifecycle().addObserver(navigationUiController);
         binding.myPosition.setOnClickListener(
                 view -> LocationState.nativeSwitchToNextMode());

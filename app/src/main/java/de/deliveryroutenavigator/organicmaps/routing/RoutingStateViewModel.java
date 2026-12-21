@@ -6,9 +6,13 @@ import androidx.lifecycle.MutableLiveData;
 import androidx.lifecycle.ViewModel;
 import androidx.lifecycle.ViewModelProvider;
 
+import java.util.HashSet;
+import java.util.Set;
+
 public class RoutingStateViewModel extends ViewModel {
 
     private final MutableLiveData<Boolean> routeReadyForNavigation = new MutableLiveData<>(false);
+    private final Set<Integer> notifiedPassedStopIndices = new HashSet<>();
     private boolean simulating;
 
     public static RoutingStateViewModel of(final FragmentActivity activity) {
@@ -32,5 +36,13 @@ public class RoutingStateViewModel extends ViewModel {
 
     public void setSimulating(final boolean simulating) {
         this.simulating = simulating;
+    }
+
+    public boolean markStopNotified(final int stopIndex) {
+        return notifiedPassedStopIndices.add(stopIndex);
+    }
+
+    public void clearNotifiedStops() {
+        notifiedPassedStopIndices.clear();
     }
 }
