@@ -25,6 +25,7 @@ import app.organicmaps.sdk.routing.RouteMarkData;
 import app.organicmaps.sdk.routing.RouteMarkType;
 import app.organicmaps.sdk.routing.RoutingController;
 import app.organicmaps.sdk.routing.RoutingInfo;
+import app.organicmaps.sdk.util.Distance;
 import de.deliveryroutenavigator.R;
 import de.deliveryroutenavigator.databinding.ActivityMainBinding;
 
@@ -52,74 +53,76 @@ public class NavigationUiController implements DefaultLifecycleObserver {
         mainHandler.post(navigationTickRunnable);
     };
 
-    private final RoutingController.Container routingContainer = new RoutingController.Container() {
-        @Override
-        public void showNavigation(final boolean show) {
-            binding.navigationBanner.setVisibility(show ? View.VISIBLE : View.GONE);
-            binding.navigationPanel.setVisibility(show ? View.VISIBLE : View.GONE);
-            binding.btnBurgerMenu.setVisibility(show ? View.GONE : View.VISIBLE);
-            binding.mapButtons.setVisibility(show ? View.GONE : View.VISIBLE);
-            binding.bottomSheet.setVisibility(show ? View.GONE : View.VISIBLE);
-            if (show) {
-                ensureFollowMode();
-                updateNavigationInfo();
-            }
-            binding.main.post(onOverlayVisibilityChanged);
-        }
+    private final RoutingController.Container routingContainer =
+            new RoutingController.Container() {
 
-        @Override
-        public void updateMenu() {
-            updateRouteReady();
-        }
+                @Override
+                public void showNavigation(final boolean show) {
+                    binding.navigationBanner.setVisibility(show ? View.VISIBLE : View.GONE);
+                    binding.navigationPanel.setVisibility(show ? View.VISIBLE : View.GONE);
+                    binding.btnBurgerMenu.setVisibility(show ? View.GONE : View.VISIBLE);
+                    binding.mapButtons.setVisibility(View.VISIBLE);
+                    binding.bottomSheet.setVisibility(show ? View.GONE : View.VISIBLE);
+                    if (show) {
+                        ensureFollowMode();
+                        updateNavigationInfo();
+                    }
+                    binding.main.post(onOverlayVisibilityChanged);
+                }
 
-        @Override
-        public void onStartRouteBuilding() {
-            updateRouteReady();
-        }
+                @Override
+                public void updateMenu() {
+                    updateRouteReady();
+                }
 
-        @Override
-        public void onBuiltRoute() {
-            updateRouteReady();
-        }
+                @Override
+                public void onStartRouteBuilding() {
+                    updateRouteReady();
+                }
 
-        @Override
-        public void onPlanningCancelled() {
-            routingStateViewModel.clearNotifiedStops();
-            updateRouteReady();
-        }
+                @Override
+                public void onBuiltRoute() {
+                    updateRouteReady();
+                }
 
-        @Override
-        public void onNavigationStarted() {
-            ensureFollowMode();
-            updateRouteReady();
-        }
+                @Override
+                public void onPlanningCancelled() {
+                    routingStateViewModel.clearNotifiedStops();
+                    updateRouteReady();
+                }
 
-        @Override
-        public void onNavigationCancelled() {
-            mainHandler.removeCallbacks(navigationTickRunnable);
-            stopSimulationIfRunning();
-            routingStateViewModel.clearNotifiedStops();
-            updateRouteReady();
-        }
+                @Override
+                public void onNavigationStarted() {
+                    ensureFollowMode();
+                    updateRouteReady();
+                }
 
-        @Override
-        public void onCommonBuildError(final int lastResultCode, @NonNull final String[] lastMissingMaps) {
-            updateRouteReady();
-            if (lastResultCode == ResultCodes.NEED_MORE_MAPS && RoutingController.get().isBuilt()) {
-                return;
-            }
-            final String message = lastMissingMaps.length > 0
-                    ? context.getString(R.string.navigation_missing_maps, String.join(", ", lastMissingMaps))
-                    : context.getString(R.string.navigation_build_error, lastResultCode);
-            Toast.makeText(context, message, Toast.LENGTH_LONG).show();
-        }
+                @Override
+                public void onNavigationCancelled() {
+                    mainHandler.removeCallbacks(navigationTickRunnable);
+                    stopSimulationIfRunning();
+                    routingStateViewModel.clearNotifiedStops();
+                    updateRouteReady();
+                }
 
-        @Override
-        public void onDrivingOptionsBuildError() {
-            updateRouteReady();
-            Toast.makeText(context, context.getString(R.string.navigation_build_error, -1), Toast.LENGTH_LONG).show();
-        }
-    };
+                @Override
+                public void onCommonBuildError(final int lastResultCode, @NonNull final String[] lastMissingMaps) {
+                    updateRouteReady();
+                    if (lastResultCode == ResultCodes.NEED_MORE_MAPS && RoutingController.get().isBuilt()) {
+                        return;
+                    }
+                    final String message = lastMissingMaps.length > 0
+                            ? context.getString(R.string.navigation_missing_maps, String.join(", ", lastMissingMaps))
+                            : context.getString(R.string.navigation_build_error, lastResultCode);
+                    Toast.makeText(context, message, Toast.LENGTH_LONG).show();
+                }
+
+                @Override
+                public void onDrivingOptionsBuildError() {
+                    updateRouteReady();
+                    Toast.makeText(context, context.getString(R.string.navigation_build_error, -1), Toast.LENGTH_LONG).show();
+                }
+            };
 
     public NavigationUiController(final Context context,
                                   final ActivityMainBinding binding,
@@ -200,15 +203,48 @@ public class NavigationUiController implements DefaultLifecycleObserver {
             return;
         }
         ensureFollowMode();
-        final boolean arrived = updateNavigationInfo();
+        final RoutingInfo info = Framework.nativeGetRouteFollowingInfo();
+        final boolean arrived = updateNavigationInfo(info);
 
         final RouteMarkData[] routePoints = Framework.nativeGetRoutePoints();
         notifyPassedStops(routePoints);
 
-        if (arrived || Framework.nativeIsRouteFinished()) {
+        if (arrived || isDestinationReached(info, routePoints)) {
             notifyDestinationIfPending(routePoints);
             stopNavigation();
         }
+    }
+
+    private boolean isDestinationReached(final RoutingInfo info, final RouteMarkData[] routePoints) {
+        if (Framework.nativeIsRouteFinished()) {
+            return true;
+        }
+        if (info != null) {
+            final boolean isPedestrian = RoutingController.get().getLastRouterType() == Router.Pedestrian;
+            final boolean reachedDir = isPedestrian
+                    ? info.pedestrianDirection == PedestrianDirection.ReachedYourDestination
+                    : info.carDirection == CarDirection.ReachedYourDestination
+                    || info.nextCarDirection == CarDirection.ReachedYourDestination;
+            if (reachedDir) {
+                return true;
+            }
+            if (info.distToTarget != null && info.distToTarget.isValid()) {
+                if (info.distToTarget.mUnits == Distance.Units.Meters && info.distToTarget.mDistance <= 15.0) {
+                    return true;
+                }
+                if (info.distToTarget.mUnits == Distance.Units.Kilometers && info.distToTarget.mDistance <= 0.015) {
+                    return true;
+                }
+            }
+        }
+        if (routePoints != null) {
+            for (final RouteMarkData point : routePoints) {
+                if (point.mPointType == RouteMarkType.Finish && point.mIsPassed) {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
     private void ensureFollowMode() {
@@ -283,27 +319,37 @@ public class NavigationUiController implements DefaultLifecycleObserver {
 
     private boolean updateNavigationInfo() {
         final RoutingInfo info = Framework.nativeGetRouteFollowingInfo();
+        return updateNavigationInfo(info);
+    }
+
+    private boolean updateNavigationInfo(final RoutingInfo info) {
         if (info == null) {
             return false;
         }
 
         final boolean isPedestrian = RoutingController.get().getLastRouterType() == Router.Pedestrian;
+        final CarDirection carDir = (info.carDirection == CarDirection.NoTurn || info.carDirection == CarDirection.GoStraight)
+                && info.nextCarDirection != CarDirection.NoTurn
+                && info.nextCarDirection != CarDirection.GoStraight
+                ? info.nextCarDirection
+                : info.carDirection;
         final int turnRes = isPedestrian
                 ? info.pedestrianDirection.getTurnRes()
-                : info.carDirection.getTurnRes(info.exitNum);
+                : carDir.getTurnRes(info.exitNum);
         binding.ivTurnDirection.setImageResource(turnRes);
 
         final boolean arrived = isPedestrian
                 ? info.pedestrianDirection == PedestrianDirection.ReachedYourDestination
-                : info.carDirection == CarDirection.ReachedYourDestination;
+                : info.carDirection == CarDirection.ReachedYourDestination
+                || info.nextCarDirection == CarDirection.ReachedYourDestination;
 
         if (arrived) {
             binding.tvDistToTurn.setText(R.string.navigation_arrived);
             binding.tvNextStreet.setText("");
         } else {
             binding.tvDistToTurn.setText(info.distToTurn != null && info.distToTurn.isValid()
-                    ? info.distToTurn.toString(context)
-                    : "");
+                                                 ? info.distToTurn.toString(context)
+                                                 : "");
             final String street = !TextUtils.isEmpty(info.nextStreet) ? info.nextStreet : info.currentStreet;
             binding.tvNextStreet.setText(street != null ? street : "");
         }
