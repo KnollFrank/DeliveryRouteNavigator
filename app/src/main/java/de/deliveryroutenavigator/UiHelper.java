@@ -1,5 +1,6 @@
 package de.deliveryroutenavigator;
 
+import static de.deliveryroutenavigator.common.ui.UiHelper.setBottomMargin;
 import static de.deliveryroutenavigator.common.ui.UiHelper.setHeight;
 import static de.deliveryroutenavigator.common.ui.UiHelper.setTopMargin;
 
@@ -53,27 +54,28 @@ class UiHelper {
 
                     @Override
                     public @NonNull WindowInsetsCompat onApplyWindowInsets(@NonNull final View view, @NonNull final WindowInsetsCompat insets) {
-                        setTopInsets(getTopOfSystemBars(insets));
+                        final var systemBars = insets.getInsets(WindowInsetsCompat.Type.systemBars());
+                        setTopInsets(systemBars.top);
+                        setBottomInsets(systemBars.bottom);
                         return insets;
-                    }
-
-                    private static int getTopOfSystemBars(final WindowInsetsCompat insets) {
-                        return insets
-                                .getInsets(WindowInsetsCompat.Type.systemBars())
-                                .top;
                     }
 
                     private void setTopInsets(final int topInset) {
                         setTopMargin(binding.btnBurgerMenu, topInset);
                         setTopMargin(binding.mapButtons, topInset);
+                        setTopMargin(binding.navigationBanner, topInset + pixelConverter.dpToPx(12));
                         setHeight(binding.drawerContent.drawerHeaderTopSpacer, topInset + pixelConverter.dpToPx(8));
+                    }
+
+                    private void setBottomInsets(final int bottomInset) {
+                        setBottomMargin(binding.navigationPanel, bottomInset + pixelConverter.dpToPx(12));
                     }
                 });
         ViewCompat.requestApplyInsets(binding.getRoot());
         binding.bottomSheet.post(this::makeMapVisibleAboveBottomSheet);
     }
 
-    private void makeMapVisibleAboveBottomSheet() {
+    public void makeMapVisibleAboveBottomSheet() {
         this
                 .getVisibleBottomSheetHeight(binding)
                 .ifPresent(visibleBottomSheetHeight -> mapController.updateBottomWidgetsOffset(-1, visibleBottomSheetHeight));
@@ -81,8 +83,15 @@ class UiHelper {
 
     private Optional<Integer> getVisibleBottomSheetHeight(final ActivityMainBinding binding) {
         final int rootHeight = binding.main.getHeight();
-        return rootHeight > 0 ?
-                Optional.of(Math.max(0, rootHeight - binding.bottomSheet.getTop())) :
-                Optional.empty();
+        if (rootHeight <= 0) {
+            return Optional.empty();
+        }
+        if (binding.navigationPanel.getVisibility() == View.VISIBLE) {
+            return Optional.of(Math.max(0, rootHeight - binding.navigationPanel.getTop()));
+        }
+        if (binding.bottomSheet.getVisibility() != View.VISIBLE) {
+            return Optional.of(0);
+        }
+        return Optional.of(Math.max(0, rootHeight - binding.bottomSheet.getTop()));
     }
 }

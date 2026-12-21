@@ -21,7 +21,6 @@ public class Routes {
         nativeAddRoutePoints(stops);
         if (stops.size() >= 2) {
             RoutingController.get().launchPlanning();
-            RoutingController.get().checkAndBuildRoute();
         }
     }
 

@@ -1,0 +1,238 @@
+package de.deliveryroutenavigator.organicmaps.routing;
+
+import android.content.Context;
+import android.text.TextUtils;
+import android.view.View;
+import android.widget.Toast;
+
+import androidx.annotation.NonNull;
+import androidx.lifecycle.DefaultLifecycleObserver;
+import androidx.lifecycle.LifecycleOwner;
+
+import app.organicmaps.sdk.Framework;
+import app.organicmaps.sdk.Router;
+import app.organicmaps.sdk.location.LocationHelper;
+import app.organicmaps.sdk.location.LocationListener;
+import app.organicmaps.sdk.routing.CarDirection;
+import app.organicmaps.sdk.routing.JunctionInfo;
+import app.organicmaps.sdk.routing.PedestrianDirection;
+import app.organicmaps.sdk.routing.ResultCodes;
+import app.organicmaps.sdk.routing.RoutingController;
+import app.organicmaps.sdk.routing.RoutingInfo;
+import de.deliveryroutenavigator.R;
+import de.deliveryroutenavigator.databinding.ActivityMainBinding;
+
+public class NavigationUiController implements DefaultLifecycleObserver {
+
+    // RouteSimulationProvider emits 1 point per second: 15 m/s corresponds to 54 km/h.
+    private static final double SIMULATION_MAX_DIST_METERS = 15.0;
+
+    private final Context context;
+    private final ActivityMainBinding binding;
+    private final LocationHelper locationHelper;
+    private final RoutingStateViewModel routingStateViewModel;
+    private final Runnable onOverlayVisibilityChanged;
+
+    private final LocationListener locationListener = location -> {
+        if (RoutingController.get().isNavigating()) {
+            updateNavigationInfo();
+        }
+    };
+
+    private final RoutingController.Container routingContainer = new RoutingController.Container() {
+        @Override
+        public void showNavigation(final boolean show) {
+            binding.navigationBanner.setVisibility(show ? View.VISIBLE : View.GONE);
+            binding.navigationPanel.setVisibility(show ? View.VISIBLE : View.GONE);
+            binding.btnBurgerMenu.setVisibility(show ? View.GONE : View.VISIBLE);
+            binding.mapButtons.setVisibility(show ? View.GONE : View.VISIBLE);
+            binding.bottomSheet.setVisibility(show ? View.GONE : View.VISIBLE);
+            if (show) {
+                updateNavigationInfo();
+            }
+            binding.main.post(onOverlayVisibilityChanged);
+        }
+
+        @Override
+        public void updateMenu() {
+            updateRouteReady();
+        }
+
+        @Override
+        public void onStartRouteBuilding() {
+            updateRouteReady();
+        }
+
+        @Override
+        public void onBuiltRoute() {
+            updateRouteReady();
+        }
+
+        @Override
+        public void onPlanningCancelled() {
+            updateRouteReady();
+        }
+
+        @Override
+        public void onNavigationStarted() {
+            updateRouteReady();
+        }
+
+        @Override
+        public void onNavigationCancelled() {
+            stopSimulationIfRunning();
+            updateRouteReady();
+        }
+
+        @Override
+        public void onCommonBuildError(final int lastResultCode, @NonNull final String[] lastMissingMaps) {
+            updateRouteReady();
+            if (lastResultCode == ResultCodes.NEED_MORE_MAPS && RoutingController.get().isBuilt()) {
+                return;
+            }
+            final String message = lastMissingMaps.length > 0
+                    ? context.getString(R.string.navigation_missing_maps, String.join(", ", lastMissingMaps))
+                    : context.getString(R.string.navigation_build_error, lastResultCode);
+            Toast.makeText(context, message, Toast.LENGTH_LONG).show();
+        }
+
+        @Override
+        public void onDrivingOptionsBuildError() {
+            updateRouteReady();
+            Toast.makeText(context, context.getString(R.string.navigation_build_error, -1), Toast.LENGTH_LONG).show();
+        }
+    };
+
+    public NavigationUiController(final Context context,
+                                  final ActivityMainBinding binding,
+                                  final LocationHelper locationHelper,
+                                  final RoutingStateViewModel routingStateViewModel,
+                                  final Runnable onOverlayVisibilityChanged) {
+        this.context = context;
+        this.binding = binding;
+        this.locationHelper = locationHelper;
+        this.routingStateViewModel = routingStateViewModel;
+        this.onOverlayVisibilityChanged = onOverlayVisibilityChanged;
+        binding.btnStopNavigation.setOnClickListener(_view -> stopNavigation());
+    }
+
+    @Override
+    public void onStart(@NonNull final LifecycleOwner owner) {
+        final RoutingController routingController = RoutingController.get();
+        routingController.attach(routingContainer);
+        routingController.restore();
+    }
+
+    @Override
+    public void onResume(@NonNull final LifecycleOwner owner) {
+        locationHelper.addListener(locationListener);
+    }
+
+    @Override
+    public void onPause(@NonNull final LifecycleOwner owner) {
+        locationHelper.removeListener(locationListener);
+    }
+
+    @Override
+    public void onStop(@NonNull final LifecycleOwner owner) {
+        RoutingController.get().detach(routingContainer);
+    }
+
+    public void cleanupOnFinish() {
+        stopSimulationIfRunning();
+    }
+
+    public void startSimulatedNavigation() {
+        final RoutingController routingController = RoutingController.get();
+        if (!routingController.isPlanning() || !routingController.isBuilt()) {
+            return;
+        }
+        final JunctionInfo[] points = Framework.nativeGetRouteJunctionPoints(SIMULATION_MAX_DIST_METERS);
+        if (points == null || points.length == 0) {
+            Toast.makeText(context, R.string.navigation_no_route_points, Toast.LENGTH_SHORT).show();
+            return;
+        }
+        routingController.start();
+        if (routingController.isNavigating()) {
+            startSimulation(points);
+            updateNavigationInfo();
+        }
+    }
+
+    private void stopNavigation() {
+        stopSimulationIfRunning();
+        RoutingController.get().cancel();
+    }
+
+    private void startSimulation(final JunctionInfo[] points) {
+        if (routingStateViewModel.isSimulating()) {
+            locationHelper.stopNavigationSimulation();
+        }
+        locationHelper.startNavigationSimulation(points);
+        routingStateViewModel.setSimulating(true);
+    }
+
+    private void stopSimulationIfRunning() {
+        if (!routingStateViewModel.isSimulating()) {
+            return;
+        }
+        routingStateViewModel.setSimulating(false);
+        locationHelper.stopNavigationSimulation();
+    }
+
+    private void updateRouteReady() {
+        final RoutingController routingController = RoutingController.get();
+        routingStateViewModel.setRouteReadyForNavigation(
+                routingController.isPlanning() && routingController.isBuilt());
+    }
+
+    private void updateNavigationInfo() {
+        final RoutingInfo info = Framework.nativeGetRouteFollowingInfo();
+        if (info == null) {
+            return;
+        }
+
+        final boolean isPedestrian = RoutingController.get().getLastRouterType() == Router.Pedestrian;
+        final int turnRes = isPedestrian
+                ? info.pedestrianDirection.getTurnRes()
+                : info.carDirection.getTurnRes(info.exitNum);
+        binding.ivTurnDirection.setImageResource(turnRes);
+
+        final boolean arrived = isPedestrian
+                ? info.pedestrianDirection == PedestrianDirection.ReachedYourDestination
+                : info.carDirection == CarDirection.ReachedYourDestination;
+
+        if (arrived) {
+            binding.tvDistToTurn.setText(R.string.navigation_arrived);
+            binding.tvNextStreet.setText("");
+        } else {
+            binding.tvDistToTurn.setText(info.distToTurn != null && info.distToTurn.isValid()
+                    ? info.distToTurn.toString(context)
+                    : "");
+            final String street = !TextUtils.isEmpty(info.nextStreet) ? info.nextStreet : info.currentStreet;
+            binding.tvNextStreet.setText(street != null ? street : "");
+        }
+
+        final String remainingDistance = info.distToTarget != null && info.distToTarget.isValid()
+                ? info.distToTarget.toString(context)
+                : "";
+        final String remainingDuration = formatDuration(info.totalTimeInSeconds);
+        binding.tvNavRemaining.setText(
+                context.getString(R.string.navigation_remaining_format, remainingDuration, remainingDistance));
+    }
+
+    private String formatDuration(final int totalSeconds) {
+        final int safeSeconds = Math.max(0, totalSeconds);
+        if (safeSeconds < 60) {
+            return context.getString(R.string.navigation_duration_under_minute);
+        }
+        final int totalMinutes = (safeSeconds + 30) / 60;
+        if (totalMinutes < 60) {
+            return context.getString(R.string.navigation_duration_minutes, totalMinutes);
+        }
+        return context.getString(
+                R.string.navigation_duration_hours_minutes,
+                totalMinutes / 60,
+                totalMinutes % 60);
+    }
+}

@@ -15,6 +15,13 @@ public class UiHelper {
         }
     }
 
+    public static void setBottomMargin(final View view, final int bottomMargin) {
+        if (view.getLayoutParams() instanceof final ViewGroup.MarginLayoutParams marginLayoutParams) {
+            marginLayoutParams.bottomMargin = bottomMargin;
+            view.setLayoutParams(marginLayoutParams);
+        }
+    }
+
     public static void setHeight(final View view, final int height) {
         final ViewGroup.LayoutParams layoutParams = view.getLayoutParams();
         layoutParams.height = height;

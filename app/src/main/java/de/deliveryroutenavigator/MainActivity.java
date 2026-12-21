@@ -33,10 +33,14 @@ import de.deliveryroutenavigator.organicmaps.MapDownloader;
 import de.deliveryroutenavigator.organicmaps.OrganicMapsInitializer;
 import de.deliveryroutenavigator.organicmaps.StorageCallback;
 import de.deliveryroutenavigator.organicmaps.places.SearchResultViewModel;
+import de.deliveryroutenavigator.organicmaps.routing.NavigationUiController;
+import de.deliveryroutenavigator.organicmaps.routing.RoutingStateViewModel;
+import de.deliveryroutenavigator.organicmaps.routing.SimulatedNavigationHost;
 
-public class MainActivity extends AppCompatActivity {
+public class MainActivity extends AppCompatActivity implements SimulatedNavigationHost {
 
     private static final String TAG = MainActivity.class.getSimpleName();
+    private NavigationUiController navigationUiController;
 
     @SuppressLint("MissingPermission")
     @Override
@@ -73,7 +77,7 @@ public class MainActivity extends AppCompatActivity {
                                                     false);
                                     getLifecycle().addObserver(mapController);
                                     getLifecycle().addObserver(locationAndCompassTracker);
-                                    configureUI(binding, mapController);
+                                    configureUI(binding, mapController, organicMaps);
                                     downloadMap(Runnables.doNothing());
                                 });
                     }
@@ -142,15 +146,22 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void configureUI(final ActivityMainBinding binding,
-                             final MapController mapController) {
-        {
-            final UiHelper uiHelper =
-                    new UiHelper(
-                            binding,
-                            mapController,
-                            PixelConverter.of(getResources().getDisplayMetrics()));
-            uiHelper.keepMapVisibleAboveBottomSheet(BottomSheetBehavior.from(binding.bottomSheet));
-        }
+                             final MapController mapController,
+                             final OrganicMaps organicMaps) {
+        final UiHelper uiHelper =
+                new UiHelper(
+                        binding,
+                        mapController,
+                        PixelConverter.of(getResources().getDisplayMetrics()));
+        uiHelper.keepMapVisibleAboveBottomSheet(BottomSheetBehavior.from(binding.bottomSheet));
+        navigationUiController =
+                new NavigationUiController(
+                        this,
+                        binding,
+                        organicMaps.getLocationHelper(),
+                        RoutingStateViewModel.of(this),
+                        uiHelper::makeMapVisibleAboveBottomSheet);
+        getLifecycle().addObserver(navigationUiController);
         binding.myPosition.setOnClickListener(
                 view -> LocationState.nativeSwitchToNextMode());
         binding.btnBurgerMenu.setOnClickListener(
@@ -161,5 +172,20 @@ public class MainActivity extends AppCompatActivity {
                 .observe(
                         this,
                         searchResult -> Log.i(TAG, searchResult.getTitle(this) + " selected"));
+    }
+
+    @Override
+    public void startSimulatedNavigation() {
+        if (navigationUiController != null) {
+            navigationUiController.startSimulatedNavigation();
+        }
+    }
+
+    @Override
+    protected void onDestroy() {
+        if (isFinishing() && navigationUiController != null) {
+            navigationUiController.cleanupOnFinish();
+        }
+        super.onDestroy();
     }
 }

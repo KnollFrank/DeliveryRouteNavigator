@@ -21,6 +21,8 @@ import de.deliveryroutenavigator.organicmaps.places.navigation.PlacesNavigatorPr
 import de.deliveryroutenavigator.organicmaps.places.search.SearchPlacesResultHelper;
 import de.deliveryroutenavigator.organicmaps.routing.Route;
 import de.deliveryroutenavigator.organicmaps.routing.Routes;
+import de.deliveryroutenavigator.organicmaps.routing.RoutingStateViewModel;
+import de.deliveryroutenavigator.organicmaps.routing.SimulatedNavigationHost;
 import de.deliveryroutenavigator.organicmaps.routing.Stop;
 import de.deliveryroutenavigator.organicmaps.routing.ZoomHelper;
 
@@ -50,6 +52,18 @@ public class StopOverviewFragment extends Fragment {
                         PlacesNavigatorProvider
                                 .getPlacesNavigator(this)
                                 .openSearchPlaces(requestKeySearchResult));
+        binding.btnStartNavigation.setOnClickListener(
+                _view -> {
+                    if (requireActivity() instanceof final SimulatedNavigationHost host) {
+                        host.startSimulatedNavigation();
+                    }
+                });
+        RoutingStateViewModel
+                .of(requireActivity())
+                .isRouteReadyForNavigation()
+                .observe(
+                        getViewLifecycleOwner(),
+                        ready -> binding.btnStartNavigation.setEnabled(Boolean.TRUE.equals(ready)));
         setFragmentResultListener(
                 searchResult -> onSearchResultSelected(searchResult, stopsAdapter),
                 requestKeySearchResult);

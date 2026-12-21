@@ -8,4 +8,15 @@
     <string name="route_preview_title">Route Preview</string>
     <string name="ok">OK</string>
     <string name="cancel">Cancel</string>
+    <string name="start_navigation">Navigation starten</string>
+    <string name="stop_navigation">Beenden</string>
+    <string name="navigation_turn_icon">Abbiegehinweis</string>
+    <string name="navigation_arrived">Ziel erreicht</string>
+    <string name="navigation_no_route_points">Keine Simulationspunkte für die Route verfügbar</string>
+    <string name="navigation_build_error">Route konnte nicht berechnet werden (Code %1$d)</string>
+    <string name="navigation_missing_maps">Fehlende Karte(n): %1$s</string>
+    <string name="navigation_remaining_format">%1$s · %2$s</string>
+    <string name="navigation_duration_under_minute">&lt; 1 min</string>
+    <string name="navigation_duration_minutes">%1$d min</string>
+    <string name="navigation_duration_hours_minutes">%1$d h %2$d min</string>
 </resources>
