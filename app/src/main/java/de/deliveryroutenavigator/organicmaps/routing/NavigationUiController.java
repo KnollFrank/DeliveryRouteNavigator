@@ -1,6 +1,7 @@
 package de.deliveryroutenavigator.organicmaps.routing;
 
 import android.content.Context;
+import android.location.Location;
 import android.os.Handler;
 import android.os.Looper;
 import android.text.TextUtils;
@@ -10,6 +11,8 @@ import android.widget.Toast;
 import androidx.annotation.NonNull;
 import androidx.lifecycle.DefaultLifecycleObserver;
 import androidx.lifecycle.LifecycleOwner;
+
+import java.util.Optional;
 
 import app.organicmaps.sdk.Framework;
 import app.organicmaps.sdk.Map;
@@ -39,19 +42,24 @@ public class NavigationUiController implements DefaultLifecycleObserver {
     private final LocationHelper locationHelper;
     private final RoutingStateViewModel routingStateViewModel;
     private final Runnable onOverlayVisibilityChanged;
-    private StopArrivalListener stopArrivalListener;
+    private final StopArrivalListener stopArrivalListener;
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
     private final Runnable navigationTickRunnable = this::handleNavigationTick;
 
     // LocationHelper notifies listeners before calling LocationState.nativeLocationUpdated(),
     // so defer reading native state until after the current fix has been processed.
-    private final LocationListener locationListener = location -> {
-        if (!RoutingController.get().isNavigating()) {
-            return;
-        }
-        mainHandler.removeCallbacks(navigationTickRunnable);
-        mainHandler.post(navigationTickRunnable);
-    };
+    private final LocationListener locationListener =
+            new LocationListener() {
+
+                @Override
+                public void onLocationUpdated(@NonNull final Location location) {
+                    if (!RoutingController.get().isNavigating()) {
+                        return;
+                    }
+                    mainHandler.removeCallbacks(navigationTickRunnable);
+                    mainHandler.post(navigationTickRunnable);
+                }
+            };
 
     private final RoutingController.Container routingContainer =
             new RoutingController.Container() {
@@ -111,26 +119,23 @@ public class NavigationUiController implements DefaultLifecycleObserver {
                     if (lastResultCode == ResultCodes.NEED_MORE_MAPS && RoutingController.get().isBuilt()) {
                         return;
                     }
-                    final String message = lastMissingMaps.length > 0
-                            ? context.getString(R.string.navigation_missing_maps, String.join(", ", lastMissingMaps))
-                            : context.getString(R.string.navigation_build_error, lastResultCode);
-                    Toast.makeText(context, message, Toast.LENGTH_LONG).show();
+                    final String message =
+                            lastMissingMaps.length > 0 ?
+                                    context.getString(R.string.navigation_missing_maps, String.join(", ", lastMissingMaps)) :
+                                    context.getString(R.string.navigation_build_error, lastResultCode);
+                    Toast
+                            .makeText(context, message, Toast.LENGTH_LONG)
+                            .show();
                 }
 
                 @Override
                 public void onDrivingOptionsBuildError() {
                     updateRouteReady();
-                    Toast.makeText(context, context.getString(R.string.navigation_build_error, -1), Toast.LENGTH_LONG).show();
+                    Toast
+                            .makeText(context, context.getString(R.string.navigation_build_error, -1), Toast.LENGTH_LONG)
+                            .show();
                 }
             };
-
-    public NavigationUiController(final Context context,
-                                  final ActivityMainBinding binding,
-                                  final LocationHelper locationHelper,
-                                  final RoutingStateViewModel routingStateViewModel,
-                                  final Runnable onOverlayVisibilityChanged) {
-        this(context, binding, locationHelper, routingStateViewModel, onOverlayVisibilityChanged, null);
-    }
 
     public NavigationUiController(final Context context,
                                   final ActivityMainBinding binding,
@@ -147,15 +152,10 @@ public class NavigationUiController implements DefaultLifecycleObserver {
         binding.btnStopNavigation.setOnClickListener(_view -> stopNavigation());
     }
 
-    public void setStopArrivalListener(final StopArrivalListener stopArrivalListener) {
-        this.stopArrivalListener = stopArrivalListener;
-    }
-
     @Override
     public void onStart(@NonNull final LifecycleOwner owner) {
-        final RoutingController routingController = RoutingController.get();
-        routingController.attach(routingContainer);
-        routingController.restore();
+        RoutingController.get().attach(routingContainer);
+        RoutingController.get().restore();
     }
 
     @Override
@@ -186,7 +186,9 @@ public class NavigationUiController implements DefaultLifecycleObserver {
         }
         final JunctionInfo[] points = Framework.nativeGetRouteJunctionPoints(SIMULATION_MAX_DIST_METERS);
         if (points == null || points.length == 0) {
-            Toast.makeText(context, R.string.navigation_no_route_points, Toast.LENGTH_SHORT).show();
+            Toast
+                    .makeText(context, R.string.navigation_no_route_points, Toast.LENGTH_SHORT)
+                    .show();
             return;
         }
         routingStateViewModel.clearNotifiedStops();
@@ -204,7 +206,7 @@ public class NavigationUiController implements DefaultLifecycleObserver {
         }
         ensureFollowMode();
         final RoutingInfo info = Framework.nativeGetRouteFollowingInfo();
-        final boolean arrived = updateNavigationInfo(info);
+        final boolean arrived = updateNavigationInfo(Optional.ofNullable(info));
 
         final RouteMarkData[] routePoints = Framework.nativeGetRoutePoints();
         notifyPassedStops(routePoints);
@@ -221,10 +223,10 @@ public class NavigationUiController implements DefaultLifecycleObserver {
         }
         if (info != null) {
             final boolean isPedestrian = RoutingController.get().getLastRouterType() == Router.Pedestrian;
-            final boolean reachedDir = isPedestrian
-                    ? info.pedestrianDirection == PedestrianDirection.ReachedYourDestination
-                    : info.carDirection == CarDirection.ReachedYourDestination
-                    || info.nextCarDirection == CarDirection.ReachedYourDestination;
+            final boolean reachedDir =
+                    isPedestrian ?
+                            info.pedestrianDirection == PedestrianDirection.ReachedYourDestination :
+                            info.carDirection == CarDirection.ReachedYourDestination || info.nextCarDirection == CarDirection.ReachedYourDestination;
             if (reachedDir) {
                 return true;
             }
@@ -251,16 +253,12 @@ public class NavigationUiController implements DefaultLifecycleObserver {
         if (!Map.isEngineCreated()) {
             return;
         }
-        final int mode = LocationState.getMode();
-        if (mode != LocationState.FOLLOW_AND_ROTATE) {
+        if (LocationState.getMode() != LocationState.FOLLOW_AND_ROTATE) {
             LocationState.nativeSwitchToNextMode();
         }
     }
 
     private void notifyPassedStops(@NonNull final RouteMarkData[] routePoints) {
-        if (stopArrivalListener == null) {
-            return;
-        }
         for (int i = 0; i < routePoints.length; i++) {
             final RouteMarkData point = routePoints[i];
             if (point.mPointType == RouteMarkType.Start || !point.mIsPassed) {
@@ -268,15 +266,15 @@ public class NavigationUiController implements DefaultLifecycleObserver {
             }
             if (routingStateViewModel.markStopNotified(i)) {
                 stopArrivalListener.onStopArrived(
-                        new StopArrivalEvent(i, point, point.mPointType == RouteMarkType.Finish));
+                        new StopArrivalEvent(
+                                i,
+                                point,
+                                point.mPointType == RouteMarkType.Finish));
             }
         }
     }
 
     private void notifyDestinationIfPending(@NonNull final RouteMarkData[] routePoints) {
-        if (stopArrivalListener == null) {
-            return;
-        }
         for (int i = routePoints.length - 1; i >= 0; i--) {
             final RouteMarkData point = routePoints[i];
             if (point.mPointType == RouteMarkType.Finish) {
@@ -312,54 +310,63 @@ public class NavigationUiController implements DefaultLifecycleObserver {
     }
 
     private void updateRouteReady() {
-        final RoutingController routingController = RoutingController.get();
         routingStateViewModel.setRouteReadyForNavigation(
-                routingController.isPlanning() && routingController.isBuilt());
+                RoutingController.get().isPlanning() && RoutingController.get().isBuilt());
     }
 
     private boolean updateNavigationInfo() {
-        final RoutingInfo info = Framework.nativeGetRouteFollowingInfo();
-        return updateNavigationInfo(info);
+        return updateNavigationInfo(Optional.ofNullable(Framework.nativeGetRouteFollowingInfo()));
+    }
+
+    private boolean updateNavigationInfo(final Optional<RoutingInfo> info) {
+        if (info.isEmpty()) {
+            return false;
+        }
+        return updateNavigationInfo(info.orElseThrow());
     }
 
     private boolean updateNavigationInfo(final RoutingInfo info) {
-        if (info == null) {
-            return false;
-        }
-
         final boolean isPedestrian = RoutingController.get().getLastRouterType() == Router.Pedestrian;
-        final CarDirection carDir = (info.carDirection == CarDirection.NoTurn || info.carDirection == CarDirection.GoStraight)
-                && info.nextCarDirection != CarDirection.NoTurn
-                && info.nextCarDirection != CarDirection.GoStraight
-                ? info.nextCarDirection
-                : info.carDirection;
-        final int turnRes = isPedestrian
-                ? info.pedestrianDirection.getTurnRes()
-                : carDir.getTurnRes(info.exitNum);
+        final CarDirection carDir =
+                (info.carDirection == CarDirection.NoTurn || info.carDirection == CarDirection.GoStraight)
+                        && info.nextCarDirection != CarDirection.NoTurn
+                        && info.nextCarDirection != CarDirection.GoStraight ?
+                        info.nextCarDirection :
+                        info.carDirection;
+        final int turnRes =
+                isPedestrian ?
+                        info.pedestrianDirection.getTurnRes() :
+                        carDir.getTurnRes(info.exitNum);
         binding.ivTurnDirection.setImageResource(turnRes);
 
-        final boolean arrived = isPedestrian
-                ? info.pedestrianDirection == PedestrianDirection.ReachedYourDestination
-                : info.carDirection == CarDirection.ReachedYourDestination
-                || info.nextCarDirection == CarDirection.ReachedYourDestination;
+        final boolean arrived =
+                isPedestrian ?
+                        info.pedestrianDirection == PedestrianDirection.ReachedYourDestination :
+                        info.carDirection == CarDirection.ReachedYourDestination
+                                || info.nextCarDirection == CarDirection.ReachedYourDestination;
 
         if (arrived) {
             binding.tvDistToTurn.setText(R.string.navigation_arrived);
             binding.tvNextStreet.setText("");
         } else {
-            binding.tvDistToTurn.setText(info.distToTurn != null && info.distToTurn.isValid()
-                                                 ? info.distToTurn.toString(context)
-                                                 : "");
+            binding.tvDistToTurn.setText(
+                    info.distToTurn != null && info.distToTurn.isValid() ?
+                            info.distToTurn.toString(context) :
+                            "");
             final String street = !TextUtils.isEmpty(info.nextStreet) ? info.nextStreet : info.currentStreet;
             binding.tvNextStreet.setText(street != null ? street : "");
         }
 
-        final String remainingDistance = info.distToTarget != null && info.distToTarget.isValid()
-                ? info.distToTarget.toString(context)
-                : "";
+        final String remainingDistance =
+                info.distToTarget != null && info.distToTarget.isValid() ?
+                        info.distToTarget.toString(context) :
+                        "";
         final String remainingDuration = formatDuration(info.totalTimeInSeconds);
         binding.tvNavRemaining.setText(
-                context.getString(R.string.navigation_remaining_format, remainingDuration, remainingDistance));
+                context.getString(
+                        R.string.navigation_remaining_format,
+                        remainingDuration,
+                        remainingDistance));
 
         return arrived;
     }

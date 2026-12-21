@@ -6,6 +6,7 @@ import static de.deliveryroutenavigator.common.ui.UiHelper.setTopMargin;
 
 import android.view.View;
 
+import androidx.core.graphics.Insets;
 import androidx.core.view.OnApplyWindowInsetsListener;
 import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowInsetsCompat;
@@ -54,7 +55,7 @@ class UiHelper {
 
                     @Override
                     public @NonNull WindowInsetsCompat onApplyWindowInsets(@NonNull final View view, @NonNull final WindowInsetsCompat insets) {
-                        final var systemBars = insets.getInsets(WindowInsetsCompat.Type.systemBars());
+                        final Insets systemBars = insets.getInsets(WindowInsetsCompat.Type.systemBars());
                         setTopInsets(systemBars.top);
                         setBottomInsets(systemBars.bottom);
                         return insets;

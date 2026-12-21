@@ -37,6 +37,8 @@ import de.deliveryroutenavigator.organicmaps.places.SearchResultViewModel;
 import de.deliveryroutenavigator.organicmaps.routing.NavigationUiController;
 import de.deliveryroutenavigator.organicmaps.routing.RoutingStateViewModel;
 import de.deliveryroutenavigator.organicmaps.routing.SimulatedNavigationHost;
+import de.deliveryroutenavigator.organicmaps.routing.StopArrivalEvent;
+import de.deliveryroutenavigator.organicmaps.routing.StopArrivalListener;
 
 public class MainActivity extends AppCompatActivity implements SimulatedNavigationHost {
 
@@ -162,12 +164,19 @@ public class MainActivity extends AppCompatActivity implements SimulatedNavigati
                         organicMaps.getLocationHelper(),
                         RoutingStateViewModel.of(this),
                         uiHelper::makeMapVisibleAboveBottomSheet,
-                        event -> {
-                            final String message = event.isDestination()
-                                    ? getString(R.string.arrival_at_destination, event.title())
-                                    : getString(R.string.arrival_at_stop, event.stopIndex(), event.title());
-                            Log.i(TAG, message);
-                            Toast.makeText(this, message, Toast.LENGTH_SHORT).show();
+                        new StopArrivalListener() {
+
+                            @Override
+                            public void onStopArrived(final StopArrivalEvent stopArrivalEvent) {
+                                final String message =
+                                        stopArrivalEvent.isDestination() ?
+                                                getString(R.string.arrival_at_destination, stopArrivalEvent.title()) :
+                                                getString(R.string.arrival_at_stop, stopArrivalEvent.stopIndex(), stopArrivalEvent.title());
+                                Log.i(TAG, message);
+                                Toast
+                                        .makeText(MainActivity.this, message, Toast.LENGTH_SHORT)
+                                        .show();
+                            }
                         });
         getLifecycle().addObserver(navigationUiController);
         binding.myPosition.setOnClickListener(
