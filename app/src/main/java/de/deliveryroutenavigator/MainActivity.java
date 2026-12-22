@@ -5,11 +5,14 @@ import android.annotation.SuppressLint;
 import android.location.Location;
 import android.os.Bundle;
 import android.util.Log;
+import android.view.View;
 import android.widget.Toast;
 
+import androidx.annotation.NonNull;
 import androidx.annotation.RequiresPermission;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.core.view.WindowCompat;
+import androidx.drawerlayout.widget.DrawerLayout;
 import androidx.fragment.app.FragmentManager;
 
 import com.google.android.material.bottomsheet.BottomSheetBehavior;
@@ -19,6 +22,7 @@ import app.organicmaps.sdk.MapController;
 import app.organicmaps.sdk.OrganicMaps;
 import app.organicmaps.sdk.downloader.CountryItem;
 import app.organicmaps.sdk.downloader.MapManager;
+import app.organicmaps.sdk.downloader.UpdateInfo;
 import app.organicmaps.sdk.location.LocationState;
 import de.deliveryroutenavigator.common.PixelConverter;
 import de.deliveryroutenavigator.common.location.LocationPermissionRequester;
@@ -28,6 +32,7 @@ import de.deliveryroutenavigator.organicmaps.LocationAndCompassTracker;
 import de.deliveryroutenavigator.organicmaps.OrganicMapsInitializer;
 import de.deliveryroutenavigator.organicmaps.downloader.MapDownloadProgressDialogFragment;
 import de.deliveryroutenavigator.organicmaps.downloader.MapDownloadPromptDialogFragment;
+import de.deliveryroutenavigator.organicmaps.downloader.MapDownloaderActivity;
 import de.deliveryroutenavigator.organicmaps.places.SearchResultViewModel;
 import de.deliveryroutenavigator.organicmaps.routing.NavigationHost;
 import de.deliveryroutenavigator.organicmaps.routing.NavigationUiController;
@@ -38,6 +43,7 @@ import de.deliveryroutenavigator.organicmaps.routing.StopArrivalListener;
 public class MainActivity extends AppCompatActivity implements NavigationHost {
 
     private static final String TAG = MainActivity.class.getSimpleName();
+    private ActivityMainBinding binding;
     private NavigationUiController navigationUiController;
 
     @SuppressLint("MissingPermission")
@@ -55,7 +61,7 @@ public class MainActivity extends AppCompatActivity implements NavigationHost {
                         OrganicMapsInitializer.initializeOrganicMapsAndThen(
                                 getOrganicMaps(),
                                 organicMaps -> {
-                                    final ActivityMainBinding binding = ActivityMainBinding.inflate(getLayoutInflater());
+                                    binding = ActivityMainBinding.inflate(getLayoutInflater());
                                     setContentView(binding.getRoot());
                                     final LocationAndCompassTracker locationAndCompassTracker =
                                             new LocationAndCompassTracker(
@@ -186,12 +192,43 @@ public class MainActivity extends AppCompatActivity implements NavigationHost {
                 view -> LocationState.nativeSwitchToNextMode());
         binding.btnBurgerMenu.setOnClickListener(
                 view -> binding.drawerLayout.open());
+        binding.drawerContent.drawerItemDownloadMaps.setOnClickListener(view -> {
+            binding.drawerLayout.close();
+            MapDownloaderActivity.start(this);
+        });
+        binding.drawerLayout.addDrawerListener(new DrawerLayout.SimpleDrawerListener() {
+            @Override
+            public void onDrawerOpened(@NonNull final View drawerView) {
+                updateDownloadMapsBadge();
+            }
+        });
+        updateDownloadMapsBadge();
         SearchResultViewModel
                 .of(this)
                 .getSelectedSearchResult()
                 .observe(
                         this,
                         searchResult -> Log.i(TAG, searchResult.getTitle(this) + " selected"));
+    }
+
+    private void updateDownloadMapsBadge() {
+        if (binding == null || !Map.isEngineCreated()) {
+            return;
+        }
+        final UpdateInfo info = MapManager.nativeGetUpdateInfo(null);
+        final int count = info != null ? info.filesCount : 0;
+        if (count > 0) {
+            binding.drawerContent.tvDownloadMapsBadge.setText(String.valueOf(count));
+            binding.drawerContent.tvDownloadMapsBadge.setVisibility(View.VISIBLE);
+        } else {
+            binding.drawerContent.tvDownloadMapsBadge.setVisibility(View.GONE);
+        }
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        updateDownloadMapsBadge();
     }
 
     @Override

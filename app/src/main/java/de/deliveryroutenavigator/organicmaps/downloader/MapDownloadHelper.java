@@ -105,6 +105,16 @@ public final class MapDownloadHelper {
         return true;
     }
 
+    public static boolean warnOn3gUpdate(@NonNull final Context context,
+                                         @Nullable final String countryId,
+                                         @NonNull final Runnable onAcceptListener) {
+        if (countryId != null && !countryId.isEmpty() && !MapManager.nativeHasSpaceToUpdate(countryId)) {
+            showNoSpaceDialog(context);
+            return true;
+        }
+        return warnOn3gInternal(context, onAcceptListener);
+    }
+
     public static boolean warnOn3g(@NonNull final Context context,
                                    @Nullable final String countryId,
                                    @NonNull final Runnable onAcceptListener) {
