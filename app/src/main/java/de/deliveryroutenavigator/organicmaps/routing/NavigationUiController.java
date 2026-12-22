@@ -202,20 +202,22 @@ public class NavigationUiController implements DefaultLifecycleObserver {
         if (!routingController.isPlanning() || !routingController.isBuilt()) {
             return;
         }
+        routingStateViewModel.clearNotifiedStops();
+        routingController.start();
+        if (!routingController.isNavigating()) {
+            return;
+        }
         final JunctionInfo[] points = Framework.nativeGetRouteJunctionPoints(SIMULATION_MAX_DIST_METERS);
         if (points == null || points.length == 0) {
             Toast
                     .makeText(context, R.string.navigation_no_route_points, Toast.LENGTH_SHORT)
                     .show();
+            stopNavigation();
             return;
         }
-        routingStateViewModel.clearNotifiedStops();
-        routingController.start();
-        if (routingController.isNavigating()) {
-            ensureFollowMode();
-            startSimulation(points);
-            updateNavigationInfo();
-        }
+        ensureFollowMode();
+        startSimulation(points);
+        updateNavigationInfo();
     }
 
     private void handleNavigationTick() {
@@ -282,7 +284,7 @@ public class NavigationUiController implements DefaultLifecycleObserver {
             return true;
         }
         if (info != null) {
-            final boolean isPedestrian = RoutingController.get().getLastRouterType() == Router.Pedestrian;
+            final boolean isPedestrian = Router.getRender() == Router.Pedestrian;
             final boolean reachedDir =
                     isPedestrian ?
                             info.pedestrianDirection == PedestrianDirection.ReachedYourDestination :
@@ -439,17 +441,11 @@ public class NavigationUiController implements DefaultLifecycleObserver {
     }
 
     private boolean updateNavigationInfo(final RoutingInfo info) {
-        final boolean isPedestrian = RoutingController.get().getLastRouterType() == Router.Pedestrian;
-        final CarDirection carDir =
-                (info.carDirection == CarDirection.NoTurn || info.carDirection == CarDirection.GoStraight)
-                        && info.nextCarDirection != CarDirection.NoTurn
-                        && info.nextCarDirection != CarDirection.GoStraight ?
-                        info.nextCarDirection :
-                        info.carDirection;
+        final boolean isPedestrian = Router.getRender() == Router.Pedestrian;
         final int turnRes =
                 isPedestrian ?
                         info.pedestrianDirection.getTurnRes() :
-                        carDir.getTurnRes(info.exitNum);
+                        info.carDirection.getTurnRes(info.exitNum);
         binding.ivTurnDirection.setImageResource(turnRes);
 
         final boolean arrived =
