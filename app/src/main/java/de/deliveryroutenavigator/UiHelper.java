@@ -30,7 +30,11 @@ class UiHelper {
     private final MapController mapController;
     private final PixelConverter pixelConverter;
     private BottomSheetBehavior<?> bottomSheetBehavior;
+    private int topInset;
+    private int rightInset;
     private int bottomInset;
+    private int lastCompassOffsetX = NO_OFFSET;
+    private int lastCompassOffsetY = NO_OFFSET;
     private int lastBottomWidgetsOffsetY = NO_OFFSET;
     private int lastRoutingOffsetY = NO_OFFSET;
 
@@ -59,6 +63,12 @@ class UiHelper {
                         makeMapVisibleAboveBottomSheet();
                     }
                 });
+        binding.mapButtons.addOnLayoutChangeListener(
+                (view, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom) -> updateCompassOffset());
+        binding.myPosition.addOnLayoutChangeListener(
+                (view, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom) -> updateCompassOffset());
+        binding.navigationBanner.addOnLayoutChangeListener(
+                (view, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom) -> updateCompassOffset());
         binding.navigationPanel.addOnLayoutChangeListener(
                 (view, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom) -> makeMapVisibleAboveBottomSheet());
         binding.navigationBottomContainer.addOnLayoutChangeListener(
@@ -72,16 +82,19 @@ class UiHelper {
                     @Override
                     public @NonNull WindowInsetsCompat onApplyWindowInsets(@NonNull final View view, @NonNull final WindowInsetsCompat insets) {
                         final Insets systemBars = insets.getInsets(WindowInsetsCompat.Type.systemBars());
+                        rightInset = systemBars.right;
                         setTopInsets(systemBars.top);
                         setBottomInsets(systemBars.bottom);
                         return insets;
                     }
 
                     private void setTopInsets(final int topInset) {
+                        UiHelper.this.topInset = topInset;
                         setTopMargin(binding.btnBurgerMenu, topInset);
                         setTopMargin(binding.mapButtons, topInset);
                         setTopMargin(binding.navigationBanner, topInset + pixelConverter.dpToPx(12));
                         setHeight(binding.drawerContent.drawerHeaderTopSpacer, topInset + pixelConverter.dpToPx(8));
+                        updateCompassOffset();
                     }
 
                     private void setBottomInsets(final int bottomInset) {
@@ -102,6 +115,7 @@ class UiHelper {
     }
 
     public void makeMapVisibleAboveBottomSheet() {
+        updateCompassOffset();
         if (updateNavigationBottomContainerMargin()) {
             return;
         }
@@ -121,6 +135,52 @@ class UiHelper {
                         mapController.updateMyPositionRoutingOffset(offsetY);
                     }
                 });
+    }
+
+    private void updateCompassOffset() {
+        getCompassOffset()
+                .ifPresent(offset -> {
+                    if (offset.x() != lastCompassOffsetX || offset.y() != lastCompassOffsetY) {
+                        lastCompassOffsetX = offset.x();
+                        lastCompassOffsetY = offset.y();
+                        mapController.updateCompassOffset(offset.x(), offset.y());
+                    }
+                });
+    }
+
+    private Optional<CompassOffset> getCompassOffset() {
+        final int rootWidth = binding.main.getWidth();
+        if (rootWidth <= 0) {
+            return Optional.empty();
+        }
+        if (binding.mapButtons.getVisibility() == View.VISIBLE
+                && binding.myPosition.getVisibility() == View.VISIBLE) {
+            if (binding.myPosition.getWidth() <= 0 || binding.myPosition.getHeight() <= 0) {
+                return Optional.empty();
+            }
+            final int myPositionBottom = binding.mapButtons.getTop() + binding.myPosition.getBottom();
+            final int myPositionCenterX =
+                    binding.mapButtons.getLeft()
+                            + binding.myPosition.getLeft()
+                            + binding.myPosition.getWidth() / 2;
+            final int defaultCompassMarginX =
+                    binding.getRoot().getResources().getDimensionPixelSize(app.organicmaps.sdk.R.dimen.margin_compass)
+                            + binding.getRoot().getResources().getDimensionPixelSize(app.organicmaps.sdk.R.dimen.nav_frame_padding);
+            final int offsetX = Math.max(rightInset, rootWidth - myPositionCenterX - defaultCompassMarginX);
+            final int offsetY = Math.max(topInset, myPositionBottom);
+            return Optional.of(new CompassOffset(offsetX, offsetY));
+        }
+        if (binding.navigationBanner.getVisibility() == View.VISIBLE) {
+            if (binding.navigationBanner.getHeight() <= 0) {
+                return Optional.empty();
+            }
+            final int offsetY = Math.max(topInset, binding.navigationBanner.getBottom());
+            return Optional.of(new CompassOffset(rightInset, offsetY));
+        }
+        return Optional.of(new CompassOffset(rightInset, topInset));
+    }
+
+    private record CompassOffset(int x, int y) {
     }
 
     private boolean updateNavigationBottomContainerMargin() {
