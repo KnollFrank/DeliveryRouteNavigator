@@ -1,4 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <dimen name="fab_margin">16dp</dimen>
+    <dimen name="dialog_map_item_height">48dp</dimen>
+    <dimen name="dialog_map_padding_horizontal">24dp</dimen>
+    <dimen name="dialog_map_progress_size">24dp</dimen>
+    <dimen name="dialog_map_group_size_end_margin">24dp</dimen>
+    <dimen name="dialog_map_indicator_width">64dp</dimen>
+    <dimen name="dialog_map_title_top_padding">16dp</dimen>
+    <dimen name="dialog_map_title_bottom_padding">8dp</dimen>
 </resources>

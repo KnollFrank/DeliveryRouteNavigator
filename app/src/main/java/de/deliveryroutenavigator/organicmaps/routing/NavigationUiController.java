@@ -9,6 +9,8 @@ import android.view.View;
 import android.widget.Toast;
 
 import androidx.annotation.NonNull;
+import androidx.fragment.app.FragmentActivity;
+import androidx.fragment.app.FragmentManager;
 import androidx.lifecycle.DefaultLifecycleObserver;
 import androidx.lifecycle.LifecycleOwner;
 
@@ -19,14 +21,12 @@ import app.organicmaps.sdk.Framework;
 import app.organicmaps.sdk.Map;
 import app.organicmaps.sdk.Router;
 import app.organicmaps.sdk.bookmarks.data.MapObject;
-import app.organicmaps.sdk.downloader.MapManager;
 import app.organicmaps.sdk.location.LocationHelper;
 import app.organicmaps.sdk.location.LocationListener;
 import app.organicmaps.sdk.location.LocationState;
 import app.organicmaps.sdk.routing.CarDirection;
 import app.organicmaps.sdk.routing.JunctionInfo;
 import app.organicmaps.sdk.routing.PedestrianDirection;
-import app.organicmaps.sdk.routing.ResultCodes;
 import app.organicmaps.sdk.routing.RouteMarkData;
 import app.organicmaps.sdk.routing.RouteMarkType;
 import app.organicmaps.sdk.routing.RoutingController;
@@ -34,12 +34,14 @@ import app.organicmaps.sdk.routing.RoutingInfo;
 import app.organicmaps.sdk.util.Distance;
 import de.deliveryroutenavigator.R;
 import de.deliveryroutenavigator.databinding.ActivityMainBinding;
+import de.deliveryroutenavigator.organicmaps.downloader.MapDownloadPromptDialogFragment;
 
 public class NavigationUiController implements DefaultLifecycleObserver {
 
     // RouteSimulationProvider emits 1 point per second: 15 m/s corresponds to 54 km/h.
     private static final double SIMULATION_MAX_DIST_METERS = 15.0;
 
+    private final FragmentActivity activity;
     private final Context context;
     private final ActivityMainBinding binding;
     private final LocationHelper locationHelper;
@@ -146,21 +148,21 @@ public class NavigationUiController implements DefaultLifecycleObserver {
                 @Override
                 public void onCommonBuildError(final int lastResultCode, @NonNull final String[] lastMissingMaps) {
                     updateRouteReady();
-                    if (lastResultCode == ResultCodes.NEED_MORE_MAPS && RoutingController.get().isBuilt()) {
+                    final FragmentManager fragmentManager = activity.getSupportFragmentManager();
+                    if (fragmentManager.isStateSaved() || fragmentManager.isDestroyed()) {
                         return;
                     }
-                    if (lastResultCode == ResultCodes.NEED_MORE_MAPS && lastMissingMaps.length > 0) {
-                        Toast.makeText(context, R.string.navigation_missing_maps, Toast.LENGTH_LONG).show();
-                        MapManager.startDownload(lastMissingMaps, true);
+                    if (fragmentManager.findFragmentByTag(MapDownloadPromptDialogFragment.TAG) != null) {
                         return;
                     }
-                    final String message =
-                            lastMissingMaps.length > 0 ?
-                                    context.getString(R.string.navigation_missing_maps, String.join(", ", lastMissingMaps)) :
-                                    context.getString(R.string.navigation_build_error, lastResultCode);
-                    Toast
-                            .makeText(context, message, Toast.LENGTH_LONG)
-                            .show();
+                    final MapDownloadPromptDialogFragment fragment =
+                            MapDownloadPromptDialogFragment.forRoutingError(
+                                    fragmentManager.getFragmentFactory(),
+                                    activity.getApplicationContext(),
+                                    lastResultCode,
+                                    lastMissingMaps,
+                                    locationHelper.isActive());
+                    fragment.show(fragmentManager, MapDownloadPromptDialogFragment.TAG);
                 }
 
                 @Override
@@ -172,13 +174,14 @@ public class NavigationUiController implements DefaultLifecycleObserver {
                 }
             };
 
-    public NavigationUiController(final Context context,
+    public NavigationUiController(final FragmentActivity activity,
                                   final ActivityMainBinding binding,
                                   final LocationHelper locationHelper,
                                   final RoutingStateViewModel routingStateViewModel,
                                   final Runnable onOverlayVisibilityChanged,
                                   final StopArrivalListener stopArrivalListener) {
-        this.context = context;
+        this.activity = activity;
+        this.context = activity;
         this.binding = binding;
         this.locationHelper = locationHelper;
         this.routingStateViewModel = routingStateViewModel;
