@@ -1,5 +1,7 @@
 package de.deliveryroutenavigator.organicmaps;
 
+import android.annotation.SuppressLint;
+
 import androidx.annotation.NonNull;
 import androidx.lifecycle.DefaultLifecycleObserver;
 import androidx.lifecycle.Lifecycle;
@@ -22,24 +24,30 @@ public class LocationAndCompassTracker implements DefaultLifecycleObserver, MapR
 
                 @Override
                 public void onCompassUpdated(final double north) {
-                    forwardOnCompassUpdatedToMap(north);
-                }
-
-                private static void forwardOnCompassUpdatedToMap(final double north) {
-                    if (Map.isEngineCreated()) {
-                        Map.onCompassUpdated(north, false);
+                    if (!Map.isEngineCreated()) {
+                        return;
+                    }
+                    Map.onCompassUpdated(north, false);
+                    compassUpdated = true;
+                    if (waitingForCompassForInitialZoom) {
+                        trySwitchToNextModeForInitialZoom(LocationState.getMode());
                     }
                 }
             };
     private boolean renderingInitialized = false;
     private boolean initialLocationTrackingStarted = false;
+    private boolean initialZoomPending;
+    private boolean compassUpdated = false;
+    private boolean waitingForCompassForInitialZoom = false;
 
     public LocationAndCompassTracker(final LocationHelper locationHelper,
                                      final SensorHelper sensorHelper,
-                                     final Lifecycle lifecycle) {
+                                     final Lifecycle lifecycle,
+                                     final boolean zoomToCurrentLocationOnStart) {
         this.locationHelper = locationHelper;
         this.sensorHelper = sensorHelper;
         this.lifecycle = lifecycle;
+        this.initialZoomPending = zoomToCurrentLocationOnStart;
     }
 
     @Override
@@ -63,14 +71,40 @@ public class LocationAndCompassTracker implements DefaultLifecycleObserver, MapR
         sensorHelper.removeListener(sensorListener);
     }
 
+    public void onMyPositionModeChanged(final int newMode) {
+        trySwitchToNextModeForInitialZoom(newMode);
+    }
+
+    @SuppressLint("MissingPermission")
     private void startIfReady() {
         sensorHelper.addListener(sensorListener);
         locationHelper.resumeLocationInForeground();
+        final int mode = LocationState.getMode();
         if (!initialLocationTrackingStarted) {
             initialLocationTrackingStarted = true;
-            if (LocationState.getMode() == LocationState.NOT_FOLLOW_NO_POSITION) {
+            if (mode == LocationState.NOT_FOLLOW_NO_POSITION) {
                 LocationState.nativeSwitchToNextMode();
+                locationHelper.restartWithNewMode();
+                return;
             }
         }
+        trySwitchToNextModeForInitialZoom(mode);
+    }
+
+    private void trySwitchToNextModeForInitialZoom(final int mode) {
+        if (!initialZoomPending || !renderingInitialized || !Map.isEngineCreated()) {
+            return;
+        }
+        if (mode == LocationState.PENDING_POSITION || mode == LocationState.NOT_FOLLOW_NO_POSITION) {
+            waitingForCompassForInitialZoom = false;
+            return;
+        }
+        if (mode == LocationState.FOLLOW && !compassUpdated) {
+            waitingForCompassForInitialZoom = true;
+            return;
+        }
+        initialZoomPending = false;
+        waitingForCompassForInitialZoom = false;
+        LocationState.nativeSwitchToNextMode();
     }
 }

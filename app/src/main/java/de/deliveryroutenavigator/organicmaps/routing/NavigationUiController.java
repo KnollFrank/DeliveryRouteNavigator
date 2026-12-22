@@ -16,6 +16,7 @@ import androidx.lifecycle.LifecycleOwner;
 
 import java.util.List;
 import java.util.Optional;
+import java.util.function.IntConsumer;
 
 import app.organicmaps.sdk.Framework;
 import app.organicmaps.sdk.Map;
@@ -48,6 +49,7 @@ public class NavigationUiController implements DefaultLifecycleObserver {
     private final RoutingStateViewModel routingStateViewModel;
     private final Runnable onOverlayVisibilityChanged;
     private final StopArrivalListener stopArrivalListener;
+    private final IntConsumer onMyPositionModeChanged;
     private final VoiceGuidanceController voiceGuidanceController;
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
     private final Runnable navigationTickRunnable = this::handleNavigationTick;
@@ -62,13 +64,9 @@ public class NavigationUiController implements DefaultLifecycleObserver {
                 @Override
                 public void onMyPositionModeChanged(final int newMode) {
                     if (Looper.myLooper() == Looper.getMainLooper()) {
-                        currentMyPositionMode = newMode;
-                        updateRecenterButtonVisibility();
+                        handleMyPositionModeChanged(newMode);
                     } else {
-                        mainHandler.post(() -> {
-                            currentMyPositionMode = newMode;
-                            updateRecenterButtonVisibility();
-                        });
+                        mainHandler.post(() -> handleMyPositionModeChanged(newMode));
                     }
                 }
             };
@@ -179,7 +177,8 @@ public class NavigationUiController implements DefaultLifecycleObserver {
                                   final LocationHelper locationHelper,
                                   final RoutingStateViewModel routingStateViewModel,
                                   final Runnable onOverlayVisibilityChanged,
-                                  final StopArrivalListener stopArrivalListener) {
+                                  final StopArrivalListener stopArrivalListener,
+                                  final IntConsumer onMyPositionModeChanged) {
         this.activity = activity;
         this.context = activity;
         this.binding = binding;
@@ -187,6 +186,7 @@ public class NavigationUiController implements DefaultLifecycleObserver {
         this.routingStateViewModel = routingStateViewModel;
         this.onOverlayVisibilityChanged = onOverlayVisibilityChanged;
         this.stopArrivalListener = stopArrivalListener;
+        this.onMyPositionModeChanged = onMyPositionModeChanged;
         this.voiceGuidanceController = new VoiceGuidanceController(context, binding.btnToggleVoice);
         binding.btnStopNavigation.setOnClickListener(_view -> stopNavigation());
         binding.btnRecenter.setOnClickListener(_view -> recenterMap());
@@ -218,6 +218,12 @@ public class NavigationUiController implements DefaultLifecycleObserver {
         voiceGuidanceController.stop();
         LocationState.nativeRemoveListener();
         RoutingController.get().detach(routingContainer);
+    }
+
+    private void handleMyPositionModeChanged(final int newMode) {
+        currentMyPositionMode = newMode;
+        updateRecenterButtonVisibility();
+        onMyPositionModeChanged.accept(newMode);
     }
 
     private void syncMyPositionMode() {

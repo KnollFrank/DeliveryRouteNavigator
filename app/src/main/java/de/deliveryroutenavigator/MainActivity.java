@@ -67,7 +67,8 @@ public class MainActivity extends AppCompatActivity implements NavigationHost {
                                             new LocationAndCompassTracker(
                                                     organicMaps.getLocationHelper(),
                                                     organicMaps.getSensorHelper(),
-                                                    getLifecycle());
+                                                    getLifecycle(),
+                                                    savedInstanceState == null);
                                     final MapController mapController =
                                             new MapController(
                                                     binding.map,
@@ -82,7 +83,7 @@ public class MainActivity extends AppCompatActivity implements NavigationHost {
                                                     false);
                                     getLifecycle().addObserver(mapController);
                                     getLifecycle().addObserver(locationAndCompassTracker);
-                                    configureUI(binding, mapController, organicMaps);
+                                    configureUI(binding, mapController, organicMaps, locationAndCompassTracker);
                                     if (shouldPromptInitialMap) {
                                         promptInitialMapDownloadIfNeeded();
                                     }
@@ -159,7 +160,8 @@ public class MainActivity extends AppCompatActivity implements NavigationHost {
 
     private void configureUI(final ActivityMainBinding binding,
                              final MapController mapController,
-                             final OrganicMaps organicMaps) {
+                             final OrganicMaps organicMaps,
+                             final LocationAndCompassTracker locationAndCompassTracker) {
         final UiHelper uiHelper =
                 new UiHelper(
                         binding,
@@ -186,7 +188,8 @@ public class MainActivity extends AppCompatActivity implements NavigationHost {
                                         .makeText(MainActivity.this, message, Toast.LENGTH_LONG)
                                         .show();
                             }
-                        });
+                        },
+                        locationAndCompassTracker::onMyPositionModeChanged);
         getLifecycle().addObserver(navigationUiController);
         binding.myPosition.setOnClickListener(
                 view -> LocationState.nativeSwitchToNextMode());
