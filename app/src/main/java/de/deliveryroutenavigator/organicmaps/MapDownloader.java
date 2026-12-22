@@ -1,5 +1,6 @@
 package de.deliveryroutenavigator.organicmaps;
 
+// FK-TODO: remove?
 public class MapDownloader {
 
     private MapDownloader() {
