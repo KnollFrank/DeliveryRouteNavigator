@@ -167,6 +167,7 @@ public class MainActivity extends AppCompatActivity implements NavigationHost {
                         binding,
                         mapController,
                         PixelConverter.of(getResources().getDisplayMetrics()));
+        // FK-TODO: inline BottomSheetBehavior.from(binding.bottomSheet) and compute via UiHelper.binding
         uiHelper.keepMapVisibleAboveBottomSheet(BottomSheetBehavior.from(binding.bottomSheet));
         navigationUiController =
                 new NavigationUiController(

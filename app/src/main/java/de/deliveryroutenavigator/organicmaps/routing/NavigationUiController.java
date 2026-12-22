@@ -14,6 +14,8 @@ import androidx.fragment.app.FragmentManager;
 import androidx.lifecycle.DefaultLifecycleObserver;
 import androidx.lifecycle.LifecycleOwner;
 
+import com.google.android.material.bottomsheet.BottomSheetBehavior;
+
 import java.util.List;
 import java.util.Optional;
 import java.util.function.IntConsumer;
@@ -97,7 +99,6 @@ public class NavigationUiController implements DefaultLifecycleObserver {
                     binding.navigationPanel.setVisibility(show ? View.VISIBLE : View.GONE);
                     binding.btnBurgerMenu.setVisibility(show ? View.GONE : View.VISIBLE);
                     binding.mapButtons.setVisibility(show ? View.GONE : View.VISIBLE);
-                    binding.bottomSheet.setVisibility(show ? View.GONE : View.VISIBLE);
                     syncMyPositionMode();
                     updateRecenterButtonVisibility();
                     if (show) {
@@ -258,6 +259,7 @@ public class NavigationUiController implements DefaultLifecycleObserver {
         stopSimulationIfRunning();
         routingController.start();
         if (routingController.isNavigating()) {
+            collapseBottomSheet();
             updateNavigationInfo();
         }
     }
@@ -281,7 +283,12 @@ public class NavigationUiController implements DefaultLifecycleObserver {
             return;
         }
         startSimulation(points);
+        collapseBottomSheet();
         updateNavigationInfo();
+    }
+
+    private void collapseBottomSheet() {
+        BottomSheetBehavior.from(binding.bottomSheet).setState(BottomSheetBehavior.STATE_COLLAPSED);
     }
 
     private void handleNavigationTick() {
