@@ -17,4 +17,8 @@
     <dimen name="search_margin_base_plus">24dp</dimen>
     <dimen name="search_text_size_title">16sp</dimen>
     <dimen name="search_text_size_secondary">14sp</dimen>
+
+    <dimen name="manage_route_corner_radius">20dp</dimen>
+    <dimen name="manage_route_divider_height">1dp</dimen>
+    <dimen name="manage_route_divider_inset_start">44dp</dimen>
 </resources>

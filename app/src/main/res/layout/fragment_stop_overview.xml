@@ -4,27 +4,24 @@
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
     android:orientation="vertical"
-    android:padding="16dp"
+    android:paddingTop="4dp"
+    android:paddingBottom="8dp"
     tools:context=".organicmaps.places.overview.StopOverviewFragment">
 
     <LinearLayout
+        android:id="@+id/layout_navigation_actions"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
+        android:layout_marginBottom="12dp"
         android:gravity="center"
-        android:orientation="horizontal">
-
-        <com.google.android.material.button.MaterialButton
-            android:id="@+id/btn_add_stop"
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:text="@string/add_stop" />
+        android:orientation="horizontal"
+        android:visibility="gone"
+        tools:visibility="visible">
 
         <com.google.android.material.button.MaterialButton
             android:id="@+id/btn_start_navigation"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
-            android:layout_marginStart="8dp"
             android:layout_weight="1"
             android:enabled="false"
             android:text="@string/start_navigation" />
@@ -43,6 +40,10 @@
     <androidx.recyclerview.widget.RecyclerView
         android:id="@+id/recyclerViewStops"
         android:layout_width="match_parent"
-        android:layout_height="0dp"
-        android:layout_weight="1" />
+        android:layout_height="wrap_content"
+        android:clipToPadding="false"
+        android:nestedScrollingEnabled="false"
+        android:overScrollMode="never"
+        tools:itemCount="4"
+        tools:listitem="@layout/item_stop" />
 </LinearLayout>

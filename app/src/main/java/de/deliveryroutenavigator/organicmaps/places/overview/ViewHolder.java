@@ -16,14 +16,9 @@ class ViewHolder extends RecyclerView.ViewHolder {
 
     public final ItemStopBinding binding;
 
-    public ViewHolder(final ItemStopBinding binding) {
+    public ViewHolder(@NonNull final ItemStopBinding binding) {
         super(binding.getRoot());
         this.binding = binding;
-    }
-
-    public void setDots(final int position, final int numStops) {
-        binding.tvDotsTop.setVisibility(position == 0 ? View.INVISIBLE : View.VISIBLE);
-        binding.tvDotsBottom.setVisibility(position == numStops - 1 ? View.INVISIBLE : View.VISIBLE);
     }
 
     public void setIndexLetterForPosition(final int position) {

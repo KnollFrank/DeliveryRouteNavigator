@@ -15,4 +15,14 @@ public record Route(List<Stop> stops) {
         updatedStops.set(stopIndex, updatedStops.get(stopIndex).withDeliveryStatus(deliveryStatus));
         return new Route(List.copyOf(updatedStops));
     }
+
+    @NonNull
+    public Route withoutStop(final int stopIndex) {
+        if (stopIndex < 0 || stopIndex >= stops.size()) {
+            return this;
+        }
+        final List<Stop> updatedStops = new ArrayList<>(stops);
+        updatedStops.remove(stopIndex);
+        return new Route(List.copyOf(updatedStops));
+    }
 }

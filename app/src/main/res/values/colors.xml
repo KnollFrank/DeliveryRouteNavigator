@@ -11,4 +11,5 @@
     <color name="delivery_status_not_delivered">#FFC62828</color>
     <color name="delivery_button_delivered">#FF2E7D32</color>
     <color name="delivery_button_not_delivered">#FFC62828</color>
+    <color name="manage_route_background">#FFF5F5F5</color>
 </resources>

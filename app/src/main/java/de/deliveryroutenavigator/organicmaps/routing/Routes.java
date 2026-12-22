@@ -19,11 +19,18 @@ public class Routes {
 
     private static void setStopsOnMap(final List<Stop> stops) {
         Router.set(Router.Vehicle);
+        if (stops.size() < 2) {
+            final RoutingController routingController = RoutingController.get();
+            if (routingController.isPlanning() || routingController.isNavigating()) {
+                routingController.cancel();
+            }
+            Framework.nativeRemoveRoutePoints();
+            nativeAddRoutePoints(stops);
+            return;
+        }
         Framework.nativeRemoveRoutePoints();
         nativeAddRoutePoints(stops);
-        if (stops.size() >= 2) {
-            RoutingController.get().launchPlanning();
-        }
+        RoutingController.get().launchPlanning();
     }
 
     private static void nativeAddRoutePoints(final List<Stop> stops) {
