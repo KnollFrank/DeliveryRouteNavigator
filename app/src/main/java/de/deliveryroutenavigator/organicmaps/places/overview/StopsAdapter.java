@@ -5,7 +5,6 @@ import android.view.LayoutInflater;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
-import android.view.ViewParent;
 
 import androidx.annotation.NonNull;
 import androidx.recyclerview.widget.RecyclerView;
@@ -110,10 +109,6 @@ public class StopsAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> 
         if (canReorder) {
             stopHolder.binding.ivDrag.setOnTouchListener((view, event) -> {
                 if (event.getActionMasked() == MotionEvent.ACTION_DOWN) {
-                    final ViewParent parent = view.getParent();
-                    if (parent != null) {
-                        parent.requestDisallowInterceptTouchEvent(true);
-                    }
                     listener.onStartDrag(stopHolder);
                     return true;
                 }
