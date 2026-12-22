@@ -11,6 +11,7 @@
     <string name="start_navigation">Navigation starten</string>
     <string name="start_simulation">Simulation</string>
     <string name="stop_navigation">Beenden</string>
+    <string name="navigation_recenter">Zentrieren</string>
     <string name="navigation_turn_icon">Abbiegehinweis</string>
     <string name="navigation_arrived">Ziel erreicht</string>
     <string name="navigation_no_route_points">Keine Simulationspunkte für die Route verfügbar</string>

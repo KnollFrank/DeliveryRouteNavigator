@@ -16,11 +16,13 @@ import java.util.List;
 import java.util.Optional;
 
 import app.organicmaps.sdk.Framework;
+import app.organicmaps.sdk.Map;
 import app.organicmaps.sdk.Router;
 import app.organicmaps.sdk.bookmarks.data.MapObject;
 import app.organicmaps.sdk.downloader.MapManager;
 import app.organicmaps.sdk.location.LocationHelper;
 import app.organicmaps.sdk.location.LocationListener;
+import app.organicmaps.sdk.location.LocationState;
 import app.organicmaps.sdk.routing.CarDirection;
 import app.organicmaps.sdk.routing.JunctionInfo;
 import app.organicmaps.sdk.routing.PedestrianDirection;
@@ -47,6 +49,25 @@ public class NavigationUiController implements DefaultLifecycleObserver {
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
     private final Runnable navigationTickRunnable = this::handleNavigationTick;
     private Location currentLocation;
+    private boolean isNavigationVisible;
+    private int currentMyPositionMode = LocationState.PENDING_POSITION;
+
+    private final LocationState.ModeChangeListener myPositionModeListener =
+            new LocationState.ModeChangeListener() {
+
+                @Override
+                public void onMyPositionModeChanged(final int newMode) {
+                    if (Looper.myLooper() == Looper.getMainLooper()) {
+                        currentMyPositionMode = newMode;
+                        updateRecenterButtonVisibility();
+                    } else {
+                        mainHandler.post(() -> {
+                            currentMyPositionMode = newMode;
+                            updateRecenterButtonVisibility();
+                        });
+                    }
+                }
+            };
 
     // LocationHelper notifies listeners before calling LocationState.nativeLocationUpdated(),
     // so defer reading native state until after the current fix has been processed.
@@ -69,11 +90,14 @@ public class NavigationUiController implements DefaultLifecycleObserver {
 
                 @Override
                 public void showNavigation(final boolean show) {
+                    isNavigationVisible = show;
                     binding.navigationBanner.setVisibility(show ? View.VISIBLE : View.GONE);
                     binding.navigationPanel.setVisibility(show ? View.VISIBLE : View.GONE);
                     binding.btnBurgerMenu.setVisibility(show ? View.GONE : View.VISIBLE);
-                    binding.mapButtons.setVisibility(View.VISIBLE);
+                    binding.mapButtons.setVisibility(show ? View.GONE : View.VISIBLE);
                     binding.bottomSheet.setVisibility(show ? View.GONE : View.VISIBLE);
+                    syncMyPositionMode();
+                    updateRecenterButtonVisibility();
                     if (show) {
                         updateNavigationInfo();
                     }
@@ -156,12 +180,16 @@ public class NavigationUiController implements DefaultLifecycleObserver {
         this.onOverlayVisibilityChanged = onOverlayVisibilityChanged;
         this.stopArrivalListener = stopArrivalListener;
         binding.btnStopNavigation.setOnClickListener(_view -> stopNavigation());
+        binding.btnRecenter.setOnClickListener(_view -> recenterMap());
     }
 
     @Override
     public void onStart(@NonNull final LifecycleOwner owner) {
+        LocationState.nativeSetListener(myPositionModeListener);
+        syncMyPositionMode();
         RoutingController.get().attach(routingContainer);
         RoutingController.get().restore();
+        updateRecenterButtonVisibility();
     }
 
     @Override
@@ -177,7 +205,25 @@ public class NavigationUiController implements DefaultLifecycleObserver {
 
     @Override
     public void onStop(@NonNull final LifecycleOwner owner) {
+        LocationState.nativeRemoveListener();
         RoutingController.get().detach(routingContainer);
+    }
+
+    private void syncMyPositionMode() {
+        if (Map.isEngineCreated()) {
+            currentMyPositionMode = LocationState.getMode();
+        }
+    }
+
+    private void updateRecenterButtonVisibility() {
+        final boolean showRecenter = isNavigationVisible && currentMyPositionMode == LocationState.NOT_FOLLOW;
+        binding.btnRecenter.setVisibility(showRecenter ? View.VISIBLE : View.GONE);
+    }
+
+    private void recenterMap() {
+        if (Map.isEngineCreated() && LocationState.getMode() == LocationState.NOT_FOLLOW) {
+            LocationState.nativeSwitchToNextMode();
+        }
     }
 
     public void cleanupOnFinish() {
