@@ -28,7 +28,7 @@ class ViewHolder extends RecyclerView.ViewHolder {
 
     public void setIndexLetterForPosition(final int position) {
         binding.tvIndexLetter.setVisibility(View.VISIBLE);
-        binding.tvIndexLetter.setText(getIndexLetter(position));
+        binding.tvIndexLetter.setText(StopIndexFormatter.getIndexLetter(position));
     }
 
     public void setDeliveryStatus(@NonNull final DeliveryStatus deliveryStatus) {
@@ -54,15 +54,5 @@ class ViewHolder extends RecyclerView.ViewHolder {
                         context.getString(R.string.delivery_status_not_delivered));
             }
         }
-    }
-
-    private static String getIndexLetter(final int position) {
-        final StringBuilder sb = new StringBuilder();
-        int p = position;
-        do {
-            sb.insert(0, (char) ('A' + (p % 26)));
-            p = (p / 26) - 1;
-        } while (p >= 0);
-        return sb.toString();
     }
 }

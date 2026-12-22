@@ -8,7 +8,9 @@ import androidx.annotation.NonNull;
 import androidx.recyclerview.widget.RecyclerView;
 
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
+import java.util.function.IntConsumer;
 
 import de.deliveryroutenavigator.databinding.ItemStopBinding;
 import de.deliveryroutenavigator.organicmaps.routing.Route;
@@ -16,8 +18,13 @@ import de.deliveryroutenavigator.organicmaps.routing.Stop;
 
 public class StopsAdapter extends RecyclerView.Adapter<ViewHolder> {
 
+    private final IntConsumer onStopClickListener;
     private Optional<Route> route = Optional.empty();
     private Optional<OptimizationType> optimizationType = Optional.empty();
+
+    public StopsAdapter(@NonNull final IntConsumer onStopClickListener) {
+        this.onStopClickListener = Objects.requireNonNull(onStopClickListener, "onStopClickListener");
+    }
 
     public void setRoute(final Route route, final OptimizationType optimizationType) {
         this.route = Optional.of(route);
@@ -61,6 +68,14 @@ public class StopsAdapter extends RecyclerView.Adapter<ViewHolder> {
             }
             holder.setIndexLetterForPosition(position - 1);
         }
+        final View.OnClickListener clickListener = _view -> {
+            final int adapterPosition = holder.getBindingAdapterPosition();
+            if (adapterPosition != RecyclerView.NO_POSITION) {
+                onStopClickListener.accept(adapterPosition);
+            }
+        };
+        holder.binding.cardDetails.setOnClickListener(clickListener);
+        holder.itemView.setOnClickListener(clickListener);
     }
 
     @Override

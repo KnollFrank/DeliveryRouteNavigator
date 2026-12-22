@@ -1,0 +1,249 @@
+package de.deliveryroutenavigator.organicmaps.places.detail;
+
+import android.content.Context;
+import android.content.res.ColorStateList;
+import android.graphics.Color;
+import android.os.Bundle;
+import android.view.LayoutInflater;
+import android.view.View;
+import android.view.ViewGroup;
+
+import androidx.annotation.ColorRes;
+import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
+import androidx.core.content.ContextCompat;
+import androidx.core.widget.ImageViewCompat;
+import androidx.fragment.app.Fragment;
+
+import com.google.android.material.button.MaterialButton;
+import com.google.android.material.color.MaterialColors;
+
+import java.util.Locale;
+
+import app.organicmaps.sdk.Framework;
+import app.organicmaps.sdk.Map;
+import app.organicmaps.sdk.bookmarks.data.MapObject;
+import de.deliveryroutenavigator.R;
+import de.deliveryroutenavigator.common.PixelConverter;
+import de.deliveryroutenavigator.databinding.FragmentStopDetailBinding;
+import de.deliveryroutenavigator.organicmaps.places.navigation.PlacesNavigatorProvider;
+import de.deliveryroutenavigator.organicmaps.places.overview.StopIndexFormatter;
+import de.deliveryroutenavigator.organicmaps.routing.DeliveryStatus;
+import de.deliveryroutenavigator.organicmaps.routing.Route;
+import de.deliveryroutenavigator.organicmaps.routing.RoutingStateViewModel;
+import de.deliveryroutenavigator.organicmaps.routing.Stop;
+
+public class StopDetailFragment extends Fragment {
+
+    private static final String ARG_STOP_INDEX = "arg_stop_index";
+
+    private FragmentStopDetailBinding binding;
+    @Nullable
+    private MapObject lastResolvedMapObject;
+    @NonNull
+    private String cachedResolvedAddress = "";
+
+    public static StopDetailFragment newInstance(final int stopIndex) {
+        final Bundle args = new Bundle();
+        args.putInt(ARG_STOP_INDEX, stopIndex);
+
+        final StopDetailFragment fragment = new StopDetailFragment();
+        fragment.setArguments(args);
+        return fragment;
+    }
+
+    @Nullable
+    @Override
+    public View onCreateView(@NonNull final LayoutInflater inflater,
+                             @Nullable final ViewGroup container,
+                             @Nullable final Bundle savedInstanceState) {
+        binding = FragmentStopDetailBinding.inflate(inflater, container, false);
+        return binding.getRoot();
+    }
+
+    @Override
+    public void onViewCreated(@NonNull final View view, @Nullable final Bundle savedInstanceState) {
+        super.onViewCreated(view, savedInstanceState);
+        final int stopIndex = getStopIndex();
+        final RoutingStateViewModel routingViewModel = RoutingStateViewModel.of(requireActivity());
+
+        binding.btnBack.setOnClickListener(
+                _view -> PlacesNavigatorProvider.getPlacesNavigator(this).goBack());
+        binding.btnDelivered.setOnClickListener(
+                _view -> routingViewModel.updateStopDeliveryStatus(stopIndex, DeliveryStatus.DELIVERED));
+        binding.btnNotDelivered.setOnClickListener(
+                _view -> routingViewModel.updateStopDeliveryStatus(stopIndex, DeliveryStatus.NOT_DELIVERED));
+        binding.btnPending.setOnClickListener(
+                _view -> routingViewModel.updateStopDeliveryStatus(stopIndex, DeliveryStatus.PENDING));
+
+        routingViewModel
+                .getCurrentRouteLiveData()
+                .observe(
+                        getViewLifecycleOwner(),
+                        currentRoute -> {
+                            if (currentRoute == null
+                                    || stopIndex < 0
+                                    || stopIndex >= currentRoute.stops().size()) {
+                                PlacesNavigatorProvider.getPlacesNavigator(this).goBack();
+                                return;
+                            }
+                            bindStop(currentRoute, stopIndex);
+                        });
+    }
+
+    @Override
+    public void onDestroyView() {
+        super.onDestroyView();
+        binding = null;
+        lastResolvedMapObject = null;
+        cachedResolvedAddress = "";
+    }
+
+    private int getStopIndex() {
+        return requireArguments().getInt(ARG_STOP_INDEX, -1);
+    }
+
+    private void bindStop(@NonNull final Route route, final int stopIndex) {
+        final Stop stop = route.stops().get(stopIndex);
+        bindHeader(stopIndex, route.stops().size());
+        bindAddress(stop.mapObject());
+        bindDeliveryStatus(stop.deliveryStatus());
+    }
+
+    private void bindHeader(final int stopIndex, final int totalStops) {
+        if (stopIndex == 0) {
+            binding.viewOriginMarker.setVisibility(View.VISIBLE);
+            binding.tvIndexLetter.setVisibility(View.GONE);
+            binding.tvHeaderTitle.setText(R.string.stop_detail_title_start);
+            return;
+        }
+        final String letter = StopIndexFormatter.getIndexLetter(stopIndex - 1);
+        binding.viewOriginMarker.setVisibility(View.GONE);
+        binding.tvIndexLetter.setVisibility(View.VISIBLE);
+        binding.tvIndexLetter.setText(letter);
+        final boolean isDestination = stopIndex == totalStops - 1;
+        binding.tvHeaderTitle.setText(
+                isDestination
+                        ? getString(R.string.stop_detail_title_destination, letter)
+                        : getString(R.string.stop_detail_title_stop, letter));
+    }
+
+    private void bindAddress(@NonNull final MapObject mapObject) {
+        final String resolvedAddress = resolveOfflineAddress(mapObject);
+        final StopAddressFormatter.FormattedStopAddress formatted =
+                StopAddressFormatter.format(
+                        mapObject.getTitle(),
+                        mapObject.getSubtitle(),
+                        mapObject.getAddress(),
+                        resolvedAddress);
+
+        final String primaryTitle = formatted.primaryTitle().isEmpty()
+                ? String.format(Locale.US, "%.5f, %.5f", mapObject.getLat(), mapObject.getLon())
+                : formatted.primaryTitle();
+        binding.tvStopTitle.setText(primaryTitle);
+
+        if (formatted.subtitle().isEmpty()) {
+            binding.tvStopSubtitle.setVisibility(View.GONE);
+        } else {
+            binding.tvStopSubtitle.setText(formatted.subtitle());
+            binding.tvStopSubtitle.setVisibility(View.VISIBLE);
+        }
+
+        if (formatted.detailedAddress().isEmpty()) {
+            binding.tvStopAddress.setVisibility(View.GONE);
+        } else {
+            binding.tvStopAddress.setText(formatted.detailedAddress());
+            binding.tvStopAddress.setVisibility(View.VISIBLE);
+        }
+    }
+
+    @NonNull
+    private String resolveOfflineAddress(@NonNull final MapObject mapObject) {
+        if (MapObject.same(lastResolvedMapObject, mapObject)) {
+            return cachedResolvedAddress;
+        }
+        lastResolvedMapObject = mapObject;
+        if (!Map.isEngineCreated()) {
+            cachedResolvedAddress = "";
+            return cachedResolvedAddress;
+        }
+        final String address = Framework.nativeGetAddress(mapObject.getLat(), mapObject.getLon());
+        cachedResolvedAddress = address != null ? address : "";
+        return cachedResolvedAddress;
+    }
+
+    private void bindDeliveryStatus(@NonNull final DeliveryStatus deliveryStatus) {
+        final Context context = requireContext();
+        switch (deliveryStatus) {
+            case PENDING -> {
+                binding.ivDeliveryStatus.setVisibility(View.GONE);
+                binding.tvDeliveryStatus.setText(R.string.delivery_status_pending);
+                binding.tvDeliveryStatus.setTextColor(
+                        MaterialColors.getColor(
+                                binding.tvDeliveryStatus,
+                                android.R.attr.textColorSecondary,
+                                ContextCompat.getColor(context, R.color.black)));
+            }
+            case DELIVERED -> {
+                final ColorStateList color =
+                        ContextCompat.getColorStateList(context, R.color.delivery_status_delivered);
+                binding.ivDeliveryStatus.setVisibility(View.VISIBLE);
+                binding.ivDeliveryStatus.setImageResource(R.drawable.ic_check_circle);
+                ImageViewCompat.setImageTintList(binding.ivDeliveryStatus, color);
+                binding.ivDeliveryStatus.setContentDescription(
+                        getString(R.string.delivery_status_delivered));
+                binding.tvDeliveryStatus.setText(R.string.delivery_status_delivered);
+                binding.tvDeliveryStatus.setTextColor(
+                        ContextCompat.getColor(context, R.color.delivery_status_delivered));
+            }
+            case NOT_DELIVERED -> {
+                final ColorStateList color =
+                        ContextCompat.getColorStateList(context, R.color.delivery_status_not_delivered);
+                binding.ivDeliveryStatus.setVisibility(View.VISIBLE);
+                binding.ivDeliveryStatus.setImageResource(R.drawable.ic_close_rounded);
+                ImageViewCompat.setImageTintList(binding.ivDeliveryStatus, color);
+                binding.ivDeliveryStatus.setContentDescription(
+                        getString(R.string.delivery_status_not_delivered));
+                binding.tvDeliveryStatus.setText(R.string.delivery_status_not_delivered);
+                binding.tvDeliveryStatus.setTextColor(
+                        ContextCompat.getColor(context, R.color.delivery_status_not_delivered));
+            }
+        }
+
+        styleStatusButton(
+                binding.btnDelivered,
+                deliveryStatus == DeliveryStatus.DELIVERED,
+                R.color.delivery_button_delivered,
+                R.color.delivery_status_delivered);
+        styleStatusButton(
+                binding.btnNotDelivered,
+                deliveryStatus == DeliveryStatus.NOT_DELIVERED,
+                R.color.delivery_button_not_delivered,
+                R.color.delivery_status_not_delivered);
+        binding.btnPending.setEnabled(deliveryStatus != DeliveryStatus.PENDING);
+    }
+
+    private void styleStatusButton(@NonNull final MaterialButton button,
+                                   final boolean selected,
+                                   @ColorRes final int filledBackgroundColorRes,
+                                   @ColorRes final int accentColorRes) {
+        final Context context = requireContext();
+        final int strokeWidthPx = PixelConverter.of(getResources().getDisplayMetrics()).dpToPx(1);
+        button.setSelected(selected);
+        if (selected) {
+            final ColorStateList white = ContextCompat.getColorStateList(context, R.color.white);
+            button.setBackgroundTintList(
+                    ContextCompat.getColorStateList(context, filledBackgroundColorRes));
+            button.setTextColor(white);
+            button.setIconTint(white);
+            button.setStrokeWidth(0);
+        } else {
+            final ColorStateList accent = ContextCompat.getColorStateList(context, accentColorRes);
+            button.setBackgroundTintList(ColorStateList.valueOf(Color.TRANSPARENT));
+            button.setTextColor(accent);
+            button.setIconTint(accent);
+            button.setStrokeColor(accent);
+            button.setStrokeWidth(strokeWidthPx);
+        }
+    }
+}

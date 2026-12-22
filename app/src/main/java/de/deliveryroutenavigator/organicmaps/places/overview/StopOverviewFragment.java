@@ -49,7 +49,12 @@ public class StopOverviewFragment extends Fragment {
     @Override
     public void onViewCreated(final @NonNull View view, final @Nullable Bundle savedInstanceState) {
         super.onViewCreated(view, savedInstanceState);
-        final StopsAdapter stopsAdapter = new StopsAdapter();
+        final StopsAdapter stopsAdapter =
+                new StopsAdapter(
+                        stopIndex ->
+                                PlacesNavigatorProvider
+                                        .getPlacesNavigator(this)
+                                        .openStopDetail(stopIndex));
         final String requestKeySearchResult = "request_key_search_result";
         binding.recyclerViewStops.setLayoutManager(new LinearLayoutManager(requireContext()));
         binding.recyclerViewStops.setAdapter(stopsAdapter);

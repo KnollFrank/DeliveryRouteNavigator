@@ -23,6 +23,7 @@ import java.util.List;
 import java.util.Optional;
 
 import app.organicmaps.sdk.bookmarks.data.MapObject;
+import app.organicmaps.sdk.bookmarks.data.RoadWarningMarkType;
 import app.organicmaps.sdk.search.SearchResult;
 import de.deliveryroutenavigator.R;
 import de.deliveryroutenavigator.databinding.FragmentSearchPlacesBinding;
@@ -192,11 +193,27 @@ public class SearchPlacesFragment extends Fragment {
     }
 
     private static MapObject toMapObject(final SearchResult searchResult) {
-        return MapObject.createMapObject(
+        final String subtitle = searchResult.description != null && searchResult.description.localizedFeatureType != null
+                ? searchResult.description.localizedFeatureType
+                : "";
+        final String title = !TextUtils.isEmpty(searchResult.name) ? searchResult.name : subtitle;
+        final String address = searchResult.description != null && searchResult.description.region != null
+                ? searchResult.description.region
+                : "";
+        return new MapObject(
                 MapObject.SEARCH,
-                searchResult.name,
-                searchResult.description != null ? searchResult.description.localizedFeatureType : "",
+                title,
+                "",
+                subtitle,
+                address,
                 searchResult.lat,
-                searchResult.lon);
+                searchResult.lon,
+                "",
+                null,
+                MapObject.OPENING_MODE_PREVIEW,
+                "",
+                "",
+                RoadWarningMarkType.UNKNOWN.ordinal(),
+                new String[0]);
     }
 }

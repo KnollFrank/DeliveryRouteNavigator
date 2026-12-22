@@ -3,6 +3,7 @@ package de.deliveryroutenavigator.organicmaps.places.navigation;
 import androidx.annotation.IdRes;
 import androidx.fragment.app.FragmentManager;
 
+import de.deliveryroutenavigator.organicmaps.places.detail.StopDetailFragment;
 import de.deliveryroutenavigator.organicmaps.places.search.SearchPlacesFragment;
 
 class FragmentPlacesNavigator implements PlacesNavigator {
@@ -21,6 +22,15 @@ class FragmentPlacesNavigator implements PlacesNavigator {
         fragmentManager
                 .beginTransaction()
                 .replace(containerId, SearchPlacesFragment.newInstance(requestKey))
+                .addToBackStack(null)
+                .commit();
+    }
+
+    @Override
+    public void openStopDetail(final int stopIndex) {
+        fragmentManager
+                .beginTransaction()
+                .replace(containerId, StopDetailFragment.newInstance(stopIndex))
                 .addToBackStack(null)
                 .commit();
     }
