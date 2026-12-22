@@ -46,10 +46,12 @@ public class NavigationUiController implements DefaultLifecycleObserver {
     private final RoutingStateViewModel routingStateViewModel;
     private final Runnable onOverlayVisibilityChanged;
     private final StopArrivalListener stopArrivalListener;
+    private final VoiceGuidanceController voiceGuidanceController;
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
     private final Runnable navigationTickRunnable = this::handleNavigationTick;
     private Location currentLocation;
     private boolean isNavigationVisible;
+    private boolean keepVoiceOnNextCancel;
     private int currentMyPositionMode = LocationState.PENDING_POSITION;
 
     private final LocationState.ModeChangeListener myPositionModeListener =
@@ -132,6 +134,9 @@ public class NavigationUiController implements DefaultLifecycleObserver {
 
                 @Override
                 public void onNavigationCancelled() {
+                    if (!keepVoiceOnNextCancel) {
+                        voiceGuidanceController.stopSpeaking();
+                    }
                     mainHandler.removeCallbacks(navigationTickRunnable);
                     stopSimulationIfRunning();
                     routingStateViewModel.clearNotifiedStops();
@@ -179,6 +184,7 @@ public class NavigationUiController implements DefaultLifecycleObserver {
         this.routingStateViewModel = routingStateViewModel;
         this.onOverlayVisibilityChanged = onOverlayVisibilityChanged;
         this.stopArrivalListener = stopArrivalListener;
+        this.voiceGuidanceController = new VoiceGuidanceController(context, binding.btnToggleVoice);
         binding.btnStopNavigation.setOnClickListener(_view -> stopNavigation());
         binding.btnRecenter.setOnClickListener(_view -> recenterMap());
     }
@@ -187,6 +193,7 @@ public class NavigationUiController implements DefaultLifecycleObserver {
     public void onStart(@NonNull final LifecycleOwner owner) {
         LocationState.nativeSetListener(myPositionModeListener);
         syncMyPositionMode();
+        voiceGuidanceController.start();
         RoutingController.get().attach(routingContainer);
         RoutingController.get().restore();
         updateRecenterButtonVisibility();
@@ -205,6 +212,7 @@ public class NavigationUiController implements DefaultLifecycleObserver {
 
     @Override
     public void onStop(@NonNull final LifecycleOwner owner) {
+        voiceGuidanceController.stop();
         LocationState.nativeRemoveListener();
         RoutingController.get().detach(routingContainer);
     }
@@ -227,6 +235,7 @@ public class NavigationUiController implements DefaultLifecycleObserver {
     }
 
     public void cleanupOnFinish() {
+        voiceGuidanceController.stopSpeaking();
         mainHandler.removeCallbacks(navigationTickRunnable);
         stopSimulationIfRunning();
     }
@@ -270,6 +279,7 @@ public class NavigationUiController implements DefaultLifecycleObserver {
         if (!RoutingController.get().isNavigating()) {
             return;
         }
+        voiceGuidanceController.playPendingNotifications();
         final RoutingInfo info = Framework.nativeGetRouteFollowingInfo();
         final boolean arrived = updateNavigationInfo(Optional.ofNullable(info));
 
@@ -283,7 +293,7 @@ public class NavigationUiController implements DefaultLifecycleObserver {
 
         if (arrived || isDestinationReached(info, routePoints)) {
             notifyDestinationIfPending(routePoints);
-            stopNavigation();
+            stopNavigation(false);
         }
     }
 
@@ -438,10 +448,19 @@ public class NavigationUiController implements DefaultLifecycleObserver {
     }
 
     private void stopNavigation() {
+        stopNavigation(true);
+    }
+
+    private void stopNavigation(final boolean stopVoice) {
+        if (stopVoice) {
+            voiceGuidanceController.stopSpeaking();
+        }
+        keepVoiceOnNextCancel = !stopVoice;
         mainHandler.removeCallbacks(navigationTickRunnable);
         stopSimulationIfRunning();
         routingStateViewModel.clearNotifiedStops();
         RoutingController.get().cancel();
+        keepVoiceOnNextCancel = false;
     }
 
     private void startSimulation(final JunctionInfo[] points) {

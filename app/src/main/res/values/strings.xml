@@ -24,4 +24,9 @@
     <string name="navigation_duration_hours_minutes">%1$d h %2$d min</string>
     <string name="arrival_at_stop">Stopp %1$d erreicht: %2$s</string>
     <string name="arrival_at_destination">Ziel erreicht: %1$s</string>
+    <string name="navigation_voice_on">Sprachausgabe deaktivieren</string>
+    <string name="navigation_voice_off">Sprachausgabe aktivieren</string>
+    <string name="navigation_voice_initializing">Sprachausgabe wird initialisiert</string>
+    <string name="navigation_voice_needs_language">Keine unterstützte TTS-Sprache installiert</string>
+    <string name="navigation_voice_unavailable">Sprachausgabe auf diesem Gerät nicht verfügbar</string>
 </resources>
