@@ -53,6 +53,21 @@ public class StopOverviewFragment extends Fragment {
         final String requestKeySearchResult = "request_key_search_result";
         binding.recyclerViewStops.setLayoutManager(new LinearLayoutManager(requireContext()));
         binding.recyclerViewStops.setAdapter(stopsAdapter);
+
+        final RoutingStateViewModel routingViewModel = RoutingStateViewModel.of(requireActivity());
+        routingViewModel
+                .getCurrentRouteLiveData()
+                .observe(
+                        getViewLifecycleOwner(),
+                        currentRoute -> {
+                            if (currentRoute != null) {
+                                route = currentRoute;
+                                if (!currentRoute.stops().isEmpty()) {
+                                    stopsAdapter.setRoute(currentRoute, OptimizationType.ANY_DESTINATION);
+                                }
+                            }
+                        });
+
         binding.btnAddStop.setOnClickListener(
                 _view ->
                         PlacesNavigatorProvider
@@ -70,8 +85,7 @@ public class StopOverviewFragment extends Fragment {
                         host.startSimulatedNavigation();
                     }
                 });
-        RoutingStateViewModel
-                .of(requireActivity())
+        routingViewModel
                 .isRouteReadyForNavigation()
                 .observe(
                         getViewLifecycleOwner(),

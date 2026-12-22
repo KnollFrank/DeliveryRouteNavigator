@@ -7,14 +7,15 @@ import androidx.lifecycle.ViewModel;
 import androidx.lifecycle.ViewModelProvider;
 
 import java.util.HashSet;
+import java.util.List;
 import java.util.Set;
 
 public class RoutingStateViewModel extends ViewModel {
 
     private final MutableLiveData<Boolean> routeReadyForNavigation = new MutableLiveData<>(false);
+    private final MutableLiveData<Route> currentRoute = new MutableLiveData<>(new Route(List.of()));
     private final Set<Integer> notifiedPassedStopIndices = new HashSet<>();
     private boolean simulating;
-    private Route currentRoute;
 
     public static RoutingStateViewModel of(final FragmentActivity activity) {
         return new ViewModelProvider(activity).get(RoutingStateViewModel.class);
@@ -48,10 +49,14 @@ public class RoutingStateViewModel extends ViewModel {
     }
 
     public void setCurrentRoute(final Route route) {
-        this.currentRoute = route;
+        this.currentRoute.setValue(route);
     }
 
     public Route getCurrentRoute() {
+        return currentRoute.getValue();
+    }
+
+    public LiveData<Route> getCurrentRouteLiveData() {
         return currentRoute;
     }
 }
