@@ -1,7 +1,6 @@
 package de.deliveryroutenavigator.organicmaps.places.overview;
 
-import android.Manifest;
-import android.content.pm.PackageManager;
+import android.annotation.SuppressLint;
 import android.location.Location;
 import android.os.Bundle;
 import android.view.LayoutInflater;
@@ -11,7 +10,6 @@ import android.widget.Toast;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
-import androidx.core.content.ContextCompat;
 import androidx.fragment.app.Fragment;
 import androidx.fragment.app.FragmentResultListener;
 import androidx.recyclerview.widget.LinearLayoutManager;
@@ -21,7 +19,6 @@ import java.util.List;
 import java.util.function.Consumer;
 
 import app.organicmaps.sdk.bookmarks.data.MapObject;
-import de.deliveryroutenavigator.DeliveryRouteNavigatorApplication;
 import de.deliveryroutenavigator.R;
 import de.deliveryroutenavigator.common.Lists;
 import de.deliveryroutenavigator.common.location.LocationProvider;
@@ -116,23 +113,11 @@ public class StopOverviewFragment extends Fragment {
             applyRoute(concat(route, newStop), stopsAdapter);
             return;
         }
-        final Location savedLocation =
-                DeliveryRouteNavigatorApplication
-                        .getInstance(requireContext())
-                        .getOrganicMaps()
-                        .getLocationHelper()
-                        .getSavedLocation();
-        if (savedLocation != null) {
-            applyRoute(new Route(List.of(createMyPositionStop(savedLocation), newStop)), stopsAdapter);
-            return;
-        }
-        if (ContextCompat.checkSelfPermission(requireContext(), Manifest.permission.ACCESS_FINE_LOCATION)
-                != PackageManager.PERMISSION_GRANTED ||
-                ContextCompat.checkSelfPermission(requireContext(), Manifest.permission.ACCESS_COARSE_LOCATION)
-                        != PackageManager.PERMISSION_GRANTED) {
-            showLocationUnavailable();
-            return;
-        }
+        addFirstStopFromCurrentLocation(newStop, stopsAdapter);
+    }
+
+    @SuppressLint("MissingPermission")
+    private void addFirstStopFromCurrentLocation(final Stop firstStop, final StopsAdapter stopsAdapter) {
         LocationProvider
                 .of(requireContext().getApplicationContext())
                 .fetchCurrentLocation(
@@ -145,18 +130,19 @@ public class StopOverviewFragment extends Fragment {
                                 return;
                             }
                             final Stop startStop = createMyPositionStop(locationOptional.orElseThrow());
-                            final Route updatedRoute;
-                            if (!route.stops().isEmpty() && route.stops().get(0).mapObject().isMyPosition()) {
-                                updatedRoute = concat(route, newStop);
-                            } else {
-                                final List<Stop> stops = new ArrayList<>();
-                                stops.add(startStop);
-                                stops.addAll(route.stops());
-                                stops.add(newStop);
-                                updatedRoute = new Route(stops);
-                            }
-                            applyRoute(updatedRoute, stopsAdapter);
+                            applyRoute(buildRouteWithStart(startStop, firstStop), stopsAdapter);
                         });
+    }
+
+    private Route buildRouteWithStart(final Stop startStop, final Stop newStop) {
+        if (!route.stops().isEmpty() && route.stops().get(0).mapObject().isMyPosition()) {
+            return concat(route, newStop);
+        }
+        final List<Stop> stops = new ArrayList<>();
+        stops.add(startStop);
+        stops.addAll(route.stops());
+        stops.add(newStop);
+        return new Route(stops);
     }
 
     private void applyRoute(final Route updatedRoute, final StopsAdapter stopsAdapter) {
