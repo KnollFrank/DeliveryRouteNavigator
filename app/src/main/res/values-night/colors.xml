@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="search_field_background">#14FFFFFF</color>
+    <color name="search_status_open">#FF8BC34A</color>
+    <color name="search_status_closing_soon">#FFFFC30A</color>
+    <color name="search_status_closed">#FFFF6B61</color>
+</resources>

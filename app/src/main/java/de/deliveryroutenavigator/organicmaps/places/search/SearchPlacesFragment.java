@@ -5,31 +5,39 @@ import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.text.Editable;
+import android.text.TextUtils;
 import android.text.TextWatcher;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.inputmethod.EditorInfo;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.fragment.app.Fragment;
 import androidx.recyclerview.widget.LinearLayoutManager;
 
+import com.google.android.material.divider.MaterialDividerItemDecoration;
+
+import java.util.List;
 import java.util.Optional;
 
 import app.organicmaps.sdk.bookmarks.data.MapObject;
 import app.organicmaps.sdk.search.SearchResult;
+import de.deliveryroutenavigator.R;
 import de.deliveryroutenavigator.databinding.FragmentSearchPlacesBinding;
 import de.deliveryroutenavigator.organicmaps.places.navigation.PlacesNavigatorProvider;
 
 public class SearchPlacesFragment extends Fragment {
 
     private static final String ARG_REQUEST_KEY = "arg_request_key";
+    private static final long SEARCH_DEBOUNCE_MS = 250L;
 
     private FragmentSearchPlacesBinding binding;
     private PlacesSearchAdapter adapter;
     private Runnable searchRunnable;
     private final Handler searchHandler = new Handler(Looper.getMainLooper());
+    private String activeQuery = "";
 
     public static SearchPlacesFragment newInstance(final String requestKey) {
         final Bundle args = new Bundle();
@@ -52,16 +60,48 @@ public class SearchPlacesFragment extends Fragment {
     @Override
     public void onViewCreated(final @NonNull View view, final @Nullable Bundle savedInstanceState) {
         super.onViewCreated(view, savedInstanceState);
+        setupRecyclerView();
+        setupSearchControls();
+    }
+
+    private void setupRecyclerView() {
         binding.recyclerViewSuggestions.setLayoutManager(new LinearLayoutManager(requireContext()));
-        adapter =
-                new PlacesSearchAdapter(
-                        searchResult -> {
-                            getParentFragmentManager().setFragmentResult(
-                                    getRequestKey(),
-                                    SearchPlacesResultHelper.mapObjectToBundle(toMapObject(searchResult)));
-                            PlacesNavigatorProvider.getPlacesNavigator(this).goBack();
-                        });
+        final MaterialDividerItemDecoration divider =
+                new MaterialDividerItemDecoration(requireContext(), MaterialDividerItemDecoration.VERTICAL);
+        final int inset = getResources().getDimensionPixelSize(R.dimen.search_margin_base);
+        divider.setDividerInsetStart(inset);
+        divider.setDividerInsetEnd(inset);
+        divider.setLastItemDecorated(false);
+        binding.recyclerViewSuggestions.addItemDecoration(divider);
+
+        adapter = new PlacesSearchAdapter(
+                searchResult -> {
+                    getParentFragmentManager().setFragmentResult(
+                            getRequestKey(),
+                            SearchPlacesResultHelper.mapObjectToBundle(toMapObject(searchResult)));
+                    PlacesNavigatorProvider.getPlacesNavigator(this).goBack();
+                },
+                this::applySuggestion);
         binding.recyclerViewSuggestions.setAdapter(adapter);
+    }
+
+    private void setupSearchControls() {
+        binding.btnSearchBack.setOnClickListener(
+                v -> PlacesNavigatorProvider.getPlacesNavigator(this).goBack());
+        binding.btnClearSearch.setOnClickListener(v -> binding.editTextSearch.setText(""));
+        binding.editTextSearch.setOnEditorActionListener((v, actionId, event) -> {
+            if (actionId == EditorInfo.IME_ACTION_SEARCH) {
+                cancelPendingSearch();
+                final String query = v.getText().toString().trim();
+                if (query.isEmpty()) {
+                    clearResults();
+                } else {
+                    performSearch(query);
+                }
+                return true;
+            }
+            return false;
+        });
         binding.editTextSearch.addTextChangedListener(
                 new TextWatcher() {
 
@@ -71,13 +111,16 @@ public class SearchPlacesFragment extends Fragment {
 
                     @Override
                     public void onTextChanged(final CharSequence s, final int start, final int before, final int count) {
-                        if (searchRunnable != null) {
-                            searchHandler.removeCallbacks(searchRunnable);
+                        cancelPendingSearch();
+                        final String query = s.toString().trim();
+                        binding.btnClearSearch.setVisibility(query.isEmpty() ? View.GONE : View.VISIBLE);
+                        if (query.isEmpty()) {
+                            clearResults();
+                            return;
                         }
 
-                        final String query = s.toString().trim();
                         searchRunnable = () -> performSearch(query);
-                        searchHandler.postDelayed(searchRunnable, 250);
+                        searchHandler.postDelayed(searchRunnable, SEARCH_DEBOUNCE_MS);
                     }
 
                     @Override
@@ -86,10 +129,42 @@ public class SearchPlacesFragment extends Fragment {
                 });
     }
 
-    @Override
-    public void onDestroyView() {
+    private void applySuggestion(final @NonNull SearchResult searchResult) {
+        if (binding == null) {
+            return;
+        }
+        final String suggestion = !TextUtils.isEmpty(searchResult.suggestion)
+                ? searchResult.suggestion
+                : searchResult.getTitle(requireContext());
+        binding.editTextSearch.setText(suggestion);
+        binding.editTextSearch.setSelection(suggestion.length());
+        cancelPendingSearch();
+        final String trimmed = suggestion.trim();
+        if (trimmed.isEmpty()) {
+            clearResults();
+        } else {
+            performSearch(trimmed);
+        }
+    }
+
+    private void cancelPendingSearch() {
         Optional.ofNullable(searchRunnable).ifPresent(searchHandler::removeCallbacks);
         searchRunnable = null;
+    }
+
+    private void clearResults() {
+        activeQuery = "";
+        adapter.setSearchResults(List.of());
+        if (binding != null) {
+            binding.progressSearch.setVisibility(View.GONE);
+            binding.layoutSearchEmpty.setVisibility(View.GONE);
+        }
+    }
+
+    @Override
+    public void onDestroyView() {
+        cancelPendingSearch();
+        activeQuery = "";
         super.onDestroyView();
         binding = null;
     }
@@ -99,8 +174,21 @@ public class SearchPlacesFragment extends Fragment {
     }
 
     @SuppressLint("MissingPermission")
-    private void performSearch(final String query) {
-        new PlacesSearch(requireContext()).search(query, adapter::setSearchResults);
+    private void performSearch(final @NonNull String query) {
+        if (binding == null) {
+            return;
+        }
+        activeQuery = query;
+        binding.progressSearch.setVisibility(View.VISIBLE);
+        binding.layoutSearchEmpty.setVisibility(View.GONE);
+        new PlacesSearch(requireContext()).search(query, results -> {
+            if (binding == null || !query.equals(activeQuery)) {
+                return;
+            }
+            binding.progressSearch.setVisibility(View.GONE);
+            adapter.setSearchResults(results);
+            binding.layoutSearchEmpty.setVisibility(results.isEmpty() ? View.VISIBLE : View.GONE);
+        });
     }
 
     private static MapObject toMapObject(final SearchResult searchResult) {

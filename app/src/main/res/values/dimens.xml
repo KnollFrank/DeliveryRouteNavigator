@@ -8,4 +8,13 @@
     <dimen name="dialog_map_indicator_width">64dp</dimen>
     <dimen name="dialog_map_title_top_padding">16dp</dimen>
     <dimen name="dialog_map_title_bottom_padding">8dp</dimen>
+
+    <dimen name="search_item_height">56dp</dimen>
+    <dimen name="search_input_height">48dp</dimen>
+    <dimen name="search_margin_quarter">4dp</dimen>
+    <dimen name="search_margin_half">8dp</dimen>
+    <dimen name="search_margin_base">16dp</dimen>
+    <dimen name="search_margin_base_plus">24dp</dimen>
+    <dimen name="search_text_size_title">16sp</dimen>
+    <dimen name="search_text_size_secondary">14sp</dimen>
 </resources>

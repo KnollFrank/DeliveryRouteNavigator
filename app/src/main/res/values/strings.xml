@@ -98,4 +98,14 @@
     <string name="downloader_search_not_found_query">Versuche es mit einem anderen Namen.</string>
     <string name="downloader_navigate_up">Zurück</string>
     <string name="delete">Löschen</string>
+
+    <string name="search_address_hint">Adresse suchen</string>
+    <string name="search_clear_query">Eingabe löschen</string>
+    <string name="search_open_now">Geöffnet</string>
+    <string name="search_closed">Geschlossen</string>
+    <string name="search_opens_in">Öffnet in %1$s</string>
+    <string name="search_closes_in">Schließt in %1$s</string>
+    <string name="search_minute">min</string>
+    <string name="search_not_found">Keine Ergebnisse gefunden</string>
+    <string name="search_not_found_hint">Versuche es mit einer anderen Eingabe.</string>
 </resources>
