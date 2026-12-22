@@ -7,4 +7,8 @@
     <color name="search_status_open">#FF558B2F</color>
     <color name="search_status_closing_soon">#FFB26A00</color>
     <color name="search_status_closed">#FFD32F2F</color>
+    <color name="delivery_status_delivered">#FF2E7D32</color>
+    <color name="delivery_status_not_delivered">#FFC62828</color>
+    <color name="delivery_button_delivered">#FF2E7D32</color>
+    <color name="delivery_button_not_delivered">#FFC62828</color>
 </resources>

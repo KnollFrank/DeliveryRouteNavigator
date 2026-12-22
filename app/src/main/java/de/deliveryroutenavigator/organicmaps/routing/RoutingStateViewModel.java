@@ -1,13 +1,17 @@
 package de.deliveryroutenavigator.organicmaps.routing;
 
+import androidx.annotation.NonNull;
 import androidx.fragment.app.FragmentActivity;
 import androidx.lifecycle.LiveData;
 import androidx.lifecycle.MutableLiveData;
 import androidx.lifecycle.ViewModel;
 import androidx.lifecycle.ViewModelProvider;
 
+import java.util.ArrayDeque;
+import java.util.Deque;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 
 public class RoutingStateViewModel extends ViewModel {
@@ -15,6 +19,7 @@ public class RoutingStateViewModel extends ViewModel {
     private final MutableLiveData<Boolean> routeReadyForNavigation = new MutableLiveData<>(false);
     private final MutableLiveData<Route> currentRoute = new MutableLiveData<>(new Route(List.of()));
     private final Set<Integer> notifiedPassedStopIndices = new HashSet<>();
+    private final Deque<StopArrivalEvent> pendingArrivalConfirmations = new ArrayDeque<>();
     private boolean simulating;
 
     public static RoutingStateViewModel of(final FragmentActivity activity) {
@@ -58,5 +63,27 @@ public class RoutingStateViewModel extends ViewModel {
 
     public LiveData<Route> getCurrentRouteLiveData() {
         return currentRoute;
+    }
+
+    public void updateStopDeliveryStatus(final int stopIndex, @NonNull final DeliveryStatus deliveryStatus) {
+        final Route route = currentRoute.getValue();
+        if (route == null || stopIndex < 0 || stopIndex >= route.stops().size()) {
+            return;
+        }
+        currentRoute.setValue(route.withStopDeliveryStatus(stopIndex, deliveryStatus));
+    }
+
+    public void enqueuePendingArrivalConfirmation(@NonNull final StopArrivalEvent event) {
+        final boolean alreadyQueued =
+                pendingArrivalConfirmations
+                        .stream()
+                        .anyMatch(pending -> pending.stopIndex() == event.stopIndex());
+        if (!alreadyQueued) {
+            pendingArrivalConfirmations.addLast(event);
+        }
+    }
+
+    public Optional<StopArrivalEvent> pollNextPendingArrivalConfirmation() {
+        return Optional.ofNullable(pendingArrivalConfirmations.pollFirst());
     }
 }

@@ -4,4 +4,6 @@
     <color name="search_status_open">#FF8BC34A</color>
     <color name="search_status_closing_soon">#FFFFC30A</color>
     <color name="search_status_closed">#FFFF6B61</color>
+    <color name="delivery_status_delivered">#FF66BB6A</color>
+    <color name="delivery_status_not_delivered">#FFEF5350</color>
 </resources>

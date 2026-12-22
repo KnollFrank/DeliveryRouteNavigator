@@ -13,4 +13,10 @@ public record StopArrivalEvent(int stopIndex,
                 .ofNullable(routeMarkData.mTitle)
                 .orElse("");
     }
+
+    public String subtitle() {
+        return Optional
+                .ofNullable(routeMarkData.mSubtitle)
+                .orElse("");
+    }
 }

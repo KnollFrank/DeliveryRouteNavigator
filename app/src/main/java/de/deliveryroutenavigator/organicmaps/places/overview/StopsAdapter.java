@@ -44,6 +44,7 @@ public class StopsAdapter extends RecyclerView.Adapter<ViewHolder> {
     public void onBindViewHolder(@NonNull final ViewHolder holder, final int position) {
         final Stop stop = route.orElseThrow().stops().get(position);
         holder.binding.tvAddress.setText(stop.mapObject().getTitle());
+        holder.setDeliveryStatus(stop.deliveryStatus());
         holder.setDots(position, getItemCount());
         // Marker logic
         holder.binding.tvIndexLetter.setVisibility(View.GONE);

@@ -24,6 +24,13 @@
     <string name="navigation_duration_hours_minutes">%1$d h %2$d min</string>
     <string name="arrival_at_stop">Stopp %1$d erreicht: %2$s</string>
     <string name="arrival_at_destination">Ziel erreicht: %1$s</string>
+    <string name="delivery_dialog_title_stop">Stopp %1$d erreicht</string>
+    <string name="delivery_dialog_title_destination">Ziel erreicht</string>
+    <string name="delivery_dialog_question">Konnte die Lieferung zugestellt werden?</string>
+    <string name="delivery_dialog_delivered">Geliefert</string>
+    <string name="delivery_dialog_not_delivered">Nicht geliefert</string>
+    <string name="delivery_status_delivered">Geliefert</string>
+    <string name="delivery_status_not_delivered">Nicht geliefert</string>
     <string name="navigation_voice_on">Sprachausgabe deaktivieren</string>
     <string name="navigation_voice_off">Sprachausgabe aktivieren</string>
     <string name="navigation_voice_initializing">Sprachausgabe wird initialisiert</string>

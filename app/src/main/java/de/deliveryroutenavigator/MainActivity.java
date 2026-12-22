@@ -4,9 +4,10 @@ import android.Manifest;
 import android.annotation.SuppressLint;
 import android.location.Location;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.util.Log;
 import android.view.View;
-import android.widget.Toast;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.RequiresPermission;
@@ -34,6 +35,7 @@ import de.deliveryroutenavigator.organicmaps.downloader.MapDownloadProgressDialo
 import de.deliveryroutenavigator.organicmaps.downloader.MapDownloadPromptDialogFragment;
 import de.deliveryroutenavigator.organicmaps.downloader.MapDownloaderActivity;
 import de.deliveryroutenavigator.organicmaps.places.SearchResultViewModel;
+import de.deliveryroutenavigator.organicmaps.routing.DeliveryConfirmationDialogFragment;
 import de.deliveryroutenavigator.organicmaps.routing.NavigationHost;
 import de.deliveryroutenavigator.organicmaps.routing.NavigationUiController;
 import de.deliveryroutenavigator.organicmaps.routing.RoutingStateViewModel;
@@ -43,6 +45,7 @@ import de.deliveryroutenavigator.organicmaps.routing.StopArrivalListener;
 public class MainActivity extends AppCompatActivity implements NavigationHost {
 
     private static final String TAG = MainActivity.class.getSimpleName();
+    private final Handler mainHandler = new Handler(Looper.getMainLooper());
     private ActivityMainBinding binding;
     private NavigationUiController navigationUiController;
 
@@ -51,6 +54,7 @@ public class MainActivity extends AppCompatActivity implements NavigationHost {
     protected void onCreate(final Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         WindowCompat.enableEdgeToEdge(getWindow());
+        registerDeliveryConfirmationResultListener();
         final boolean shouldPromptInitialMap = savedInstanceState == null;
         LocationPermissionRequester.requestLocationPermission(
                 new LocationPermissionRequester.LocationPermissionCallback() {
@@ -185,9 +189,7 @@ public class MainActivity extends AppCompatActivity implements NavigationHost {
                                                 getString(R.string.arrival_at_destination, stopArrivalEvent.title()) :
                                                 getString(R.string.arrival_at_stop, stopArrivalEvent.stopIndex(), stopArrivalEvent.title());
                                 Log.i(TAG, message);
-                                Toast
-                                        .makeText(MainActivity.this, message, Toast.LENGTH_LONG)
-                                        .show();
+                                showOrEnqueueDeliveryDialog(stopArrivalEvent);
                             }
                         },
                         locationAndCompassTracker::onMyPositionModeChanged);
@@ -215,6 +217,58 @@ public class MainActivity extends AppCompatActivity implements NavigationHost {
                         searchResult -> Log.i(TAG, searchResult.getTitle(this) + " selected"));
     }
 
+    private void registerDeliveryConfirmationResultListener() {
+        getSupportFragmentManager().setFragmentResultListener(
+                DeliveryConfirmationDialogFragment.REQUEST_KEY,
+                this,
+                (requestKey, result) -> {
+                    getSupportFragmentManager().clearFragmentResult(requestKey);
+                    final int stopIndex = DeliveryConfirmationDialogFragment.extractStopIndex(result);
+                    DeliveryConfirmationDialogFragment
+                            .extractDeliveryStatus(result)
+                            .ifPresent(status ->
+                                    RoutingStateViewModel
+                                            .of(this)
+                                            .updateStopDeliveryStatus(stopIndex, status));
+                    mainHandler.post(this::showNextPendingDeliveryDialog);
+                });
+    }
+
+    private void showOrEnqueueDeliveryDialog(@NonNull final StopArrivalEvent stopArrivalEvent) {
+        if (isFinishing() || isDestroyed()) {
+            return;
+        }
+        final FragmentManager fragmentManager = getSupportFragmentManager();
+        if (fragmentManager.isStateSaved()
+                || fragmentManager.isDestroyed()
+                || fragmentManager.findFragmentByTag(DeliveryConfirmationDialogFragment.TAG) != null) {
+            RoutingStateViewModel.of(this).enqueuePendingArrivalConfirmation(stopArrivalEvent);
+            return;
+        }
+        DeliveryConfirmationDialogFragment
+                .newInstance(stopArrivalEvent)
+                .show(fragmentManager, DeliveryConfirmationDialogFragment.TAG);
+    }
+
+    private void showNextPendingDeliveryDialog() {
+        if (isFinishing() || isDestroyed()) {
+            return;
+        }
+        final FragmentManager fragmentManager = getSupportFragmentManager();
+        if (fragmentManager.isStateSaved()
+                || fragmentManager.isDestroyed()
+                || fragmentManager.findFragmentByTag(DeliveryConfirmationDialogFragment.TAG) != null) {
+            return;
+        }
+        RoutingStateViewModel
+                .of(this)
+                .pollNextPendingArrivalConfirmation()
+                .ifPresent(event ->
+                        DeliveryConfirmationDialogFragment
+                                .newInstance(event)
+                                .show(fragmentManager, DeliveryConfirmationDialogFragment.TAG));
+    }
+
     private void updateDownloadMapsBadge() {
         if (binding == null || !Map.isEngineCreated()) {
             return;
@@ -233,6 +287,7 @@ public class MainActivity extends AppCompatActivity implements NavigationHost {
     protected void onResume() {
         super.onResume();
         updateDownloadMapsBadge();
+        showNextPendingDeliveryDialog();
     }
 
     @Override
@@ -251,6 +306,7 @@ public class MainActivity extends AppCompatActivity implements NavigationHost {
 
     @Override
     protected void onDestroy() {
+        mainHandler.removeCallbacksAndMessages(null);
         if (isFinishing() && navigationUiController != null) {
             navigationUiController.cleanupOnFinish();
         }
