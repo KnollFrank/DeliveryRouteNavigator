@@ -3,6 +3,7 @@ package de.deliveryroutenavigator.organicmaps.routing;
 import java.util.List;
 
 import app.organicmaps.sdk.Framework;
+import app.organicmaps.sdk.Router;
 import app.organicmaps.sdk.bookmarks.data.MapObject;
 import app.organicmaps.sdk.routing.RouteMarkType;
 import app.organicmaps.sdk.routing.RoutingController;
@@ -20,6 +21,7 @@ public class Routes {
         Framework.nativeRemoveRoutePoints();
         nativeAddRoutePoints(stops);
         if (stops.size() >= 2) {
+            RoutingController.get().setRouterType(Router.Vehicle);
             RoutingController.get().launchPlanning();
         }
     }
