@@ -14,6 +14,7 @@ public class Routes {
     }
 
     public static void setRouteOnMap(final Route route) {
+        RoutingController.get().setRouterType(Router.Vehicle);
         setStopsOnMap(route.stops());
     }
 
@@ -21,7 +22,6 @@ public class Routes {
         Framework.nativeRemoveRoutePoints();
         nativeAddRoutePoints(stops);
         if (stops.size() >= 2) {
-            RoutingController.get().setRouterType(Router.Vehicle);
             RoutingController.get().launchPlanning();
         }
     }
