@@ -19,6 +19,7 @@ import app.organicmaps.sdk.Framework;
 import app.organicmaps.sdk.Map;
 import app.organicmaps.sdk.Router;
 import app.organicmaps.sdk.bookmarks.data.MapObject;
+import app.organicmaps.sdk.downloader.MapManager;
 import app.organicmaps.sdk.location.LocationHelper;
 import app.organicmaps.sdk.location.LocationListener;
 import app.organicmaps.sdk.location.LocationState;
@@ -121,6 +122,11 @@ public class NavigationUiController implements DefaultLifecycleObserver {
                 public void onCommonBuildError(final int lastResultCode, @NonNull final String[] lastMissingMaps) {
                     updateRouteReady();
                     if (lastResultCode == ResultCodes.NEED_MORE_MAPS && RoutingController.get().isBuilt()) {
+                        return;
+                    }
+                    if (lastResultCode == ResultCodes.NEED_MORE_MAPS && lastMissingMaps.length > 0) {
+                        Toast.makeText(context, R.string.navigation_missing_maps, Toast.LENGTH_LONG).show();
+                        MapManager.startDownload(lastMissingMaps, true);
                         return;
                     }
                     final String message =
