@@ -15,17 +15,29 @@
 
         <com.google.android.material.button.MaterialButton
             android:id="@+id/btn_add_stop"
-            android:layout_width="wrap_content"
+            android:layout_width="0dp"
             android:layout_height="wrap_content"
+            android:layout_weight="1"
             android:text="@string/add_stop" />
 
         <com.google.android.material.button.MaterialButton
             android:id="@+id/btn_start_navigation"
-            android:layout_width="wrap_content"
+            android:layout_width="0dp"
             android:layout_height="wrap_content"
-            android:layout_marginStart="12dp"
+            android:layout_marginStart="8dp"
+            android:layout_weight="1"
             android:enabled="false"
             android:text="@string/start_navigation" />
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/btn_start_simulation"
+            style="@style/Widget.Material3.Button.OutlinedButton"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="8dp"
+            android:layout_weight="1"
+            android:enabled="false"
+            android:text="@string/start_simulation" />
     </LinearLayout>
 
     <androidx.recyclerview.widget.RecyclerView

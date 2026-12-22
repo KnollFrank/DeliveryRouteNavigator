@@ -183,6 +183,20 @@ public class NavigationUiController implements DefaultLifecycleObserver {
         stopSimulationIfRunning();
     }
 
+    public void startNavigation() {
+        final RoutingController routingController = RoutingController.get();
+        if (!routingController.isPlanning() || !routingController.isBuilt()) {
+            return;
+        }
+        routingStateViewModel.clearNotifiedStops();
+        stopSimulationIfRunning();
+        routingController.start();
+        if (routingController.isNavigating()) {
+            ensureFollowMode();
+            updateNavigationInfo();
+        }
+    }
+
     public void startSimulatedNavigation() {
         final RoutingController routingController = RoutingController.get();
         if (!routingController.isPlanning() || !routingController.isBuilt()) {

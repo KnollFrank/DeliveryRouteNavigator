@@ -34,13 +34,13 @@ import de.deliveryroutenavigator.organicmaps.MapDownloader;
 import de.deliveryroutenavigator.organicmaps.OrganicMapsInitializer;
 import de.deliveryroutenavigator.organicmaps.StorageCallback;
 import de.deliveryroutenavigator.organicmaps.places.SearchResultViewModel;
+import de.deliveryroutenavigator.organicmaps.routing.NavigationHost;
 import de.deliveryroutenavigator.organicmaps.routing.NavigationUiController;
 import de.deliveryroutenavigator.organicmaps.routing.RoutingStateViewModel;
-import de.deliveryroutenavigator.organicmaps.routing.SimulatedNavigationHost;
 import de.deliveryroutenavigator.organicmaps.routing.StopArrivalEvent;
 import de.deliveryroutenavigator.organicmaps.routing.StopArrivalListener;
 
-public class MainActivity extends AppCompatActivity implements SimulatedNavigationHost {
+public class MainActivity extends AppCompatActivity implements NavigationHost {
 
     private static final String TAG = MainActivity.class.getSimpleName();
     private NavigationUiController navigationUiController;
@@ -189,6 +189,13 @@ public class MainActivity extends AppCompatActivity implements SimulatedNavigati
                 .observe(
                         this,
                         searchResult -> Log.i(TAG, searchResult.getTitle(this) + " selected"));
+    }
+
+    @Override
+    public void startNavigation() {
+        if (navigationUiController != null) {
+            navigationUiController.startNavigation();
+        }
     }
 
     @Override

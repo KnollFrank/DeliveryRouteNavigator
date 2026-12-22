@@ -19,10 +19,10 @@ import de.deliveryroutenavigator.common.Lists;
 import de.deliveryroutenavigator.databinding.FragmentStopOverviewBinding;
 import de.deliveryroutenavigator.organicmaps.places.navigation.PlacesNavigatorProvider;
 import de.deliveryroutenavigator.organicmaps.places.search.SearchPlacesResultHelper;
+import de.deliveryroutenavigator.organicmaps.routing.NavigationHost;
 import de.deliveryroutenavigator.organicmaps.routing.Route;
 import de.deliveryroutenavigator.organicmaps.routing.Routes;
 import de.deliveryroutenavigator.organicmaps.routing.RoutingStateViewModel;
-import de.deliveryroutenavigator.organicmaps.routing.SimulatedNavigationHost;
 import de.deliveryroutenavigator.organicmaps.routing.Stop;
 import de.deliveryroutenavigator.organicmaps.routing.ZoomHelper;
 
@@ -54,7 +54,13 @@ public class StopOverviewFragment extends Fragment {
                                 .openSearchPlaces(requestKeySearchResult));
         binding.btnStartNavigation.setOnClickListener(
                 _view -> {
-                    if (requireActivity() instanceof final SimulatedNavigationHost host) {
+                    if (requireActivity() instanceof final NavigationHost host) {
+                        host.startNavigation();
+                    }
+                });
+        binding.btnStartSimulation.setOnClickListener(
+                _view -> {
+                    if (requireActivity() instanceof final NavigationHost host) {
                         host.startSimulatedNavigation();
                     }
                 });
@@ -63,7 +69,11 @@ public class StopOverviewFragment extends Fragment {
                 .isRouteReadyForNavigation()
                 .observe(
                         getViewLifecycleOwner(),
-                        ready -> binding.btnStartNavigation.setEnabled(Boolean.TRUE.equals(ready)));
+                        ready -> {
+                            final boolean isReady = Boolean.TRUE.equals(ready);
+                            binding.btnStartNavigation.setEnabled(isReady);
+                            binding.btnStartSimulation.setEnabled(isReady);
+                        });
         setFragmentResultListener(
                 searchResult -> onSearchResultSelected(searchResult, stopsAdapter),
                 requestKeySearchResult);
