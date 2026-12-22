@@ -16,6 +16,7 @@
     <string name="navigation_no_route_points">Keine Simulationspunkte für die Route verfügbar</string>
     <string name="navigation_build_error">Route konnte nicht berechnet werden (Code %1$d)</string>
     <string name="navigation_missing_maps">Fehlende Karte(n): %1$s</string>
+    <string name="navigation_location_unavailable">Aktuelle Position nicht verfügbar</string>
     <string name="navigation_remaining_format">%1$s · %2$s</string>
     <string name="navigation_duration_under_minute">&lt; 1 min</string>
     <string name="navigation_duration_minutes">%1$d min</string>

@@ -16,13 +16,11 @@ import java.util.List;
 import java.util.Optional;
 
 import app.organicmaps.sdk.Framework;
-import app.organicmaps.sdk.Map;
 import app.organicmaps.sdk.Router;
 import app.organicmaps.sdk.bookmarks.data.MapObject;
 import app.organicmaps.sdk.downloader.MapManager;
 import app.organicmaps.sdk.location.LocationHelper;
 import app.organicmaps.sdk.location.LocationListener;
-import app.organicmaps.sdk.location.LocationState;
 import app.organicmaps.sdk.routing.CarDirection;
 import app.organicmaps.sdk.routing.JunctionInfo;
 import app.organicmaps.sdk.routing.PedestrianDirection;
@@ -77,7 +75,6 @@ public class NavigationUiController implements DefaultLifecycleObserver {
                     binding.mapButtons.setVisibility(View.VISIBLE);
                     binding.bottomSheet.setVisibility(show ? View.GONE : View.VISIBLE);
                     if (show) {
-                        ensureFollowMode();
                         updateNavigationInfo();
                     }
                     binding.main.post(onOverlayVisibilityChanged);
@@ -106,7 +103,6 @@ public class NavigationUiController implements DefaultLifecycleObserver {
 
                 @Override
                 public void onNavigationStarted() {
-                    ensureFollowMode();
                     updateRouteReady();
                 }
 
@@ -198,7 +194,6 @@ public class NavigationUiController implements DefaultLifecycleObserver {
         stopSimulationIfRunning();
         routingController.start();
         if (routingController.isNavigating()) {
-            ensureFollowMode();
             updateNavigationInfo();
         }
     }
@@ -221,7 +216,6 @@ public class NavigationUiController implements DefaultLifecycleObserver {
             stopNavigation();
             return;
         }
-        ensureFollowMode();
         startSimulation(points);
         updateNavigationInfo();
     }
@@ -230,7 +224,6 @@ public class NavigationUiController implements DefaultLifecycleObserver {
         if (!RoutingController.get().isNavigating()) {
             return;
         }
-        ensureFollowMode();
         final RoutingInfo info = Framework.nativeGetRouteFollowingInfo();
         final boolean arrived = updateNavigationInfo(Optional.ofNullable(info));
 
@@ -294,7 +287,7 @@ public class NavigationUiController implements DefaultLifecycleObserver {
             final boolean reachedDir =
                     isPedestrian ?
                             info.pedestrianDirection == PedestrianDirection.ReachedYourDestination :
-                            info.carDirection == CarDirection.ReachedYourDestination || info.nextCarDirection == CarDirection.ReachedYourDestination;
+                            info.carDirection == CarDirection.ReachedYourDestination;
             if (reachedDir) {
                 return true;
             }
@@ -347,15 +340,6 @@ public class NavigationUiController implements DefaultLifecycleObserver {
                 point.mLon,
                 results);
         return results[0] <= 15.0f;
-    }
-
-    private void ensureFollowMode() {
-        if (!Map.isEngineCreated()) {
-            return;
-        }
-        if (LocationState.getMode() != LocationState.FOLLOW_AND_ROTATE) {
-            LocationState.nativeSwitchToNextMode();
-        }
     }
 
     private void notifyPassedStops(@NonNull final RouteMarkData[] routePoints) {
@@ -457,8 +441,7 @@ public class NavigationUiController implements DefaultLifecycleObserver {
         final boolean arrived =
                 isPedestrian ?
                         info.pedestrianDirection == PedestrianDirection.ReachedYourDestination :
-                        info.carDirection == CarDirection.ReachedYourDestination
-                                || info.nextCarDirection == CarDirection.ReachedYourDestination;
+                        info.carDirection == CarDirection.ReachedYourDestination;
 
         if (arrived) {
             binding.tvDistToTurn.setText(R.string.navigation_arrived);
