@@ -14,11 +14,11 @@ public class Routes {
     }
 
     public static void setRouteOnMap(final Route route) {
-        RoutingController.get().setRouterType(Router.Vehicle);
         setStopsOnMap(route.stops());
     }
 
     private static void setStopsOnMap(final List<Stop> stops) {
+        Router.set(Router.Vehicle);
         Framework.nativeRemoveRoutePoints();
         nativeAddRoutePoints(stops);
         if (stops.size() >= 2) {
