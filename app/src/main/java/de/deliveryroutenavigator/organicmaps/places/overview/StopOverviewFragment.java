@@ -23,6 +23,7 @@ import androidx.recyclerview.widget.RecyclerView;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -39,6 +40,7 @@ import de.deliveryroutenavigator.organicmaps.places.navigation.PlacesNavigatorPr
 import de.deliveryroutenavigator.organicmaps.places.search.SearchPlacesResultHelper;
 import de.deliveryroutenavigator.organicmaps.routing.NavigationHost;
 import de.deliveryroutenavigator.organicmaps.routing.Route;
+import de.deliveryroutenavigator.organicmaps.routing.RouteDistanceFormatter;
 import de.deliveryroutenavigator.organicmaps.routing.RouteOptimizer;
 import de.deliveryroutenavigator.organicmaps.routing.Routes;
 import de.deliveryroutenavigator.organicmaps.routing.RoutingStateViewModel;
@@ -61,6 +63,9 @@ public class StopOverviewFragment extends Fragment {
     @Nullable
     private List<Stop> dragStartStops;
     private boolean routeReadyForNavigation;
+    private boolean routeBuilding;
+    @Nullable
+    private Double routeDistanceKm;
     private boolean isOptimizing;
     private int optimizationGeneration;
     @Nullable
@@ -142,6 +147,7 @@ public class StopOverviewFragment extends Fragment {
                                 stopsAdapter.setRoute(currentRoute, OPTIMIZATION_TYPE);
                                 updateNavigationActionsVisibility(currentRoute);
                                 updateActionButtonsState();
+                                updateRouteLength();
                             }
                         });
 
@@ -165,6 +171,22 @@ public class StopOverviewFragment extends Fragment {
                         ready -> {
                             routeReadyForNavigation = Boolean.TRUE.equals(ready);
                             updateActionButtonsState();
+                        });
+        routingViewModel
+                .isRouteBuilding()
+                .observe(
+                        getViewLifecycleOwner(),
+                        building -> {
+                            routeBuilding = Boolean.TRUE.equals(building);
+                            updateRouteLength();
+                        });
+        routingViewModel
+                .getRouteDistanceKm()
+                .observe(
+                        getViewLifecycleOwner(),
+                        distanceKm -> {
+                            routeDistanceKm = distanceKm;
+                            updateRouteLength();
                         });
         setFragmentResultListener(this::onSearchResultSelected, REQUEST_KEY_SEARCH_RESULT);
     }
@@ -213,6 +235,28 @@ public class StopOverviewFragment extends Fragment {
         final int minStopsToSort = OPTIMIZATION_TYPE == OptimizationType.FIXED_DESTINATION ? 4 : 3;
         binding.btnSortRoute.setEnabled(!isBusy() && route.stops().size() >= minStopsToSort);
         binding.btnSortRoute.setText(isOptimizing ? R.string.sorting_route : R.string.sort_route);
+    }
+
+    private void updateRouteLength() {
+        if (binding == null) {
+            return;
+        }
+        if (route.stops().size() < 2) {
+            binding.tvRouteLength.setVisibility(View.GONE);
+            return;
+        }
+        if (routeDistanceKm != null) {
+            binding.tvRouteLength.setText(
+                    getString(
+                            R.string.route_length_km,
+                            RouteDistanceFormatter.formatKilometers(routeDistanceKm, Locale.getDefault())));
+            binding.tvRouteLength.setVisibility(View.VISIBLE);
+        } else if (routeBuilding) {
+            binding.tvRouteLength.setText(R.string.route_length_calculating);
+            binding.tvRouteLength.setVisibility(View.VISIBLE);
+        } else {
+            binding.tvRouteLength.setVisibility(View.GONE);
+        }
     }
 
     private void sortCurrentRoute() {
@@ -378,6 +422,7 @@ public class StopOverviewFragment extends Fragment {
         }
         updateNavigationActionsVisibility(route);
         updateActionButtonsState();
+        updateRouteLength();
     }
 
     private Stop createMyPositionStop(@NonNull final Location location) {

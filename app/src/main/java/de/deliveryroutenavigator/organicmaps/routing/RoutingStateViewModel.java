@@ -1,6 +1,7 @@
 package de.deliveryroutenavigator.organicmaps.routing;
 
 import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
 import androidx.fragment.app.FragmentActivity;
 import androidx.lifecycle.LiveData;
 import androidx.lifecycle.MutableLiveData;
@@ -11,12 +12,15 @@ import java.util.ArrayDeque;
 import java.util.Deque;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 
 public class RoutingStateViewModel extends ViewModel {
 
     private final MutableLiveData<Boolean> routeReadyForNavigation = new MutableLiveData<>(false);
+    private final MutableLiveData<Boolean> routeBuilding = new MutableLiveData<>(false);
+    private final MutableLiveData<Double> routeDistanceKm = new MutableLiveData<>(null);
     private final MutableLiveData<Route> currentRoute = new MutableLiveData<>(new Route(List.of()));
     private final Set<Integer> notifiedPassedStopIndices = new HashSet<>();
     private final Deque<StopArrivalEvent> pendingArrivalConfirmations = new ArrayDeque<>();
@@ -35,6 +39,27 @@ public class RoutingStateViewModel extends ViewModel {
 
     public LiveData<Boolean> isRouteReadyForNavigation() {
         return routeReadyForNavigation;
+    }
+
+    public void setRouteBuilding(final boolean building) {
+        final Boolean current = routeBuilding.getValue();
+        if (current == null || current != building) {
+            routeBuilding.setValue(building);
+        }
+    }
+
+    public LiveData<Boolean> isRouteBuilding() {
+        return routeBuilding;
+    }
+
+    public void setRouteDistanceKm(@Nullable final Double distanceKm) {
+        if (!Objects.equals(routeDistanceKm.getValue(), distanceKm)) {
+            routeDistanceKm.setValue(distanceKm);
+        }
+    }
+
+    public LiveData<Double> getRouteDistanceKm() {
+        return routeDistanceKm;
     }
 
     public boolean isSimulating() {

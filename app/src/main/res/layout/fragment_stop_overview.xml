@@ -53,6 +53,18 @@
             android:text="@string/sort_route"
             app:icon="@drawable/ic_sort"
             app:iconGravity="textStart" />
+
+        <TextView
+            android:id="@+id/tv_route_length"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:gravity="center"
+            android:textAppearance="?attr/textAppearanceBodyMedium"
+            android:textColor="?android:attr/textColorSecondary"
+            android:visibility="gone"
+            tools:text="Routenlänge: 12,4 km"
+            tools:visibility="visible" />
     </LinearLayout>
 
     <androidx.recyclerview.widget.RecyclerView

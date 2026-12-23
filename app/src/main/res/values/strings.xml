@@ -17,6 +17,8 @@
     <string name="route_sort_progress_percent">%1$d %%</string>
     <string name="route_sort_canceled">Sortierung abgebrochen</string>
     <string name="route_sort_failed">Route konnte nicht sortiert werden</string>
+    <string name="route_length_km">Routenlänge: %1$s km</string>
+    <string name="route_length_calculating">Routenlänge wird berechnet…</string>
     <string name="stop_navigation">Beenden</string>
     <string name="navigation_recenter">Zentrieren</string>
     <string name="navigation_turn_icon">Abbiegehinweis</string>

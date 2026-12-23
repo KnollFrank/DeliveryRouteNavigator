@@ -9,6 +9,7 @@ import android.view.View;
 import android.widget.Toast;
 
 import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
 import androidx.fragment.app.FragmentActivity;
 import androidx.fragment.app.FragmentManager;
 import androidx.lifecycle.DefaultLifecycleObserver;
@@ -109,28 +110,28 @@ public class NavigationUiController implements DefaultLifecycleObserver {
 
                 @Override
                 public void updateMenu() {
-                    updateRouteReady();
+                    updateRouteState();
                 }
 
                 @Override
                 public void onStartRouteBuilding() {
-                    updateRouteReady();
+                    updateRouteState();
                 }
 
                 @Override
                 public void onBuiltRoute() {
-                    updateRouteReady();
+                    updateRouteState();
                 }
 
                 @Override
                 public void onPlanningCancelled() {
                     routingStateViewModel.clearNotifiedStops();
-                    updateRouteReady();
+                    updateRouteState();
                 }
 
                 @Override
                 public void onNavigationStarted() {
-                    updateRouteReady();
+                    updateRouteState();
                 }
 
                 @Override
@@ -141,12 +142,12 @@ public class NavigationUiController implements DefaultLifecycleObserver {
                     mainHandler.removeCallbacks(navigationTickRunnable);
                     stopSimulationIfRunning();
                     routingStateViewModel.clearNotifiedStops();
-                    updateRouteReady();
+                    updateRouteState();
                 }
 
                 @Override
                 public void onCommonBuildError(final int lastResultCode, @NonNull final String[] lastMissingMaps) {
-                    updateRouteReady();
+                    updateRouteState();
                     final FragmentManager fragmentManager = activity.getSupportFragmentManager();
                     if (fragmentManager.isStateSaved() || fragmentManager.isDestroyed()) {
                         return;
@@ -166,7 +167,7 @@ public class NavigationUiController implements DefaultLifecycleObserver {
 
                 @Override
                 public void onDrivingOptionsBuildError() {
-                    updateRouteReady();
+                    updateRouteState();
                     Toast
                             .makeText(context, context.getString(R.string.navigation_build_error, -1), Toast.LENGTH_LONG)
                             .show();
@@ -495,9 +496,25 @@ public class NavigationUiController implements DefaultLifecycleObserver {
         locationHelper.stopNavigationSimulation();
     }
 
-    private void updateRouteReady() {
+    private void updateRouteState() {
+        final RoutingController routingController = RoutingController.get();
         routingStateViewModel.setRouteReadyForNavigation(
-                RoutingController.get().isPlanning() && RoutingController.get().isBuilt());
+                routingController.isPlanning() && routingController.isBuilt());
+        routingStateViewModel.setRouteBuilding(routingController.isBuilding());
+        routingStateViewModel.setRouteDistanceKm(extractRouteDistanceKm(routingController));
+    }
+
+    @Nullable
+    private static Double extractRouteDistanceKm(@NonNull final RoutingController routingController) {
+        if (!routingController.isBuilt()
+                || (!routingController.isPlanning() && !routingController.isNavigating())) {
+            return null;
+        }
+        RoutingInfo info = routingController.getCachedRoutingInfo();
+        if (info == null && routingController.isPlanning()) {
+            info = Framework.nativeGetRouteFollowingInfo();
+        }
+        return info != null ? RouteDistanceFormatter.toKilometers(info.distToTarget) : null;
     }
 
     private boolean updateNavigationInfo() {
