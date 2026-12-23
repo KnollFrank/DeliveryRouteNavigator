@@ -25,6 +25,8 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 
 import app.organicmaps.sdk.bookmarks.data.MapObject;
@@ -50,6 +52,7 @@ public class StopOverviewFragment extends Fragment {
 
     private final ExecutorService optimizationExecutor = Executors.newSingleThreadExecutor();
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
+    private final RouteOptimizationProgressDialog progressDialog = new RouteOptimizationProgressDialog();
 
     private FragmentStopOverviewBinding binding;
     private StopsAdapter stopsAdapter;
@@ -60,6 +63,8 @@ public class StopOverviewFragment extends Fragment {
     private boolean routeReadyForNavigation;
     private boolean isOptimizing;
     private int optimizationGeneration;
+    @Nullable
+    private AtomicBoolean activeOptimizationCanceled;
 
     @Nullable
     @Override
@@ -167,8 +172,7 @@ public class StopOverviewFragment extends Fragment {
     @Override
     public void onDestroyView() {
         super.onDestroyView();
-        ++optimizationGeneration;
-        isOptimizing = false;
+        cancelCurrentOptimization(false);
         mainHandler.removeCallbacksAndMessages(null);
         dragStartStops = null;
         itemTouchHelper = null;
@@ -219,20 +223,66 @@ public class StopOverviewFragment extends Fragment {
         final Route routeToOptimize = route;
         final boolean fixDestination = OPTIMIZATION_TYPE == OptimizationType.FIXED_DESTINATION;
         final int generation = ++optimizationGeneration;
+        final AtomicBoolean canceled = new AtomicBoolean(false);
+        activeOptimizationCanceled = canceled;
         isOptimizing = true;
         updateActionButtonsState();
+        progressDialog.show(
+                requireContext(),
+                getString(R.string.sorting_route),
+                () -> cancelCurrentOptimization(true));
 
         optimizationExecutor.execute(() -> {
-            final Route optimizedRoute = optimizeRouteSafely(routeToOptimize, fixDestination);
-            mainHandler.post(() -> onRouteOptimizationFinished(generation, routeToOptimize, optimizedRoute));
+            final Route optimizedRoute =
+                    optimizeRouteSafely(
+                            routeToOptimize,
+                            fixDestination,
+                            progress -> mainHandler.post(
+                                    () -> onRouteOptimizationProgress(generation, progress)),
+                            canceled::get);
+            mainHandler.post(
+                    () -> onRouteOptimizationFinished(
+                            generation,
+                            routeToOptimize,
+                            optimizedRoute,
+                            canceled.get()));
         });
+    }
+
+    private void cancelCurrentOptimization(final boolean showFeedback) {
+        ++optimizationGeneration;
+        if (activeOptimizationCanceled != null) {
+            activeOptimizationCanceled.set(true);
+            activeOptimizationCanceled = null;
+        }
+        isOptimizing = false;
+        progressDialog.dismiss();
+        updateActionButtonsState();
+        if (showFeedback && isAdded()) {
+            Toast.makeText(requireContext(), R.string.route_sort_canceled, Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    private void onRouteOptimizationProgress(final int generation, final int progressPercentage) {
+        if (generation != optimizationGeneration || !isAdded() || binding == null) {
+            return;
+        }
+        progressDialog.updateProgress(requireContext(), progressPercentage);
     }
 
     @Nullable
     private static Route optimizeRouteSafely(@NonNull final Route routeToOptimize,
-                                             final boolean fixDestination) {
+                                             final boolean fixDestination,
+                                             @NonNull final Consumer<Integer> progressPercentageListener,
+                                             @NonNull final BooleanSupplier isCanceled) {
         try {
-            return RouteOptimizer.optimizeByRoadDistance(routeToOptimize, fixDestination).orElse(null);
+            return RouteOptimizer
+                    .optimizeByRoadDistance(
+                            routeToOptimize,
+                            fixDestination,
+                            progressPercentageListener,
+                            isCanceled)
+                    .orElse(null);
         } catch (final RuntimeException e) {
             return null;
         }
@@ -240,12 +290,15 @@ public class StopOverviewFragment extends Fragment {
 
     private void onRouteOptimizationFinished(final int generation,
                                              @NonNull final Route originalRoute,
-                                             @Nullable final Route optimizedRoute) {
+                                             @Nullable final Route optimizedRoute,
+                                             final boolean wasCanceled) {
         if (generation != optimizationGeneration || !isAdded() || binding == null) {
             return;
         }
+        activeOptimizationCanceled = null;
         isOptimizing = false;
-        if (!route.equals(originalRoute)) {
+        progressDialog.dismiss();
+        if (wasCanceled || !route.equals(originalRoute)) {
             updateActionButtonsState();
             return;
         }

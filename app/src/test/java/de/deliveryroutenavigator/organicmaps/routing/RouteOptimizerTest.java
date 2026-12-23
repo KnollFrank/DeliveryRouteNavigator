@@ -1,10 +1,14 @@
 package de.deliveryroutenavigator.organicmaps.routing;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertTrue;
 
 import org.junit.Test;
 
+import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 public class RouteOptimizerTest {
 
@@ -58,6 +62,43 @@ public class RouteOptimizerTest {
         final List<Integer> order = RouteOptimizer.optimizeStopOrder(matrix, false);
 
         assertEquals(List.of(0, 4, 2, 6, 5, 1, 3), order);
+    }
+
+    @Test
+    public void optimizeStopOrder_reportsStrictlyIncreasingProgressUpTo100() {
+        final double[] positions = {0.0, 300.0, 100.0, 200.0};
+        final double[][] matrix = symmetricLineMatrix(positions);
+        final List<Integer> reportedProgress = new ArrayList<>();
+
+        final List<Integer> order =
+                RouteOptimizer.optimizeStopOrder(matrix, false, reportedProgress::add, () -> false);
+
+        assertEquals(List.of(0, 2, 3, 1), order);
+        assertFalse(reportedProgress.isEmpty());
+        assertEquals(Integer.valueOf(100), reportedProgress.get(reportedProgress.size() - 1));
+        for (int i = 1; i < reportedProgress.size(); i++) {
+            assertTrue(reportedProgress.get(i) > reportedProgress.get(i - 1));
+        }
+    }
+
+    @Test
+    public void optimizeStopOrder_whenCanceledDuringIterations_returnsEmpty() {
+        final double[] positions = {0.0, 500.0, 200.0, 600.0, 100.0, 400.0, 300.0};
+        final double[][] matrix = symmetricLineMatrix(positions);
+        final AtomicBoolean canceled = new AtomicBoolean(false);
+
+        final List<Integer> order =
+                RouteOptimizer.optimizeStopOrder(
+                        matrix,
+                        false,
+                        progress -> {
+                            if (progress >= 5) {
+                                canceled.set(true);
+                            }
+                        },
+                        canceled::get);
+
+        assertTrue(order.isEmpty());
     }
 
     @Test

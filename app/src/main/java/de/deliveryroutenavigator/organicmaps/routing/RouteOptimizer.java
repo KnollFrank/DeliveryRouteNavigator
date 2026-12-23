@@ -4,6 +4,7 @@ import androidx.annotation.NonNull;
 
 import com.graphhopper.jsprit.core.algorithm.VehicleRoutingAlgorithm;
 import com.graphhopper.jsprit.core.algorithm.box.Jsprit;
+import com.graphhopper.jsprit.core.algorithm.listener.IterationEndsListener;
 import com.graphhopper.jsprit.core.problem.Location;
 import com.graphhopper.jsprit.core.problem.VehicleRoutingProblem;
 import com.graphhopper.jsprit.core.problem.job.Service;
@@ -21,6 +22,8 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
 
 import app.organicmaps.sdk.Framework;
 import app.organicmaps.sdk.bookmarks.data.MapObject;
@@ -43,30 +46,49 @@ public final class RouteOptimizer {
      * all subsequent stops are freely reordered (open route / any destination). When
      * {@code fixDestination} is {@code true}, the last stop is also kept fixed as the destination.
      *
+     * @param route                      the route to optimize
+     * @param fixDestination             whether the last stop should remain fixed as the destination
+     * @param progressPercentageListener receives optimization progress values from 0 to 100
+     * @param isCanceled                 checked before and during optimization to abort early
      * @return the optimized {@link Route}, or {@link Optional#empty()} if the road distance matrix
-     *         could not be calculated completely.
+     *         could not be calculated completely or optimization was canceled.
      */
     @NonNull
-    public static Optional<Route> optimizeByRoadDistance(@NonNull final Route route,
-                                                         final boolean fixDestination) {
+    public static Optional<Route> optimizeByRoadDistance(
+            @NonNull final Route route,
+            final boolean fixDestination,
+            @NonNull final Consumer<Integer> progressPercentageListener,
+            @NonNull final BooleanSupplier isCanceled) {
         Objects.requireNonNull(route, "route");
+        Objects.requireNonNull(progressPercentageListener, "progressPercentageListener");
+        Objects.requireNonNull(isCanceled, "isCanceled");
+
         final List<Stop> stops = route.stops();
         final int minOptimizableStops = fixDestination ? 4 : 3;
         if (stops.size() < minOptimizableStops) {
+            progressPercentageListener.accept(100);
             return Optional.of(route);
+        }
+        if (isCanceled.getAsBoolean()) {
+            return Optional.empty();
         }
 
         final LatLon[] coordinates = toLatLonArray(stops);
         final DistanceMatrixResult matrixResult = Framework.calculateRoadDistanceMatrix(coordinates);
-        if (matrixResult == null
+        if (isCanceled.getAsBoolean()
+                || matrixResult == null
                 || !matrixResult.isComplete
                 || matrixResult.size() != stops.size()) {
             return Optional.empty();
         }
 
         final List<Integer> optimizedOrder =
-                optimizeStopOrder(matrixResult.distancesMeters, fixDestination);
-        if (optimizedOrder.size() != stops.size()) {
+                optimizeStopOrder(
+                        matrixResult.distancesMeters,
+                        fixDestination,
+                        progressPercentageListener,
+                        isCanceled);
+        if (isCanceled.getAsBoolean() || optimizedOrder.size() != stops.size()) {
             return Optional.empty();
         }
 
@@ -80,7 +102,19 @@ public final class RouteOptimizer {
     @NonNull
     static List<Integer> optimizeStopOrder(@NonNull final double[][] distancesMeters,
                                            final boolean fixDestination) {
+        return optimizeStopOrder(distancesMeters, fixDestination, progress -> {}, () -> false);
+    }
+
+    @NonNull
+    static List<Integer> optimizeStopOrder(
+            @NonNull final double[][] distancesMeters,
+            final boolean fixDestination,
+            @NonNull final Consumer<Integer> progressPercentageListener,
+            @NonNull final BooleanSupplier isCanceled) {
         Objects.requireNonNull(distancesMeters, "distancesMeters");
+        Objects.requireNonNull(progressPercentageListener, "progressPercentageListener");
+        Objects.requireNonNull(isCanceled, "isCanceled");
+
         final int stopCount = distancesMeters.length;
         validateSquareMatrix(distancesMeters);
 
@@ -90,7 +124,11 @@ public final class RouteOptimizer {
             for (int i = 0; i < stopCount; i++) {
                 identity.add(i);
             }
+            progressPercentageListener.accept(100);
             return List.copyOf(identity);
+        }
+        if (isCanceled.getAsBoolean()) {
+            return List.of();
         }
 
         final FastVehicleRoutingTransportCostsMatrix costMatrix =
@@ -136,8 +174,15 @@ public final class RouteOptimizer {
                 Jsprit.Builder.newInstance(problem)
                         .setProperty(Jsprit.Parameter.THREADS, "1")
                         .buildAlgorithm();
+        algorithm.addTerminationCriterion(discoveredSolution -> isCanceled.getAsBoolean());
+        algorithm.addListener(
+                getIterationEndsListener(progressPercentageListener, algorithm.getMaxIterations()));
 
         final Collection<VehicleRoutingProblemSolution> solutions = algorithm.searchSolutions();
+        if (isCanceled.getAsBoolean()) {
+            return List.of();
+        }
+
         final VehicleRoutingProblemSolution bestSolution = Solutions.bestOf(solutions);
         if (bestSolution == null
                 || !bestSolution.getUnassignedJobs().isEmpty()
@@ -155,6 +200,33 @@ public final class RouteOptimizer {
             orderedIndices.add(stopCount - 1);
         }
         return List.copyOf(orderedIndices);
+    }
+
+    @NonNull
+    private static IterationEndsListener getIterationEndsListener(
+            @NonNull final Consumer<Integer> progressPercentageListener,
+            final int maxIterations) {
+        return new IterationEndsListener() {
+
+            private int lastReportedProgressPercentage = -1;
+
+            @Override
+            public void informIterationEnds(final int i,
+                                            final VehicleRoutingProblem problem,
+                                            final Collection<VehicleRoutingProblemSolution> solutions) {
+                final int progressPercentage = getProgressPercentage(i);
+                if (progressPercentage != lastReportedProgressPercentage) {
+                    progressPercentageListener.accept(progressPercentage);
+                    lastReportedProgressPercentage = progressPercentage;
+                }
+            }
+
+            private int getProgressPercentage(final int i) {
+                return maxIterations > 0
+                        ? Math.min(100, (int) ((i / (float) maxIterations) * 100))
+                        : 100;
+            }
+        };
     }
 
     @NonNull
