@@ -48,6 +48,7 @@ dependencies {
     implementation(libs.constraintlayout)
     implementation(libs.material)
     implementation(libs.guava)
+    implementation(libs.jsprit.core)
 
     testImplementation(libs.junit)
 

@@ -12,6 +12,9 @@
     <string name="cancel">Cancel</string>
     <string name="start_navigation">Navigation starten</string>
     <string name="start_simulation">Simulation</string>
+    <string name="sort_route">Route sortieren</string>
+    <string name="sorting_route">Route wird sortiert…</string>
+    <string name="route_sort_failed">Route konnte nicht sortiert werden</string>
     <string name="stop_navigation">Beenden</string>
     <string name="navigation_recenter">Zentrieren</string>
     <string name="navigation_turn_icon">Abbiegehinweis</string>

@@ -9,11 +9,13 @@ material = "1.14.0"
 activityKtx = "1.13.0"
 constraintlayout = "2.2.2"
 desugarJdkLibs = "2.1.5"
+jsprit = "2.0.0"
 organicmapsSdkVersion = "0.0.0-sdk-check"
 playServicesLocation = "21.4.0"
 
 [libraries]
 guava = { module = "com.google.guava:guava", version.ref = "guava" }
+jsprit-core = { module = "com.graphhopper:jsprit-core", version.ref = "jsprit" }
 junit = { group = "junit", name = "junit", version.ref = "junit" }
 ext-junit = { group = "androidx.test.ext", name = "junit", version.ref = "junitVersion" }
 espresso-core = { group = "androidx.test.espresso", name = "espresso-core", version.ref = "espressoCore" }

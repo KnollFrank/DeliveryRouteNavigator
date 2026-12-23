@@ -1,0 +1,202 @@
+package de.deliveryroutenavigator.organicmaps.routing;
+
+import androidx.annotation.NonNull;
+
+import com.graphhopper.jsprit.core.algorithm.VehicleRoutingAlgorithm;
+import com.graphhopper.jsprit.core.algorithm.box.Jsprit;
+import com.graphhopper.jsprit.core.problem.Location;
+import com.graphhopper.jsprit.core.problem.VehicleRoutingProblem;
+import com.graphhopper.jsprit.core.problem.job.Service;
+import com.graphhopper.jsprit.core.problem.solution.VehicleRoutingProblemSolution;
+import com.graphhopper.jsprit.core.problem.solution.route.VehicleRoute;
+import com.graphhopper.jsprit.core.problem.solution.route.activity.TourActivity;
+import com.graphhopper.jsprit.core.problem.vehicle.VehicleImpl;
+import com.graphhopper.jsprit.core.problem.vehicle.VehicleType;
+import com.graphhopper.jsprit.core.problem.vehicle.VehicleTypeImpl;
+import com.graphhopper.jsprit.core.util.FastVehicleRoutingTransportCostsMatrix;
+import com.graphhopper.jsprit.core.util.Solutions;
+
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.List;
+import java.util.Objects;
+import java.util.Optional;
+
+import app.organicmaps.sdk.Framework;
+import app.organicmaps.sdk.bookmarks.data.MapObject;
+import app.organicmaps.sdk.location.LatLon;
+import app.organicmaps.sdk.routing.DistanceMatrixResult;
+
+public final class RouteOptimizer {
+
+    private static final String VEHICLE_TYPE_ID = "delivery_vehicle_type";
+    private static final String VEHICLE_ID = "delivery_vehicle";
+
+    private RouteOptimizer() {
+    }
+
+    /**
+     * Optimizes the stop order of {@code route} by road distance using jsprit and
+     * {@link Framework#calculateRoadDistanceMatrix(LatLon[])}.
+     * <p>
+     * Stop index 0 is kept fixed as the route origin. When {@code fixDestination} is {@code false},
+     * all subsequent stops are freely reordered (open route / any destination). When
+     * {@code fixDestination} is {@code true}, the last stop is also kept fixed as the destination.
+     *
+     * @return the optimized {@link Route}, or {@link Optional#empty()} if the road distance matrix
+     *         could not be calculated completely.
+     */
+    @NonNull
+    public static Optional<Route> optimizeByRoadDistance(@NonNull final Route route,
+                                                         final boolean fixDestination) {
+        Objects.requireNonNull(route, "route");
+        final List<Stop> stops = route.stops();
+        final int minOptimizableStops = fixDestination ? 4 : 3;
+        if (stops.size() < minOptimizableStops) {
+            return Optional.of(route);
+        }
+
+        final LatLon[] coordinates = toLatLonArray(stops);
+        final DistanceMatrixResult matrixResult = Framework.calculateRoadDistanceMatrix(coordinates);
+        if (matrixResult == null
+                || !matrixResult.isComplete
+                || matrixResult.size() != stops.size()) {
+            return Optional.empty();
+        }
+
+        final List<Integer> optimizedOrder =
+                optimizeStopOrder(matrixResult.distancesMeters, fixDestination);
+        if (optimizedOrder.size() != stops.size()) {
+            return Optional.empty();
+        }
+
+        final List<Stop> reorderedStops = new ArrayList<>(stops.size());
+        for (final int stopIndex : optimizedOrder) {
+            reorderedStops.add(stops.get(stopIndex));
+        }
+        return Optional.of(new Route(List.copyOf(reorderedStops)));
+    }
+
+    @NonNull
+    static List<Integer> optimizeStopOrder(@NonNull final double[][] distancesMeters,
+                                           final boolean fixDestination) {
+        Objects.requireNonNull(distancesMeters, "distancesMeters");
+        final int stopCount = distancesMeters.length;
+        validateSquareMatrix(distancesMeters);
+
+        final int minOptimizableStops = fixDestination ? 4 : 3;
+        if (stopCount < minOptimizableStops) {
+            final List<Integer> identity = new ArrayList<>(stopCount);
+            for (int i = 0; i < stopCount; i++) {
+                identity.add(i);
+            }
+            return List.copyOf(identity);
+        }
+
+        final FastVehicleRoutingTransportCostsMatrix costMatrix =
+                buildDistanceCostMatrix(distancesMeters);
+
+        final VehicleType vehicleType =
+                VehicleTypeImpl.Builder.newInstance(VEHICLE_TYPE_ID)
+                        .setCostPerDistance(1.0)
+                        .setCostPerTransportTime(0.0)
+                        .setFixedCost(0.0)
+                        .build();
+
+        final VehicleImpl.Builder vehicleBuilder =
+                VehicleImpl.Builder.newInstance(VEHICLE_ID)
+                        .setType(vehicleType)
+                        .setStartLocation(locationFor(0));
+
+        if (fixDestination) {
+            vehicleBuilder
+                    .setEndLocation(locationFor(stopCount - 1))
+                    .setReturnToDepot(true);
+        } else {
+            vehicleBuilder.setReturnToDepot(false);
+        }
+
+        final VehicleRoutingProblem.Builder problemBuilder =
+                VehicleRoutingProblem.Builder.newInstance()
+                        .setFleetSize(VehicleRoutingProblem.FleetSize.FINITE)
+                        .setRoutingCost(costMatrix)
+                        .addVehicle(vehicleBuilder.build());
+
+        final int lastJobIndexExclusive = fixDestination ? stopCount - 1 : stopCount;
+        for (int i = 1; i < lastJobIndexExclusive; i++) {
+            final Service service =
+                    Service.Builder.newInstance(String.valueOf(i))
+                            .setLocation(locationFor(i))
+                            .build();
+            problemBuilder.addJob(service);
+        }
+
+        final VehicleRoutingProblem problem = problemBuilder.build();
+        final VehicleRoutingAlgorithm algorithm =
+                Jsprit.Builder.newInstance(problem)
+                        .setProperty(Jsprit.Parameter.THREADS, "1")
+                        .buildAlgorithm();
+
+        final Collection<VehicleRoutingProblemSolution> solutions = algorithm.searchSolutions();
+        final VehicleRoutingProblemSolution bestSolution = Solutions.bestOf(solutions);
+        if (bestSolution == null
+                || !bestSolution.getUnassignedJobs().isEmpty()
+                || bestSolution.getRoutes().size() != 1) {
+            return List.of();
+        }
+
+        final VehicleRoute vehicleRoute = bestSolution.getRoutes().iterator().next();
+        final List<Integer> orderedIndices = new ArrayList<>(stopCount);
+        orderedIndices.add(0);
+        for (final TourActivity activity : vehicleRoute.getActivities()) {
+            orderedIndices.add(activity.getLocation().getIndex());
+        }
+        if (fixDestination) {
+            orderedIndices.add(stopCount - 1);
+        }
+        return List.copyOf(orderedIndices);
+    }
+
+    @NonNull
+    private static FastVehicleRoutingTransportCostsMatrix buildDistanceCostMatrix(
+            @NonNull final double[][] distancesMeters) {
+        final int n = distancesMeters.length;
+        final FastVehicleRoutingTransportCostsMatrix.Builder matrixBuilder =
+                FastVehicleRoutingTransportCostsMatrix.Builder.newInstance(n, false);
+        for (int from = 0; from < n; from++) {
+            for (int to = 0; to < n; to++) {
+                if (from != to) {
+                    matrixBuilder.addTransportDistance(from, to, distancesMeters[from][to]);
+                }
+            }
+        }
+        return matrixBuilder.build();
+    }
+
+    @NonNull
+    private static Location locationFor(final int index) {
+        return Location.Builder.newInstance()
+                .setIndex(index)
+                .setId(String.valueOf(index))
+                .build();
+    }
+
+    @NonNull
+    private static LatLon[] toLatLonArray(@NonNull final List<Stop> stops) {
+        final LatLon[] coordinates = new LatLon[stops.size()];
+        for (int i = 0; i < stops.size(); i++) {
+            final MapObject mapObject = stops.get(i).mapObject();
+            coordinates[i] = new LatLon(mapObject.getLat(), mapObject.getLon());
+        }
+        return coordinates;
+    }
+
+    private static void validateSquareMatrix(@NonNull final double[][] matrix) {
+        final int n = matrix.length;
+        for (final double[] row : matrix) {
+            if (row == null || row.length != n) {
+                throw new IllegalArgumentException("Distance matrix must be square (" + n + "x" + n + ")");
+            }
+        }
+    }
+}
