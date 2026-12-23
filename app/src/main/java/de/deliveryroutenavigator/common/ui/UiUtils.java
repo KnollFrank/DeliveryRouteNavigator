@@ -3,9 +3,9 @@ package de.deliveryroutenavigator.common.ui;
 import android.view.View;
 import android.view.ViewGroup;
 
-public class UiHelper {
+public class UiUtils {
 
-    private UiHelper() {
+    private UiUtils() {
     }
 
     public static void setTopMargin(final View view, final int topMargin) {

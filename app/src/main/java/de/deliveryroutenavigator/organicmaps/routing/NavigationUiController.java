@@ -37,6 +37,7 @@ import app.organicmaps.sdk.routing.RoutingController;
 import app.organicmaps.sdk.routing.RoutingInfo;
 import app.organicmaps.sdk.util.Distance;
 import de.deliveryroutenavigator.R;
+import de.deliveryroutenavigator.common.ui.WindowUtils;
 import de.deliveryroutenavigator.databinding.ActivityMainBinding;
 import de.deliveryroutenavigator.organicmaps.downloader.MapDownloadPromptDialogFragment;
 
@@ -100,6 +101,7 @@ public class NavigationUiController implements DefaultLifecycleObserver {
                     binding.navigationPanel.setVisibility(show ? View.VISIBLE : View.GONE);
                     binding.btnBurgerMenu.setVisibility(show ? View.GONE : View.VISIBLE);
                     binding.mapButtons.setVisibility(show ? View.GONE : View.VISIBLE);
+                    keepScreen(show ? WindowUtils.ScreenState.ON : WindowUtils.ScreenState.OFF);
                     syncMyPositionMode();
                     updateRecenterButtonVisibility();
                     if (show) {
@@ -131,17 +133,25 @@ public class NavigationUiController implements DefaultLifecycleObserver {
 
                 @Override
                 public void onNavigationStarted() {
+                    keepScreen(WindowUtils.ScreenState.ON);
                     updateRouteState();
                 }
 
                 @Override
                 public void onNavigationCancelled() {
+                    keepScreen(WindowUtils.ScreenState.OFF);
                     if (!keepVoiceOnNextCancel) {
                         voiceGuidanceController.stopSpeaking();
                     }
                     mainHandler.removeCallbacks(navigationTickRunnable);
                     stopSimulationIfRunning();
                     routingStateViewModel.clearNotifiedStops();
+                    updateRouteState();
+                }
+
+                @Override
+                public void onResetToPlanningState() {
+                    keepScreen(WindowUtils.ScreenState.OFF);
                     updateRouteState();
                 }
 
@@ -201,6 +211,7 @@ public class NavigationUiController implements DefaultLifecycleObserver {
         voiceGuidanceController.start();
         RoutingController.get().attach(routingContainer);
         RoutingController.get().restore();
+        keepScreen(RoutingController.get().isNavigating() ? WindowUtils.ScreenState.ON : WindowUtils.ScreenState.OFF);
         updateRecenterButtonVisibility();
     }
 
@@ -217,9 +228,17 @@ public class NavigationUiController implements DefaultLifecycleObserver {
 
     @Override
     public void onStop(@NonNull final LifecycleOwner owner) {
+        keepScreen(WindowUtils.ScreenState.OFF);
         voiceGuidanceController.stop();
         LocationState.nativeRemoveListener();
         RoutingController.get().detach(routingContainer);
+    }
+
+    private void keepScreen(final WindowUtils.ScreenState screenState) {
+        Optional
+                .ofNullable(activity.getWindow())
+                .map(WindowUtils::of)
+                .ifPresent(windowUtils -> windowUtils.keepScreen(screenState));
     }
 
     private void handleMyPositionModeChanged(final int newMode) {

@@ -1,8 +1,8 @@
 package de.deliveryroutenavigator;
 
-import static de.deliveryroutenavigator.common.ui.UiHelper.setBottomMargin;
-import static de.deliveryroutenavigator.common.ui.UiHelper.setHeight;
-import static de.deliveryroutenavigator.common.ui.UiHelper.setTopMargin;
+import static de.deliveryroutenavigator.common.ui.UiUtils.setBottomMargin;
+import static de.deliveryroutenavigator.common.ui.UiUtils.setHeight;
+import static de.deliveryroutenavigator.common.ui.UiUtils.setTopMargin;
 
 import android.view.View;
 import android.view.ViewGroup;
