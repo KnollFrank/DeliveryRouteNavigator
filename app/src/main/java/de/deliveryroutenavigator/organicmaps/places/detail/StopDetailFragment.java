@@ -81,9 +81,10 @@ public class StopDetailFragment extends Fragment {
                 .observe(
                         getViewLifecycleOwner(),
                         currentRoute -> {
-                            if (currentRoute == null
-                                    || stopIndex < 0
-                                    || stopIndex >= currentRoute.stops().size()) {
+                            if (currentRoute == null) {
+                                return;
+                            }
+                            if (stopIndex < 0 || stopIndex >= currentRoute.stops().size()) {
                                 PlacesNavigatorProvider.getPlacesNavigator(this).goBack();
                                 return;
                             }

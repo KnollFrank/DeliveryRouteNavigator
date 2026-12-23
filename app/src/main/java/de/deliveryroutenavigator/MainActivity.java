@@ -18,13 +18,18 @@ import androidx.fragment.app.FragmentManager;
 
 import com.google.android.material.bottomsheet.BottomSheetBehavior;
 
+import app.organicmaps.sdk.Framework;
 import app.organicmaps.sdk.Map;
 import app.organicmaps.sdk.MapController;
+import app.organicmaps.sdk.MapRenderingListener;
 import app.organicmaps.sdk.OrganicMaps;
 import app.organicmaps.sdk.downloader.CountryItem;
 import app.organicmaps.sdk.downloader.MapManager;
 import app.organicmaps.sdk.downloader.UpdateInfo;
+import app.organicmaps.sdk.location.LocationHelper;
 import app.organicmaps.sdk.location.LocationState;
+import app.organicmaps.sdk.routing.RouteMarkData;
+import app.organicmaps.sdk.routing.RoutingController;
 import de.deliveryroutenavigator.common.PixelConverter;
 import de.deliveryroutenavigator.common.location.LocationPermissionRequester;
 import de.deliveryroutenavigator.common.location.LocationProvider;
@@ -38,9 +43,12 @@ import de.deliveryroutenavigator.organicmaps.places.SearchResultViewModel;
 import de.deliveryroutenavigator.organicmaps.routing.DeliveryConfirmationDialogFragment;
 import de.deliveryroutenavigator.organicmaps.routing.NavigationHost;
 import de.deliveryroutenavigator.organicmaps.routing.NavigationUiController;
+import de.deliveryroutenavigator.organicmaps.routing.Route;
+import de.deliveryroutenavigator.organicmaps.routing.Routes;
 import de.deliveryroutenavigator.organicmaps.routing.RoutingStateViewModel;
 import de.deliveryroutenavigator.organicmaps.routing.StopArrivalEvent;
 import de.deliveryroutenavigator.organicmaps.routing.StopArrivalListener;
+import de.deliveryroutenavigator.organicmaps.routing.ZoomHelper;
 
 public class MainActivity extends AppCompatActivity implements NavigationHost {
 
@@ -48,6 +56,8 @@ public class MainActivity extends AppCompatActivity implements NavigationHost {
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
     private ActivityMainBinding binding;
     private NavigationUiController navigationUiController;
+    private boolean initialRouteMapSyncDone;
+    private boolean restoreRouteOnMapPending;
 
     @SuppressLint("MissingPermission")
     @Override
@@ -55,7 +65,8 @@ public class MainActivity extends AppCompatActivity implements NavigationHost {
         super.onCreate(savedInstanceState);
         WindowCompat.enableEdgeToEdge(getWindow());
         registerDeliveryConfirmationResultListener();
-        final boolean shouldPromptInitialMap = savedInstanceState == null;
+        final RoutingStateViewModel routingStateViewModel = RoutingStateViewModel.of(this);
+        final boolean isFreshStart = savedInstanceState == null;
         LocationPermissionRequester.requestLocationPermission(
                 new LocationPermissionRequester.LocationPermissionCallback() {
 
@@ -65,19 +76,25 @@ public class MainActivity extends AppCompatActivity implements NavigationHost {
                         OrganicMapsInitializer.initializeOrganicMapsAndThen(
                                 getOrganicMaps(),
                                 organicMaps -> {
+                                    if (isFinishing() || isDestroyed()) {
+                                        return;
+                                    }
+                                    final LocationHelper locationHelper = organicMaps.getLocationHelper();
                                     binding = ActivityMainBinding.inflate(getLayoutInflater());
                                     setContentView(binding.getRoot());
                                     final LocationAndCompassTracker locationAndCompassTracker =
                                             new LocationAndCompassTracker(
-                                                    organicMaps.getLocationHelper(),
+                                                    locationHelper,
                                                     organicMaps.getSensorHelper(),
                                                     getLifecycle(),
-                                                    savedInstanceState == null);
+                                                    false);
+                                    final MapRenderingListener mapRenderingListener =
+                                            createMapRenderingListener(locationAndCompassTracker);
                                     final MapController mapController =
                                             new MapController(
                                                     binding.map,
-                                                    organicMaps.getLocationHelper(),
-                                                    locationAndCompassTracker,
+                                                    locationHelper,
+                                                    mapRenderingListener,
                                                     new Map.CallbackUnsupported() {
 
                                                         @Override
@@ -88,7 +105,11 @@ public class MainActivity extends AppCompatActivity implements NavigationHost {
                                     getLifecycle().addObserver(mapController);
                                     getLifecycle().addObserver(locationAndCompassTracker);
                                     configureUI(binding, mapController, organicMaps, locationAndCompassTracker);
-                                    if (shouldPromptInitialMap) {
+                                    observeInitialRouteRestoration(
+                                            routingStateViewModel,
+                                            locationAndCompassTracker,
+                                            isFreshStart);
+                                    if (isFreshStart) {
                                         promptInitialMapDownloadIfNeeded();
                                     }
                                 });
@@ -100,6 +121,77 @@ public class MainActivity extends AppCompatActivity implements NavigationHost {
                     }
                 },
                 this);
+    }
+
+    private void observeInitialRouteRestoration(
+            @NonNull final RoutingStateViewModel routingStateViewModel,
+            @NonNull final LocationAndCompassTracker locationAndCompassTracker,
+            final boolean shouldZoomToCurrentLocationIfEmpty) {
+        routingStateViewModel
+                .getCurrentRouteLiveData()
+                .observe(
+                        this,
+                        route -> {
+                            if (route == null || initialRouteMapSyncDone) {
+                                return;
+                            }
+                            initialRouteMapSyncDone = true;
+                            if (!route.stops().isEmpty()) {
+                                if (!hasActiveRouteOnMap()) {
+                                    restoreRouteOnMapPending = true;
+                                    restoreRouteOnMapIfReady();
+                                }
+                            } else if (shouldZoomToCurrentLocationIfEmpty) {
+                                locationAndCompassTracker.enableInitialZoomToCurrentLocation();
+                            }
+                        });
+    }
+
+    private static boolean hasActiveRouteOnMap() {
+        final RoutingController routingController = RoutingController.get();
+        if (routingController.isPlanning() || routingController.isNavigating()) {
+            return true;
+        }
+        final RouteMarkData[] routePoints = Framework.nativeGetRoutePoints();
+        return routePoints.length > 0;
+    }
+
+    private MapRenderingListener createMapRenderingListener(
+            @NonNull final LocationAndCompassTracker locationAndCompassTracker) {
+        return new MapRenderingListener() {
+
+            @Override
+            public void onRenderingCreated() {
+                locationAndCompassTracker.onRenderingCreated();
+            }
+
+            @Override
+            public void onRenderingRestored() {
+                locationAndCompassTracker.onRenderingRestored();
+                restoreRouteOnMapIfReady();
+            }
+
+            @Override
+            public void onRenderingInitializationFinished() {
+                locationAndCompassTracker.onRenderingInitializationFinished();
+                restoreRouteOnMapIfReady();
+            }
+        };
+    }
+
+    private void restoreRouteOnMapIfReady() {
+        if (!restoreRouteOnMapPending || !Map.isEngineCreated()) {
+            return;
+        }
+        restoreRouteOnMapPending = false;
+        if (hasActiveRouteOnMap()) {
+            return;
+        }
+        final Route activeRoute = RoutingStateViewModel.of(this).getCurrentRoute();
+        if (activeRoute != null && !activeRoute.stops().isEmpty()) {
+            Routes.restoreRouteOnMap(activeRoute);
+            ZoomHelper.zoomToFitRoute(activeRoute);
+        }
     }
 
     private OrganicMaps getOrganicMaps() {

@@ -1,11 +1,13 @@
 package de.deliveryroutenavigator.organicmaps.routing;
 
+import android.app.Application;
+
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.fragment.app.FragmentActivity;
+import androidx.lifecycle.AndroidViewModel;
 import androidx.lifecycle.LiveData;
 import androidx.lifecycle.MutableLiveData;
-import androidx.lifecycle.ViewModel;
 import androidx.lifecycle.ViewModelProvider;
 
 import java.util.ArrayDeque;
@@ -16,15 +18,33 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 
-public class RoutingStateViewModel extends ViewModel {
+import de.deliveryroutenavigator.DeliveryRouteNavigatorApplication;
+import de.deliveryroutenavigator.organicmaps.routing.db.RouteRepository;
 
+public class RoutingStateViewModel extends AndroidViewModel {
+
+    private final RouteRepository routeRepository;
     private final MutableLiveData<Boolean> routeReadyForNavigation = new MutableLiveData<>(false);
     private final MutableLiveData<Boolean> routeBuilding = new MutableLiveData<>(false);
     private final MutableLiveData<Double> routeDistanceKm = new MutableLiveData<>(null);
-    private final MutableLiveData<Route> currentRoute = new MutableLiveData<>(new Route(List.of()));
+    private final MutableLiveData<Route> currentRoute = new MutableLiveData<>();
     private final Set<Integer> notifiedPassedStopIndices = new HashSet<>();
     private final Deque<StopArrivalEvent> pendingArrivalConfirmations = new ArrayDeque<>();
+    private boolean routeEditedBeforeInitialLoad;
     private boolean simulating;
+
+    public RoutingStateViewModel(@NonNull final Application application) {
+        super(application);
+        this.routeRepository =
+                DeliveryRouteNavigatorApplication
+                        .getInstance(application)
+                        .getRouteRepository();
+        this.routeRepository.loadActiveRoute(loadedRoute -> {
+            if (!routeEditedBeforeInitialLoad) {
+                currentRoute.setValue(loadedRoute);
+            }
+        });
+    }
 
     public static RoutingStateViewModel of(final FragmentActivity activity) {
         return new ViewModelProvider(activity).get(RoutingStateViewModel.class);
@@ -78,10 +98,14 @@ public class RoutingStateViewModel extends ViewModel {
         notifiedPassedStopIndices.clear();
     }
 
-    public void setCurrentRoute(final Route route) {
-        this.currentRoute.setValue(route);
+    public void setCurrentRoute(@Nullable final Route route) {
+        routeEditedBeforeInitialLoad = true;
+        final Route safeRoute = route != null ? route : new Route(List.of());
+        currentRoute.setValue(safeRoute);
+        routeRepository.saveActiveRoute(safeRoute);
     }
 
+    @Nullable
     public Route getCurrentRoute() {
         return currentRoute.getValue();
     }
@@ -95,7 +119,10 @@ public class RoutingStateViewModel extends ViewModel {
         if (route == null || stopIndex < 0 || stopIndex >= route.stops().size()) {
             return;
         }
-        currentRoute.setValue(route.withStopDeliveryStatus(stopIndex, deliveryStatus));
+        routeEditedBeforeInitialLoad = true;
+        final Route updatedRoute = route.withStopDeliveryStatus(stopIndex, deliveryStatus);
+        currentRoute.setValue(updatedRoute);
+        routeRepository.updateActiveRouteStopDeliveryStatus(stopIndex, deliveryStatus);
     }
 
     public void enqueuePendingArrivalConfirmation(@NonNull final StopArrivalEvent event) {

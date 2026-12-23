@@ -12,6 +12,7 @@ desugarJdkLibs = "2.1.5"
 jsprit = "2.0.0"
 organicmapsSdkVersion = "0.0.0-sdk-check"
 playServicesLocation = "21.4.0"
+room = "2.8.5"
 
 [libraries]
 guava = { module = "com.google.guava:guava", version.ref = "guava" }
@@ -27,6 +28,9 @@ desugar-jdk-libs = { group = "com.android.tools", name = "desugar_jdk_libs_nio",
 organicmaps-sdk = { module = "app.organicmaps.sdk:sdk", version.ref = "organicmapsSdkVersion" }
 organicmaps-world = { module = "app.organicmaps.sdk:maps-world", version.ref = "organicmapsSdkVersion" }
 play-services-location = { module = "com.google.android.gms:play-services-location", version.ref = "playServicesLocation" }
+room-runtime = { group = "androidx.room", name = "room-runtime", version.ref = "room" }
+room-compiler = { group = "androidx.room", name = "room-compiler", version.ref = "room" }
+room-testing = { group = "androidx.room", name = "room-testing", version.ref = "room" }
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }

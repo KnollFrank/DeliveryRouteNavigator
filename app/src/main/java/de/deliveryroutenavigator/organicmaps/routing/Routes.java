@@ -3,8 +3,10 @@ package de.deliveryroutenavigator.organicmaps.routing;
 import java.util.List;
 
 import app.organicmaps.sdk.Framework;
+import app.organicmaps.sdk.Map;
 import app.organicmaps.sdk.Router;
 import app.organicmaps.sdk.bookmarks.data.MapObject;
+import app.organicmaps.sdk.location.LocationState;
 import app.organicmaps.sdk.routing.RouteMarkType;
 import app.organicmaps.sdk.routing.RoutingController;
 
@@ -14,10 +16,19 @@ public class Routes {
     }
 
     public static void setRouteOnMap(final Route route) {
-        setStopsOnMap(route.stops());
+        setStopsOnMap(route.stops(), hasNativePosition());
     }
 
-    private static void setStopsOnMap(final List<Stop> stops) {
+    /**
+     * Restores a persisted route onto the map using each stop's saved coordinates.
+     * Passing {@code isMyPosition = true} before Drape's render thread has populated
+     * native {@code MyPositionMark} causes {@code RouterResultCode.NoCurrentPosition}.
+     */
+    public static void restoreRouteOnMap(final Route route) {
+        setStopsOnMap(route.stops(), false);
+    }
+
+    private static void setStopsOnMap(final List<Stop> stops, final boolean useLiveMyPosition) {
         Router.set(Router.Vehicle);
         if (stops.size() < 2) {
             final RoutingController routingController = RoutingController.get();
@@ -25,26 +36,36 @@ public class Routes {
                 routingController.cancel();
             }
             Framework.nativeRemoveRoutePoints();
-            nativeAddRoutePoints(stops);
+            nativeAddRoutePoints(stops, useLiveMyPosition);
             return;
         }
         Framework.nativeRemoveRoutePoints();
-        nativeAddRoutePoints(stops);
+        nativeAddRoutePoints(stops, useLiveMyPosition);
         RoutingController.get().launchPlanning();
     }
 
-    private static void nativeAddRoutePoints(final List<Stop> stops) {
+    private static void nativeAddRoutePoints(final List<Stop> stops, final boolean useLiveMyPosition) {
         for (int i = 0; i < stops.size(); i++) {
             final MapObject stop = stops.get(i).mapObject();
             Framework.nativeAddRoutePoint(
                     stop.getTitle(),
                     stop.getSubtitle(),
                     getType(i, stops.size()),
-                    stop.isMyPosition(),
+                    useLiveMyPosition && stop.isMyPosition(),
                     stop.getLat(),
                     stop.getLon(),
                     false);
         }
+    }
+
+    private static boolean hasNativePosition() {
+        if (!Map.isEngineCreated()) {
+            return false;
+        }
+        final int mode = LocationState.getMode();
+        return mode == LocationState.NOT_FOLLOW
+                || mode == LocationState.FOLLOW
+                || mode == LocationState.FOLLOW_AND_ROTATE;
     }
 
     private static RouteMarkType getType(final int index, final int size) {

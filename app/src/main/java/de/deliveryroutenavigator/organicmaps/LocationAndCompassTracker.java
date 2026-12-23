@@ -75,6 +75,13 @@ public class LocationAndCompassTracker implements DefaultLifecycleObserver, MapR
         trySwitchToNextModeForInitialZoom(newMode);
     }
 
+    public void enableInitialZoomToCurrentLocation() {
+        initialZoomPending = true;
+        if (renderingInitialized && Map.isEngineCreated()) {
+            trySwitchToNextModeForInitialZoom(LocationState.getMode());
+        }
+    }
+
     @SuppressLint("MissingPermission")
     private void startIfReady() {
         sensorHelper.addListener(sensorListener);

@@ -1,0 +1,49 @@
+package de.deliveryroutenavigator.organicmaps.routing.db;
+
+import androidx.annotation.NonNull;
+import androidx.room.ColumnInfo;
+import androidx.room.Entity;
+import androidx.room.Ignore;
+import androidx.room.PrimaryKey;
+
+import java.util.Objects;
+
+@Entity(tableName = "routes")
+public class RouteEntity {
+
+    @PrimaryKey(autoGenerate = true)
+    public long id;
+
+    @NonNull
+    @ColumnInfo(name = "name")
+    public String name;
+
+    @ColumnInfo(name = "created_at")
+    public long createdAt;
+
+    @ColumnInfo(name = "updated_at")
+    public long updatedAt;
+
+    @ColumnInfo(name = "is_active")
+    public boolean isActive;
+
+    public RouteEntity(final long id,
+                       @NonNull final String name,
+                       final long createdAt,
+                       final long updatedAt,
+                       final boolean isActive) {
+        this.id = id;
+        this.name = Objects.requireNonNull(name, "name");
+        this.createdAt = createdAt;
+        this.updatedAt = updatedAt;
+        this.isActive = isActive;
+    }
+
+    @Ignore
+    public RouteEntity(@NonNull final String name,
+                       final long createdAt,
+                       final long updatedAt,
+                       final boolean isActive) {
+        this(0L, name, createdAt, updatedAt, isActive);
+    }
+}
