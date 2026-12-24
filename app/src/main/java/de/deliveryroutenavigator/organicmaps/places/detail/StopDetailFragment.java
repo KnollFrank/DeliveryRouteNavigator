@@ -29,8 +29,10 @@ import de.deliveryroutenavigator.databinding.FragmentStopDetailBinding;
 import de.deliveryroutenavigator.organicmaps.places.navigation.PlacesNavigatorProvider;
 import de.deliveryroutenavigator.organicmaps.places.overview.StopIndexFormatter;
 import de.deliveryroutenavigator.organicmaps.routing.DeliveryStatus;
+import de.deliveryroutenavigator.organicmaps.routing.NavigationHost;
 import de.deliveryroutenavigator.organicmaps.routing.Route;
 import de.deliveryroutenavigator.organicmaps.routing.RoutingStateViewModel;
+import de.deliveryroutenavigator.organicmaps.routing.SingleStopNavigationSession;
 import de.deliveryroutenavigator.organicmaps.routing.Stop;
 
 public class StopDetailFragment extends Fragment {
@@ -38,6 +40,10 @@ public class StopDetailFragment extends Fragment {
     private static final String ARG_STOP_INDEX = "arg_stop_index";
 
     private FragmentStopDetailBinding binding;
+    @Nullable
+    private Route currentRoute;
+    @Nullable
+    private SingleStopNavigationSession singleStopNavigationSession;
     @Nullable
     private MapObject lastResolvedMapObject;
     @NonNull
@@ -67,8 +73,22 @@ public class StopDetailFragment extends Fragment {
         final int stopIndex = getStopIndex();
         final RoutingStateViewModel routingViewModel = RoutingStateViewModel.of(requireActivity());
 
-        binding.btnBack.setOnClickListener(
-                _view -> PlacesNavigatorProvider.getPlacesNavigator(this).goBack());
+        binding.btnBack.setOnClickListener(_view -> {
+            if (requireActivity() instanceof final NavigationHost host) {
+                host.cancelPendingStopNavigation();
+            }
+            PlacesNavigatorProvider.getPlacesNavigator(this).goBack();
+        });
+        binding.btnNavigateToStop.setOnClickListener(_view -> {
+            if (requireActivity() instanceof final NavigationHost host) {
+                host.startNavigationToStop(stopIndex);
+            }
+        });
+        binding.btnSimulateToStop.setOnClickListener(_view -> {
+            if (requireActivity() instanceof final NavigationHost host) {
+                host.startSimulatedNavigationToStop(stopIndex);
+            }
+        });
         binding.btnDelivered.setOnClickListener(
                 _view -> routingViewModel.updateStopDeliveryStatus(stopIndex, DeliveryStatus.DELIVERED));
         binding.btnNotDelivered.setOnClickListener(
@@ -80,15 +100,25 @@ public class StopDetailFragment extends Fragment {
                 .getCurrentRouteLiveData()
                 .observe(
                         getViewLifecycleOwner(),
-                        currentRoute -> {
-                            if (currentRoute == null) {
+                        route -> {
+                            if (route == null) {
                                 return;
                             }
-                            if (stopIndex < 0 || stopIndex >= currentRoute.stops().size()) {
+                            if (stopIndex < 0 || stopIndex >= route.stops().size()) {
                                 PlacesNavigatorProvider.getPlacesNavigator(this).goBack();
                                 return;
                             }
-                            bindStop(currentRoute, stopIndex);
+                            currentRoute = route;
+                            bindStop(route, stopIndex);
+                        });
+
+        routingViewModel
+                .getSingleStopNavigationSessionLiveData()
+                .observe(
+                        getViewLifecycleOwner(),
+                        session -> {
+                            singleStopNavigationSession = session;
+                            updateNavigationActions(stopIndex);
                         });
     }
 
@@ -96,8 +126,19 @@ public class StopDetailFragment extends Fragment {
     public void onDestroyView() {
         super.onDestroyView();
         binding = null;
+        currentRoute = null;
+        singleStopNavigationSession = null;
         lastResolvedMapObject = null;
         cachedResolvedAddress = "";
+    }
+
+    @Override
+    public void onDestroy() {
+        if (getActivity() instanceof final NavigationHost host
+                && !getActivity().isChangingConfigurations()) {
+            host.cancelPendingStopNavigation();
+        }
+        super.onDestroy();
     }
 
     private int getStopIndex() {
@@ -109,6 +150,40 @@ public class StopDetailFragment extends Fragment {
         bindHeader(stopIndex, route.stops().size());
         bindAddress(stop.mapObject());
         bindDeliveryStatus(stop.deliveryStatus());
+        updateNavigationActions(stopIndex);
+    }
+
+    private void updateNavigationActions(final int stopIndex) {
+        if (binding == null
+                || currentRoute == null
+                || stopIndex < 0
+                || stopIndex >= currentRoute.stops().size()) {
+            return;
+        }
+        final Stop stop = currentRoute.stops().get(stopIndex);
+        if (stop.mapObject().isMyPosition()) {
+            binding.layoutNavigationActions.setVisibility(View.GONE);
+            return;
+        }
+        binding.layoutNavigationActions.setVisibility(View.VISIBLE);
+
+        final SingleStopNavigationSession session = singleStopNavigationSession;
+        final boolean preparing = session != null && session.isPreparing();
+        final boolean navigatingThisStop =
+                session != null
+                        && session.isNavigating()
+                        && session.resolveStopIndex(currentRoute) == stopIndex;
+
+        binding.btnNavigateToStop.setEnabled(!preparing && !(navigatingThisStop && !session.simulated()));
+        binding.btnSimulateToStop.setEnabled(!preparing && !(navigatingThisStop && session.simulated()));
+        binding.btnNavigateToStop.setText(
+                preparing && !session.simulated()
+                        ? R.string.stop_detail_navigation_starting
+                        : R.string.stop_detail_navigate);
+        binding.btnSimulateToStop.setText(
+                preparing && session.simulated()
+                        ? R.string.stop_detail_navigation_starting
+                        : R.string.start_simulation);
     }
 
     private void bindHeader(final int stopIndex, final int totalStops) {

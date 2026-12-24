@@ -412,6 +412,7 @@ public class StopOverviewFragment extends Fragment {
         route = updatedRoute;
         final RoutingStateViewModel routingViewModel = RoutingStateViewModel.of(requireActivity());
         routingViewModel.clearNotifiedStops();
+        routingViewModel.clearSingleStopNavigation();
         Routes.setRouteOnMap(route);
         routingViewModel.setCurrentRoute(route);
         if (zoomToFit && !route.stops().isEmpty()) {

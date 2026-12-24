@@ -1,5 +1,7 @@
 package de.deliveryroutenavigator.organicmaps.routing;
 
+import androidx.annotation.NonNull;
+
 import java.util.List;
 
 import app.organicmaps.sdk.Framework;
@@ -19,6 +21,11 @@ public class Routes {
         setStopsOnMap(route.stops(), hasNativePosition());
     }
 
+    public static void setDirectNavigationRouteOnMap(@NonNull final MapObject start,
+                                                     @NonNull final MapObject destination) {
+        setStopsOnMap(List.of(new Stop(start), new Stop(destination)), hasNativePosition());
+    }
+
     /**
      * Restores a persisted route onto the map using each stop's saved coordinates.
      * Passing {@code isMyPosition = true} before Drape's render thread has populated
@@ -30,8 +37,8 @@ public class Routes {
 
     private static void setStopsOnMap(final List<Stop> stops, final boolean useLiveMyPosition) {
         Router.set(Router.Vehicle);
+        final RoutingController routingController = RoutingController.get();
         if (stops.size() < 2) {
-            final RoutingController routingController = RoutingController.get();
             if (routingController.isPlanning() || routingController.isNavigating()) {
                 routingController.cancel();
             }
@@ -39,9 +46,12 @@ public class Routes {
             nativeAddRoutePoints(stops, useLiveMyPosition);
             return;
         }
+        if (routingController.isNavigating()) {
+            routingController.cancel();
+        }
         Framework.nativeRemoveRoutePoints();
         nativeAddRoutePoints(stops, useLiveMyPosition);
-        RoutingController.get().launchPlanning();
+        routingController.launchPlanning();
     }
 
     private static void nativeAddRoutePoints(final List<Stop> stops, final boolean useLiveMyPosition) {

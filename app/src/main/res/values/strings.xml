@@ -45,6 +45,8 @@
     <string name="stop_detail_title_stop">Stopp %1$s</string>
     <string name="stop_detail_title_destination">Stopp %1$s · Ziel</string>
     <string name="stop_detail_address_label">Adresse</string>
+    <string name="stop_detail_navigate">Navigieren</string>
+    <string name="stop_detail_navigation_starting">Berechne…</string>
     <string name="stop_detail_delivery_status_label">Lieferstatus</string>
     <string name="stop_detail_edit_status_label">Lieferstatus ändern</string>
     <string name="navigation_voice_on">Sprachausgabe deaktivieren</string>

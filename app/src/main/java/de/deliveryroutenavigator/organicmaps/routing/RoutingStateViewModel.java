@@ -28,6 +28,7 @@ public class RoutingStateViewModel extends AndroidViewModel {
     private final MutableLiveData<Boolean> routeBuilding = new MutableLiveData<>(false);
     private final MutableLiveData<Double> routeDistanceKm = new MutableLiveData<>(null);
     private final MutableLiveData<Route> currentRoute = new MutableLiveData<>();
+    private final MutableLiveData<SingleStopNavigationSession> singleStopNavigationSession = new MutableLiveData<>(null);
     private final Set<Integer> notifiedPassedStopIndices = new HashSet<>();
     private final Deque<StopArrivalEvent> pendingArrivalConfirmations = new ArrayDeque<>();
     private boolean routeEditedBeforeInitialLoad;
@@ -112,6 +113,29 @@ public class RoutingStateViewModel extends AndroidViewModel {
 
     public LiveData<Route> getCurrentRouteLiveData() {
         return currentRoute;
+    }
+
+    public LiveData<SingleStopNavigationSession> getSingleStopNavigationSessionLiveData() {
+        return singleStopNavigationSession;
+    }
+
+    @Nullable
+    public SingleStopNavigationSession getSingleStopNavigationSession() {
+        return singleStopNavigationSession.getValue();
+    }
+
+    public void setSingleStopNavigationSession(@Nullable final SingleStopNavigationSession session) {
+        if (!Objects.equals(singleStopNavigationSession.getValue(), session)) {
+            singleStopNavigationSession.setValue(session);
+        }
+    }
+
+    public void clearSingleStopNavigation() {
+        setSingleStopNavigationSession(null);
+    }
+
+    public boolean hasActiveSingleStopNavigation() {
+        return singleStopNavigationSession.getValue() != null;
     }
 
     public void updateStopDeliveryStatus(final int stopIndex, @NonNull final DeliveryStatus deliveryStatus) {

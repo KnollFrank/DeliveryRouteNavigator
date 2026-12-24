@@ -397,6 +397,27 @@ public class MainActivity extends AppCompatActivity implements NavigationHost {
     }
 
     @Override
+    public void startNavigationToStop(final int stopIndex) {
+        if (navigationUiController != null) {
+            navigationUiController.startNavigationToStop(stopIndex);
+        }
+    }
+
+    @Override
+    public void startSimulatedNavigationToStop(final int stopIndex) {
+        if (navigationUiController != null) {
+            navigationUiController.startSimulatedNavigationToStop(stopIndex);
+        }
+    }
+
+    @Override
+    public void cancelPendingStopNavigation() {
+        if (navigationUiController != null) {
+            navigationUiController.cancelPendingStopNavigation();
+        }
+    }
+
+    @Override
     protected void onDestroy() {
         mainHandler.removeCallbacksAndMessages(null);
         if (isFinishing() && navigationUiController != null) {

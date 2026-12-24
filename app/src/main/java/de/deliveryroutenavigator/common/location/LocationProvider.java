@@ -32,6 +32,12 @@ public class LocationProvider {
                 .getCurrentLocation(
                         Priority.PRIORITY_HIGH_ACCURACY,
                         new CancellationTokenSource().getToken())
-                .addOnSuccessListener(location -> withLocationDo.accept(Optional.ofNullable(location)));
+                .addOnCompleteListener(task -> {
+                    if (task.isSuccessful()) {
+                        withLocationDo.accept(Optional.ofNullable(task.getResult()));
+                    } else {
+                        withLocationDo.accept(Optional.empty());
+                    }
+                });
     }
 }
