@@ -545,6 +545,37 @@ public class MainActivity extends AppCompatActivity implements NavigationHost, B
     }
 
     @Override
+    public void setStopNavigationArrows(
+            final boolean showPrevious,
+            final boolean showNext,
+            @NonNull final Runnable onPreviousClick,
+            @NonNull final Runnable onNextClick) {
+        if (binding == null) {
+            return;
+        }
+        binding.btnBottomSheetPreviousStop.setVisibility(showPrevious ? View.VISIBLE : View.GONE);
+        binding.btnBottomSheetPreviousStop.setOnClickListener(
+                showPrevious ? _view -> onPreviousClick.run() : null);
+        binding.btnBottomSheetNextStop.setVisibility(showNext ? View.VISIBLE : View.GONE);
+        binding.btnBottomSheetNextStop.setOnClickListener(
+                showNext ? _view -> onNextClick.run() : null);
+        if (uiHelper != null) {
+            uiHelper.updateStopNavigationArrowsPosition();
+        }
+    }
+
+    @Override
+    public void clearStopNavigationArrows() {
+        if (binding == null) {
+            return;
+        }
+        binding.btnBottomSheetPreviousStop.setVisibility(View.GONE);
+        binding.btnBottomSheetPreviousStop.setOnClickListener(null);
+        binding.btnBottomSheetNextStop.setVisibility(View.GONE);
+        binding.btnBottomSheetNextStop.setOnClickListener(null);
+    }
+
+    @Override
     protected void onDestroy() {
         mainHandler.removeCallbacksAndMessages(null);
         if (organicMapsInitialized) {

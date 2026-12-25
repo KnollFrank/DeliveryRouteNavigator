@@ -34,6 +34,7 @@ class UiHelper {
     private static final int FIT_ROUTE_TOP_PADDING_DP = 64;
     private static final int FIT_ROUTE_BOTTOM_PADDING_DP = 48;
     private static final int FIT_ROUTE_MIN_VISIBLE_HEIGHT_DP = 120;
+    private static final int STOP_NAV_ARROW_FALLBACK_HEIGHT_DP = 48;
 
     private final ActivityMainBinding binding;
     private final MapController mapController;
@@ -147,6 +148,15 @@ class UiHelper {
         binding.bottomSheet.addOnLayoutChangeListener(
                 (view, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom) ->
                         scheduleBottomSheetLayoutSync());
+        binding.bottomSheetBody.addOnLayoutChangeListener(
+                (view, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom) ->
+                        updateStopNavigationArrowsPosition());
+        binding.btnBottomSheetPreviousStop.addOnLayoutChangeListener(
+                (view, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom) ->
+                        updateStopNavigationArrowsPosition());
+        binding.btnBottomSheetNextStop.addOnLayoutChangeListener(
+                (view, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom) ->
+                        updateStopNavigationArrowsPosition());
         ViewCompat.setOnApplyWindowInsetsListener(
                 binding.getRoot(),
                 new OnApplyWindowInsetsListener() {
@@ -276,6 +286,7 @@ class UiHelper {
         updateCompassOffset();
         updateEntireRouteButtonVisibility();
         updateEntireRouteButtonPosition();
+        updateStopNavigationArrowsPosition();
         if (updateNavigationBottomContainerMargin()) {
             return;
         }
@@ -345,6 +356,56 @@ class UiHelper {
                 : 1.0f;
         final boolean interactive = alpha > ENTIRE_ROUTE_INTERACTIVE_ALPHA_THRESHOLD;
         return new EntireRouteButtonPlacement(translationY, alpha, interactive);
+    }
+
+    public void updateStopNavigationArrowsPosition() {
+        final boolean previousVisible = binding.btnBottomSheetPreviousStop.getVisibility() == View.VISIBLE;
+        final boolean nextVisible = binding.btnBottomSheetNextStop.getVisibility() == View.VISIBLE;
+        if (!previousVisible && !nextVisible) {
+            return;
+        }
+        final int rootHeight = binding.main.getHeight();
+        if (rootHeight <= 0) {
+            return;
+        }
+        final int buttonHeight = resolveStopNavigationArrowHeight();
+        final int sheetTop = getBottomSheetTop(rootHeight);
+        final float translationY =
+                computeStopNavigationArrowsTranslationY(
+                        rootHeight,
+                        sheetTop,
+                        binding.bottomSheetBody.getTop(),
+                        bottomInset,
+                        buttonHeight);
+        if (previousVisible) {
+            binding.btnBottomSheetPreviousStop.setTranslationY(translationY);
+        }
+        if (nextVisible) {
+            binding.btnBottomSheetNextStop.setTranslationY(translationY);
+        }
+    }
+
+    private int resolveStopNavigationArrowHeight() {
+        if (binding.btnBottomSheetPreviousStop.getHeight() > 0) {
+            return binding.btnBottomSheetPreviousStop.getHeight();
+        }
+        if (binding.btnBottomSheetNextStop.getHeight() > 0) {
+            return binding.btnBottomSheetNextStop.getHeight();
+        }
+        return pixelConverter.dpToPx(STOP_NAV_ARROW_FALLBACK_HEIGHT_DP);
+    }
+
+    static float computeStopNavigationArrowsTranslationY(
+            final int rootHeight,
+            final int sheetTop,
+            final int bodyTopInSheet,
+            final int bottomInset,
+            final int buttonHeight) {
+        final int visibleSheetHeight = Math.max(0, rootHeight - sheetTop - bottomInset);
+        final int visibleBodyHeight = Math.max(0, visibleSheetHeight - bodyTopInSheet);
+        final float maxTop = Math.max(0f, visibleBodyHeight - buttonHeight);
+        final float desiredTop = (visibleSheetHeight - buttonHeight) / 2f - bodyTopInSheet;
+        return Math.max(0f, Math.min(maxTop, desiredTop));
     }
 
     private int getBottomSheetTop(final int rootHeight) {

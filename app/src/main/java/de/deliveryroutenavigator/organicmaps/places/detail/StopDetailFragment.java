@@ -14,6 +14,7 @@ import androidx.viewpager2.widget.ViewPager2;
 import app.organicmaps.sdk.Map;
 import app.organicmaps.sdk.routing.RoutingController;
 import de.deliveryroutenavigator.common.PixelConverter;
+import de.deliveryroutenavigator.common.ui.BottomSheetHost;
 import de.deliveryroutenavigator.databinding.FragmentStopDetailBinding;
 import de.deliveryroutenavigator.organicmaps.places.navigation.PlacesNavigatorProvider;
 import de.deliveryroutenavigator.organicmaps.routing.DeliveryStatus;
@@ -130,13 +131,6 @@ public class StopDetailFragment extends Fragment {
                 };
         binding.stopViewPager.registerOnPageChangeCallback(pageChangeCallback);
 
-        binding.btnPreviousStop.setOnClickListener(
-                _view -> navigateToAdjacentStop(
-                        StopDetailNavigation.previousStopIndex(currentStopIndex, currentRouteStopCount())));
-        binding.btnNextStop.setOnClickListener(
-                _view -> navigateToAdjacentStop(
-                        StopDetailNavigation.nextStopIndex(currentStopIndex, currentRouteStopCount())));
-
         routingViewModel
                 .getCurrentRouteLiveData()
                 .observe(
@@ -194,6 +188,9 @@ public class StopDetailFragment extends Fragment {
 
     @Override
     public void onDestroyView() {
+        if (getActivity() instanceof final BottomSheetHost host) {
+            host.clearStopNavigationArrows();
+        }
         if (pageChangeCallback != null) {
             binding.stopViewPager.unregisterOnPageChangeCallback(pageChangeCallback);
             pageChangeCallback = null;
@@ -314,15 +311,20 @@ public class StopDetailFragment extends Fragment {
     }
 
     private void updateFloatingArrows() {
-        if (binding == null) {
+        if (binding == null || !(getActivity() instanceof final BottomSheetHost host)) {
             return;
         }
         final int stopCount = currentRouteStopCount();
         final boolean hasPrevious = StopDetailNavigation.hasPreviousStop(currentStopIndex, stopCount);
         final boolean hasNext = StopDetailNavigation.hasNextStop(currentStopIndex, stopCount);
 
-        binding.btnPreviousStop.setVisibility(hasPrevious ? View.VISIBLE : View.GONE);
-        binding.btnNextStop.setVisibility(hasNext ? View.VISIBLE : View.GONE);
+        host.setStopNavigationArrows(
+                hasPrevious,
+                hasNext,
+                () -> navigateToAdjacentStop(
+                        StopDetailNavigation.previousStopIndex(currentStopIndex, currentRouteStopCount())),
+                () -> navigateToAdjacentStop(
+                        StopDetailNavigation.nextStopIndex(currentStopIndex, currentRouteStopCount())));
     }
 
     private void removeStop(final int stopIndex, @NonNull final RoutingStateViewModel routingViewModel) {

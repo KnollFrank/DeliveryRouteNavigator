@@ -51,4 +51,30 @@ public class UiHelperTest {
         assertEquals(0.0f, expanded.alpha(), 1e-4f);
         assertFalse(expanded.interactive());
     }
+
+    @Test
+    public void computeStopNavigationArrowsTranslationY_centersInCurrentVisibleBottomSheetHeight() {
+        final int rootHeight = 2400;
+        final int bodyTopInSheet = 168;
+        final int bottomInset = 72;
+        final int buttonHeight = 144;
+
+        // Expanded sheet: visibleSheetHeight = 2400 - 144 - 72 = 2184 -> center at 1092 in sheet.
+        final float expandedTop =
+                UiHelper.computeStopNavigationArrowsTranslationY(
+                        rootHeight, 144, bodyTopInSheet, bottomInset, buttonHeight);
+        assertEquals(1092f, bodyTopInSheet + expandedTop + buttonHeight / 2f, 1e-4f);
+
+        // Half-expanded sheet: visibleSheetHeight = 2400 - 1200 - 72 = 1128 -> center at 564 in sheet.
+        final float halfExpandedTop =
+                UiHelper.computeStopNavigationArrowsTranslationY(
+                        rootHeight, 1200, bodyTopInSheet, bottomInset, buttonHeight);
+        assertEquals(564f, bodyTopInSheet + halfExpandedTop + buttonHeight / 2f, 1e-4f);
+
+        // Collapsed sheet: visibleSheetHeight = 360 -> clamps cleanly below drag handle (top = 0 in body).
+        final float collapsedTop =
+                UiHelper.computeStopNavigationArrowsTranslationY(
+                        rootHeight, 1968, bodyTopInSheet, bottomInset, buttonHeight);
+        assertEquals(0f, collapsedTop, 1e-4f);
+    }
 }

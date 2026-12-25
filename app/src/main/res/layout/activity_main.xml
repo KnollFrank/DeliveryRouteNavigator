@@ -214,30 +214,64 @@
                 android:minHeight="56dp"
                 android:paddingTop="8dp" />
 
-            <androidx.core.widget.NestedScrollView
-                android:id="@+id/bottom_sheet_scroll"
+            <FrameLayout
+                android:id="@+id/bottom_sheet_body"
                 android:layout_width="match_parent"
                 android:layout_height="0dp"
-                android:layout_weight="1"
-                android:fillViewport="true">
+                android:layout_weight="1">
 
-                <LinearLayout
-                    android:id="@+id/bottom_sheet_content"
+                <androidx.core.widget.NestedScrollView
+                    android:id="@+id/bottom_sheet_scroll"
                     android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:orientation="vertical"
-                    android:paddingHorizontal="16dp"
-                    android:paddingBottom="16dp">
+                    android:layout_height="match_parent"
+                    android:fillViewport="true">
 
-                    <androidx.fragment.app.FragmentContainerView
-                        android:id="@+id/search_fragment_container"
-                        android:name="de.deliveryroutenavigator.organicmaps.places.overview.StopOverviewFragment"
+                    <LinearLayout
+                        android:id="@+id/bottom_sheet_content"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_marginBottom="12dp"
-                        android:visibility="visible" />
-                </LinearLayout>
-            </androidx.core.widget.NestedScrollView>
+                        android:orientation="vertical"
+                        android:paddingHorizontal="16dp"
+                        android:paddingBottom="16dp">
+
+                        <androidx.fragment.app.FragmentContainerView
+                            android:id="@+id/search_fragment_container"
+                            android:name="de.deliveryroutenavigator.organicmaps.places.overview.StopOverviewFragment"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginBottom="12dp"
+                            android:visibility="visible" />
+                    </LinearLayout>
+                </androidx.core.widget.NestedScrollView>
+
+                <ImageButton
+                    android:id="@+id/btn_bottom_sheet_previous_stop"
+                    android:layout_width="48dp"
+                    android:layout_height="48dp"
+                    android:layout_gravity="top|start"
+                    android:background="@drawable/bg_floating_nav_arrow"
+                    android:contentDescription="@string/stop_detail_previous_stop"
+                    android:elevation="4dp"
+                    android:scaleType="center"
+                    android:visibility="gone"
+                    app:srcCompat="@drawable/ic_chevron_left"
+                    app:tint="?android:attr/textColorPrimary"
+                    tools:visibility="visible" />
+
+                <ImageButton
+                    android:id="@+id/btn_bottom_sheet_next_stop"
+                    android:layout_width="48dp"
+                    android:layout_height="48dp"
+                    android:layout_gravity="top|end"
+                    android:background="@drawable/bg_floating_nav_arrow"
+                    android:contentDescription="@string/stop_detail_next_stop"
+                    android:elevation="4dp"
+                    android:scaleType="center"
+                    android:visibility="gone"
+                    app:srcCompat="@drawable/ic_chevron_right"
+                    app:tint="?android:attr/textColorPrimary"
+                    tools:visibility="visible" />
+            </FrameLayout>
         </LinearLayout>
     </androidx.coordinatorlayout.widget.CoordinatorLayout>
 

@@ -1,46 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
-<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
-    xmlns:app="http://schemas.android.com/apk/res-auto"
+<androidx.viewpager2.widget.ViewPager2 xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools"
+    android:id="@+id/stop_view_pager"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:clipChildren="false"
-    android:clipToPadding="false"
-    tools:context=".organicmaps.places.detail.StopDetailFragment">
-
-    <androidx.viewpager2.widget.ViewPager2
-        android:id="@+id/stop_view_pager"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:orientation="horizontal" />
-
-    <ImageButton
-        android:id="@+id/btn_previous_stop"
-        android:layout_width="48dp"
-        android:layout_height="48dp"
-        android:layout_gravity="top|start"
-        android:layout_marginTop="142dp"
-        android:background="@drawable/bg_floating_nav_arrow"
-        android:contentDescription="@string/stop_detail_previous_stop"
-        android:elevation="4dp"
-        android:scaleType="center"
-        android:visibility="gone"
-        app:srcCompat="@drawable/ic_chevron_left"
-        app:tint="?android:attr/textColorPrimary"
-        tools:visibility="visible" />
-
-    <ImageButton
-        android:id="@+id/btn_next_stop"
-        android:layout_width="48dp"
-        android:layout_height="48dp"
-        android:layout_gravity="top|end"
-        android:layout_marginTop="142dp"
-        android:background="@drawable/bg_floating_nav_arrow"
-        android:contentDescription="@string/stop_detail_next_stop"
-        android:elevation="4dp"
-        android:scaleType="center"
-        android:visibility="gone"
-        app:srcCompat="@drawable/ic_chevron_right"
-        app:tint="?android:attr/textColorPrimary"
-        tools:visibility="visible" />
-</FrameLayout>
+    android:orientation="horizontal"
+    tools:context=".organicmaps.places.detail.StopDetailFragment" />
