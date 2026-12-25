@@ -22,6 +22,13 @@ public class UiUtils {
         }
     }
 
+    public static void setEndMargin(final View view, final int endMargin) {
+        if (view.getLayoutParams() instanceof final ViewGroup.MarginLayoutParams marginLayoutParams) {
+            marginLayoutParams.setMarginEnd(endMargin);
+            view.setLayoutParams(marginLayoutParams);
+        }
+    }
+
     public static void setHeight(final View view, final int height) {
         final ViewGroup.LayoutParams layoutParams = view.getLayoutParams();
         layoutParams.height = height;

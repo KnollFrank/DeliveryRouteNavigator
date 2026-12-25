@@ -113,6 +113,7 @@ public class NavigationUiController implements DefaultLifecycleObserver {
                     if (show) {
                         updateNavigationInfo();
                     }
+                    onOverlayVisibilityChanged.run();
                     binding.main.post(onOverlayVisibilityChanged);
                 }
 

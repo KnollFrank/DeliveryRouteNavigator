@@ -55,6 +55,7 @@ public class MainActivity extends AppCompatActivity implements NavigationHost, B
     private static final String TAG = MainActivity.class.getSimpleName();
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
     private ActivityMainBinding binding;
+    private UiHelper uiHelper;
     private NavigationUiController navigationUiController;
     private boolean initialRouteMapSyncDone;
     private boolean initialZoomToFitPending;
@@ -136,6 +137,9 @@ public class MainActivity extends AppCompatActivity implements NavigationHost, B
                             if (route == null) {
                                 return;
                             }
+                            if (uiHelper != null) {
+                                uiHelper.setRouteHasStops(!route.isEmpty());
+                            }
                             if (!initialRouteMapSyncDone) {
                                 initialRouteMapSyncDone = true;
                                 if (!route.isEmpty()) {
@@ -185,8 +189,31 @@ public class MainActivity extends AppCompatActivity implements NavigationHost, B
             initialZoomToFitPending = false;
             final RoutingController routingController = RoutingController.get();
             if (!routingController.isNavigating() && !routingController.isPlanning()) {
-                ZoomHelper.zoomToFitRoute(activeRoute);
+                zoomToFitRoute(activeRoute);
             }
+        }
+    }
+
+    private void zoomToEntireRoute() {
+        if (!Map.isEngineCreated()) {
+            return;
+        }
+        final Route activeRoute = RoutingStateViewModel.of(this).getCurrentRoute();
+        if (activeRoute == null || activeRoute.isEmpty()) {
+            return;
+        }
+        zoomToFitRoute(activeRoute);
+    }
+
+    private void zoomToFitRoute(@NonNull final Route route) {
+        if (uiHelper != null) {
+            uiHelper
+                    .getVisibleMapViewport()
+                    .ifPresentOrElse(
+                            viewport -> ZoomHelper.zoomToFitRoute(route, viewport),
+                            () -> ZoomHelper.zoomToFitRoute(route));
+        } else {
+            ZoomHelper.zoomToFitRoute(route);
         }
     }
 
@@ -254,7 +281,7 @@ public class MainActivity extends AppCompatActivity implements NavigationHost, B
                              final MapController mapController,
                              final OrganicMaps organicMaps,
                              final LocationAndCompassTracker locationAndCompassTracker) {
-        final UiHelper uiHelper =
+        uiHelper =
                 new UiHelper(
                         binding,
                         mapController,
@@ -284,6 +311,8 @@ public class MainActivity extends AppCompatActivity implements NavigationHost, B
         getLifecycle().addObserver(navigationUiController);
         binding.myPosition.setOnClickListener(
                 view -> LocationState.nativeSwitchToNextMode());
+        binding.btnEntireRoute.setOnClickListener(
+                view -> zoomToEntireRoute());
         binding.btnBurgerMenu.setOnClickListener(
                 view -> binding.drawerLayout.open());
         binding.drawerContent.btnSettings.setOnClickListener(view -> {

@@ -11,4 +11,8 @@ public class FrameworkHelper {
     public static void nativeSetViewportCenter(final LatLon center, final int zoom) {
         Framework.nativeSetViewportCenter(center.lat(), center.lon(), zoom);
     }
+
+    public static void nativeStopLocationFollow() {
+        Framework.nativeStopLocationFollow();
+    }
 }

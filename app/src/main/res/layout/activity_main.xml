@@ -50,6 +50,19 @@
                 app:srcCompat="@drawable/ic_location_searching" />
         </LinearLayout>
 
+        <com.google.android.material.floatingactionbutton.ExtendedFloatingActionButton
+            android:id="@+id/btn_entire_route"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="bottom|end"
+            android:layout_marginEnd="@dimen/fab_margin"
+            android:contentDescription="@string/entire_route"
+            android:text="@string/entire_route"
+            android:visibility="gone"
+            app:elevation="6dp"
+            app:icon="@drawable/ic_entire_route"
+            tools:visibility="visible" />
+
         <com.google.android.material.card.MaterialCardView
             android:id="@+id/navigation_banner"
             android:layout_width="match_parent"
