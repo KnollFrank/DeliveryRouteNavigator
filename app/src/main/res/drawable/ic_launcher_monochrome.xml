@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- Lower route segment -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M48.0,73.0 L65.5,73.0 A9.5,9.5 0 0,0 65.5,54.0"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:strokeWidth="7.0" />
+
+    <!-- Upper route segment -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M42.5,54.0 A9.5,9.5 0 0,1 42.5,35.0 L64.0,35.0"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:strokeWidth="7.0" />
+
+    <!-- Navigation arrowhead -->
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M61.87,27.35 Q61.5,26.0 62.72,26.69 L76.11,34.22 Q77.5,35.0 76.11,35.78 L62.72,43.31 Q61.5,44.0 61.87,42.65 L64.0,35.0 Z" />
+
+    <!-- Stop 1 -->
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M36.5,67.4 a5.6,5.6 0 1,0 0,11.2 a5.6,5.6 0 1,0 0,-11.2 Z" />
+
+    <!-- Stop 2 -->
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M54.0,48.4 a5.6,5.6 0 1,0 0,11.2 a5.6,5.6 0 1,0 0,-11.2 Z" />
+</vector>
