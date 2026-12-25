@@ -20,7 +20,6 @@ import java.util.Optional;
 
 import app.organicmaps.sdk.MapController;
 import de.deliveryroutenavigator.common.PixelConverter;
-import de.deliveryroutenavigator.common.ui.DragExcludedBottomSheetBehavior;
 import de.deliveryroutenavigator.databinding.ActivityMainBinding;
 
 class UiHelper {
@@ -50,9 +49,6 @@ class UiHelper {
 
     public void keepMapVisibleAboveBottomSheet(final BottomSheetBehavior<?> bottomSheetBehavior) {
         this.bottomSheetBehavior = bottomSheetBehavior;
-        if (bottomSheetBehavior instanceof final DragExcludedBottomSheetBehavior<?> dragExcludedBehavior) {
-            dragExcludedBehavior.setDragExcludedViewId(R.id.recyclerViewStops);
-        }
         final int basePeekHeight = bottomSheetBehavior.getPeekHeight();
         this.baseBottomSheetContentPaddingBottom = binding.bottomSheetContent.getPaddingBottom();
         bottomSheetBehavior.addBottomSheetCallback(
