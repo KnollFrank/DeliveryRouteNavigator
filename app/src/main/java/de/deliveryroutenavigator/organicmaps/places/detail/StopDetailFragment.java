@@ -36,6 +36,8 @@ public class StopDetailFragment extends Fragment {
     private FragmentStopDetailBinding binding;
     private StopDetailPagerAdapter pagerAdapter;
     @Nullable
+    private ViewPager2DynamicHeightController pagerHeightController;
+    @Nullable
     private ViewPager2.OnPageChangeCallback pageChangeCallback;
     @Nullable
     private Route currentRoute;
@@ -115,12 +117,25 @@ public class StopDetailFragment extends Fragment {
                             public void onRemoveStopClicked(final int stopIndex) {
                                 removeStop(stopIndex, routingViewModel);
                             }
+
+                            @Override
+                            public void onPageBound(final int stopIndex) {
+                                if (pagerHeightController != null
+                                        && (stopIndex == currentStopIndex
+                                                || (binding != null
+                                                        && binding.stopViewPager.getScrollState()
+                                                                != ViewPager2.SCROLL_STATE_IDLE))) {
+                                    pagerHeightController.scheduleUpdate();
+                                }
+                            }
                         });
 
         final int pageMarginPx =
                 PixelConverter.of(getResources().getDisplayMetrics()).dpToPx(PAGE_MARGIN_DP);
         binding.stopViewPager.setAdapter(pagerAdapter);
         binding.stopViewPager.setPageTransformer(new MarginPageTransformer(pageMarginPx));
+        pagerHeightController = new ViewPager2DynamicHeightController(binding.stopViewPager);
+        pagerHeightController.attach();
         pageChangeCallback =
                 new ViewPager2.OnPageChangeCallback() {
 
@@ -190,6 +205,10 @@ public class StopDetailFragment extends Fragment {
     public void onDestroyView() {
         if (getActivity() instanceof final BottomSheetHost host) {
             host.clearStopNavigationArrows();
+        }
+        if (pagerHeightController != null) {
+            pagerHeightController.detach();
+            pagerHeightController = null;
         }
         if (pageChangeCallback != null) {
             binding.stopViewPager.unregisterOnPageChangeCallback(pageChangeCallback);

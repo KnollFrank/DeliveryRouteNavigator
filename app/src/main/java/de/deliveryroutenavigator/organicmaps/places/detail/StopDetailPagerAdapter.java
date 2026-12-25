@@ -47,6 +47,8 @@ class StopDetailPagerAdapter extends RecyclerView.Adapter<StopDetailPagerAdapter
         void onDeliveryStatusSelected(int stopIndex, @NonNull DeliveryStatus status);
 
         void onRemoveStopClicked(int stopIndex);
+
+        void onPageBound(int stopIndex);
     }
 
     private static final Object PAYLOAD_STATE_UPDATE = new Object();
@@ -99,6 +101,7 @@ class StopDetailPagerAdapter extends RecyclerView.Adapter<StopDetailPagerAdapter
             return;
         }
         holder.bind(route, position);
+        listener.onPageBound(position);
     }
 
     @Override
