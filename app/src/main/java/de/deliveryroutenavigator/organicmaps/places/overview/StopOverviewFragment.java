@@ -38,10 +38,11 @@ import de.deliveryroutenavigator.organicmaps.routing.NavigationHost;
 import de.deliveryroutenavigator.organicmaps.routing.Route;
 import de.deliveryroutenavigator.organicmaps.routing.RouteDistanceFormatter;
 import de.deliveryroutenavigator.organicmaps.routing.RouteOptimizer;
-import de.deliveryroutenavigator.organicmaps.routing.Routes;
 import de.deliveryroutenavigator.organicmaps.routing.RoutingStateViewModel;
+import de.deliveryroutenavigator.organicmaps.routing.SingleStopNavigationSession;
 import de.deliveryroutenavigator.organicmaps.routing.Stop;
 import de.deliveryroutenavigator.organicmaps.routing.ZoomHelper;
+import de.deliveryroutenavigator.settings.SettingsPreferences;
 
 public class StopOverviewFragment extends Fragment {
 
@@ -59,7 +60,8 @@ public class StopOverviewFragment extends Fragment {
     private Route route = Route.empty();
     @Nullable
     private List<Stop> dragStartDeliveryStops;
-    private boolean routeReadyForNavigation;
+    @Nullable
+    private SingleStopNavigationSession singleStopNavigationSession;
     private boolean routeBuilding;
     @Nullable
     private Double routeDistanceKm;
@@ -144,23 +146,25 @@ public class StopOverviewFragment extends Fragment {
 
         binding.btnStartNavigation.setOnClickListener(
                 _view -> {
-                    if (requireActivity() instanceof final NavigationHost host) {
-                        host.startNavigation();
+                    final int nextStopIndex = route.findNextNavigableStopIndex();
+                    if (nextStopIndex >= 0 && requireActivity() instanceof final NavigationHost host) {
+                        host.startNavigationToStop(nextStopIndex);
                     }
                 });
         binding.btnStartSimulation.setOnClickListener(
                 _view -> {
-                    if (requireActivity() instanceof final NavigationHost host) {
-                        host.startSimulatedNavigation();
+                    final int nextStopIndex = route.findNextNavigableStopIndex();
+                    if (nextStopIndex >= 0 && requireActivity() instanceof final NavigationHost host) {
+                        host.startSimulatedNavigationToStop(nextStopIndex);
                     }
                 });
         binding.btnSortRoute.setOnClickListener(_view -> sortCurrentRoute());
         routingViewModel
-                .isRouteReadyForNavigation()
+                .getSingleStopNavigationSessionLiveData()
                 .observe(
                         getViewLifecycleOwner(),
-                        ready -> {
-                            routeReadyForNavigation = Boolean.TRUE.equals(ready);
+                        session -> {
+                            singleStopNavigationSession = session;
                             updateActionButtonsState();
                         });
         routingViewModel
@@ -185,11 +189,18 @@ public class StopOverviewFragment extends Fragment {
     }
 
     @Override
+    public void onResume() {
+        super.onResume();
+        updateActionButtonsState();
+    }
+
+    @Override
     public void onDestroyView() {
         super.onDestroyView();
         cancelCurrentOptimization(false);
         mainHandler.removeCallbacksAndMessages(null);
         dragStartDeliveryStops = null;
+        singleStopNavigationSession = null;
         itemTouchHelper = null;
         stopsAdapter = null;
         binding = null;
@@ -233,9 +244,29 @@ public class StopOverviewFragment extends Fragment {
         if (binding == null) {
             return;
         }
-        final boolean canNavigate = routeReadyForNavigation && !isOptimizing;
-        binding.btnStartNavigation.setEnabled(canNavigate);
-        binding.btnStartSimulation.setEnabled(canNavigate);
+        final boolean hasNextStop = route.findNextNavigableStopIndex() >= 0;
+        final boolean externalNavigationSelected =
+                SettingsPreferences.of(requireContext()).getSingleStopNavigationApp().isExternal();
+        binding.btnStartSimulation.setVisibility(externalNavigationSelected ? View.GONE : View.VISIBLE);
+        if (externalNavigationSelected) {
+            binding.btnStartNavigation.setEnabled(hasNextStop && !isBusy());
+            binding.btnStartNavigation.setText(R.string.start_navigation);
+        } else {
+            final SingleStopNavigationSession session = singleStopNavigationSession;
+            final boolean preparing = session != null && session.isPreparing();
+            final boolean navigating = session != null && session.isNavigating();
+            final boolean canStart = hasNextStop && !isBusy() && !preparing && !navigating;
+            binding.btnStartNavigation.setEnabled(canStart);
+            binding.btnStartSimulation.setEnabled(canStart);
+            binding.btnStartNavigation.setText(
+                    preparing && !session.simulated()
+                            ? R.string.stop_detail_navigation_starting
+                            : R.string.start_navigation);
+            binding.btnStartSimulation.setText(
+                    preparing && session.simulated()
+                            ? R.string.stop_detail_navigation_starting
+                            : R.string.start_simulation);
+        }
 
         binding.btnSortRoute.setEnabled(!isBusy() && RouteOptimizer.canOptimize(route));
         binding.btnSortRoute.setText(isOptimizing ? R.string.sorting_route : R.string.sort_route);
@@ -425,10 +456,11 @@ public class StopOverviewFragment extends Fragment {
 
     private void applyRoute(@NonNull final Route updatedRoute, final boolean zoomToFit) {
         route = updatedRoute;
+        if (requireActivity() instanceof final NavigationHost host) {
+            host.cancelPendingStopNavigation();
+        }
         final RoutingStateViewModel routingViewModel = RoutingStateViewModel.of(requireActivity());
         routingViewModel.clearNotifiedStops();
-        routingViewModel.clearSingleStopNavigation();
-        Routes.setRouteOnMap(route);
         routingViewModel.setCurrentRoute(route);
         if (zoomToFit && !route.isEmpty()) {
             ZoomHelper.zoomToFitRoute(route);

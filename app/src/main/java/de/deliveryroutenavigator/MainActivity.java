@@ -18,7 +18,6 @@ import androidx.fragment.app.FragmentManager;
 
 import com.google.android.material.bottomsheet.BottomSheetBehavior;
 
-import app.organicmaps.sdk.Framework;
 import app.organicmaps.sdk.Map;
 import app.organicmaps.sdk.MapController;
 import app.organicmaps.sdk.MapRenderingListener;
@@ -28,7 +27,6 @@ import app.organicmaps.sdk.downloader.MapManager;
 import app.organicmaps.sdk.downloader.UpdateInfo;
 import app.organicmaps.sdk.location.LocationHelper;
 import app.organicmaps.sdk.location.LocationState;
-import app.organicmaps.sdk.routing.RouteMarkData;
 import app.organicmaps.sdk.routing.RoutingController;
 import de.deliveryroutenavigator.common.PixelConverter;
 import de.deliveryroutenavigator.common.location.LocationPermissionRequester;
@@ -59,7 +57,8 @@ public class MainActivity extends AppCompatActivity implements NavigationHost, B
     private ActivityMainBinding binding;
     private NavigationUiController navigationUiController;
     private boolean initialRouteMapSyncDone;
-    private boolean restoreRouteOnMapPending;
+    private boolean initialZoomToFitPending;
+    private boolean renderingReady;
 
     @SuppressLint("MissingPermission")
     @Override
@@ -107,7 +106,7 @@ public class MainActivity extends AppCompatActivity implements NavigationHost, B
                                     getLifecycle().addObserver(mapController);
                                     getLifecycle().addObserver(locationAndCompassTracker);
                                     configureUI(binding, mapController, organicMaps, locationAndCompassTracker);
-                                    observeInitialRouteRestoration(
+                                    observeRouteMapSync(
                                             routingStateViewModel,
                                             locationAndCompassTracker,
                                             isFreshStart);
@@ -125,7 +124,7 @@ public class MainActivity extends AppCompatActivity implements NavigationHost, B
                 this);
     }
 
-    private void observeInitialRouteRestoration(
+    private void observeRouteMapSync(
             @NonNull final RoutingStateViewModel routingStateViewModel,
             @NonNull final LocationAndCompassTracker locationAndCompassTracker,
             final boolean shouldZoomToCurrentLocationIfEmpty) {
@@ -134,28 +133,19 @@ public class MainActivity extends AppCompatActivity implements NavigationHost, B
                 .observe(
                         this,
                         route -> {
-                            if (route == null || initialRouteMapSyncDone) {
+                            if (route == null) {
                                 return;
                             }
-                            initialRouteMapSyncDone = true;
-                            if (!route.stops().isEmpty()) {
-                                if (!hasActiveRouteOnMap()) {
-                                    restoreRouteOnMapPending = true;
-                                    restoreRouteOnMapIfReady();
+                            if (!initialRouteMapSyncDone) {
+                                initialRouteMapSyncDone = true;
+                                if (!route.isEmpty()) {
+                                    initialZoomToFitPending = true;
+                                } else if (shouldZoomToCurrentLocationIfEmpty) {
+                                    locationAndCompassTracker.enableInitialZoomToCurrentLocation();
                                 }
-                            } else if (shouldZoomToCurrentLocationIfEmpty) {
-                                locationAndCompassTracker.enableInitialZoomToCurrentLocation();
                             }
+                            syncRouteStopsOnMapIfReady();
                         });
-    }
-
-    private static boolean hasActiveRouteOnMap() {
-        final RoutingController routingController = RoutingController.get();
-        if (routingController.isPlanning() || routingController.isNavigating()) {
-            return true;
-        }
-        final RouteMarkData[] routePoints = Framework.nativeGetRoutePoints();
-        return routePoints.length > 0;
     }
 
     private MapRenderingListener createMapRenderingListener(
@@ -169,30 +159,34 @@ public class MainActivity extends AppCompatActivity implements NavigationHost, B
 
             @Override
             public void onRenderingRestored() {
+                renderingReady = true;
                 locationAndCompassTracker.onRenderingRestored();
-                restoreRouteOnMapIfReady();
+                syncRouteStopsOnMapIfReady();
             }
 
             @Override
             public void onRenderingInitializationFinished() {
+                renderingReady = true;
                 locationAndCompassTracker.onRenderingInitializationFinished();
-                restoreRouteOnMapIfReady();
+                syncRouteStopsOnMapIfReady();
             }
         };
     }
 
-    private void restoreRouteOnMapIfReady() {
-        if (!restoreRouteOnMapPending || !Map.isEngineCreated()) {
+    private void syncRouteStopsOnMapIfReady() {
+        if (!Map.isEngineCreated()) {
             return;
         }
-        restoreRouteOnMapPending = false;
-        if (hasActiveRouteOnMap()) {
-            return;
-        }
-        final Route activeRoute = RoutingStateViewModel.of(this).getCurrentRoute();
-        if (activeRoute != null && !activeRoute.stops().isEmpty()) {
-            Routes.restoreRouteOnMap(activeRoute);
-            ZoomHelper.zoomToFitRoute(activeRoute);
+        final RoutingStateViewModel routingStateViewModel = RoutingStateViewModel.of(this);
+        final Route activeRoute = routingStateViewModel.getCurrentRoute();
+        Routes.showRouteStopsOnMap(this, activeRoute);
+        routingStateViewModel.recalculateRouteDistanceIfNeeded();
+        if (renderingReady && initialZoomToFitPending && activeRoute != null && !activeRoute.isEmpty()) {
+            initialZoomToFitPending = false;
+            final RoutingController routingController = RoutingController.get();
+            if (!routingController.isNavigating() && !routingController.isPlanning()) {
+                ZoomHelper.zoomToFitRoute(activeRoute);
+            }
         }
     }
 
@@ -386,20 +380,7 @@ public class MainActivity extends AppCompatActivity implements NavigationHost, B
         super.onResume();
         updateDownloadMapsBadge();
         showNextPendingDeliveryDialog();
-    }
-
-    @Override
-    public void startNavigation() {
-        if (navigationUiController != null) {
-            navigationUiController.startNavigation();
-        }
-    }
-
-    @Override
-    public void startSimulatedNavigation() {
-        if (navigationUiController != null) {
-            navigationUiController.startSimulatedNavigation();
-        }
+        RoutingStateViewModel.of(this).recalculateRouteDistanceIfNeeded();
     }
 
     @Override

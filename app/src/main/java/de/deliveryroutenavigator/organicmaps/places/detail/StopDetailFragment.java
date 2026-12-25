@@ -31,7 +31,6 @@ import de.deliveryroutenavigator.organicmaps.places.overview.StopIndexFormatter;
 import de.deliveryroutenavigator.organicmaps.routing.DeliveryStatus;
 import de.deliveryroutenavigator.organicmaps.routing.NavigationHost;
 import de.deliveryroutenavigator.organicmaps.routing.Route;
-import de.deliveryroutenavigator.organicmaps.routing.Routes;
 import de.deliveryroutenavigator.organicmaps.routing.RoutingStateViewModel;
 import de.deliveryroutenavigator.organicmaps.routing.SingleStopNavigationSession;
 import de.deliveryroutenavigator.organicmaps.routing.Stop;
@@ -173,8 +172,6 @@ public class StopDetailFragment extends Fragment {
         }
         final Route updatedRoute = route.withoutStop(stopIndex);
         routingViewModel.clearNotifiedStops();
-        routingViewModel.clearSingleStopNavigation();
-        Routes.setRouteOnMap(updatedRoute);
         routingViewModel.setCurrentRoute(updatedRoute);
         if (!updatedRoute.stops().isEmpty()) {
             ZoomHelper.zoomToFitRoute(updatedRoute);
@@ -198,7 +195,7 @@ public class StopDetailFragment extends Fragment {
             return;
         }
         final Stop stop = currentRoute.stops().get(stopIndex);
-        if (stop.mapObject().isMyPosition()) {
+        if (currentRoute.isStartIndex(stopIndex) && stop.mapObject().isMyPosition()) {
             binding.layoutNavigationActions.setVisibility(View.GONE);
             return;
         }

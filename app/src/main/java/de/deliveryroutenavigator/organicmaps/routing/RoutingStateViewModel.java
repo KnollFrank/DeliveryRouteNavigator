@@ -1,6 +1,8 @@
 package de.deliveryroutenavigator.organicmaps.routing;
 
 import android.app.Application;
+import android.os.Handler;
+import android.os.Looper;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
@@ -11,20 +13,31 @@ import androidx.lifecycle.MutableLiveData;
 import androidx.lifecycle.ViewModelProvider;
 
 import java.util.ArrayDeque;
+import java.util.ArrayList;
 import java.util.Deque;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
+import app.organicmaps.sdk.Framework;
+import app.organicmaps.sdk.Map;
+import app.organicmaps.sdk.Router;
+import app.organicmaps.sdk.location.LatLon;
+import app.organicmaps.sdk.routing.RoutingController;
 import de.deliveryroutenavigator.DeliveryRouteNavigatorApplication;
 import de.deliveryroutenavigator.organicmaps.routing.db.RouteRepository;
 
 public class RoutingStateViewModel extends AndroidViewModel {
 
+    private static final double METERS_PER_KILOMETER = 1000.0;
+
     private final RouteRepository routeRepository;
-    private final MutableLiveData<Boolean> routeReadyForNavigation = new MutableLiveData<>(false);
+    private final ExecutorService distanceCalculationExecutor = Executors.newSingleThreadExecutor();
+    private final Handler mainHandler = new Handler(Looper.getMainLooper());
     private final MutableLiveData<Boolean> routeBuilding = new MutableLiveData<>(false);
     private final MutableLiveData<Double> routeDistanceKm = new MutableLiveData<>(null);
     private final MutableLiveData<Route> currentRoute = new MutableLiveData<>();
@@ -33,6 +46,10 @@ public class RoutingStateViewModel extends AndroidViewModel {
     private final Deque<StopArrivalEvent> pendingArrivalConfirmations = new ArrayDeque<>();
     private boolean routeEditedBeforeInitialLoad;
     private boolean simulating;
+    private int distanceCalculationGeneration;
+    @Nullable
+    private List<LatLon> lastCalculatedCoordinates;
+    private boolean lastCalculationSucceeded;
 
     public RoutingStateViewModel(@NonNull final Application application) {
         super(application);
@@ -43,6 +60,7 @@ public class RoutingStateViewModel extends AndroidViewModel {
         this.routeRepository.loadActiveRoute(loadedRoute -> {
             if (!routeEditedBeforeInitialLoad) {
                 currentRoute.setValue(loadedRoute);
+                recalculateRouteDistanceIfNeeded();
             }
         });
     }
@@ -51,15 +69,12 @@ public class RoutingStateViewModel extends AndroidViewModel {
         return new ViewModelProvider(activity).get(RoutingStateViewModel.class);
     }
 
-    public void setRouteReadyForNavigation(final boolean ready) {
-        final Boolean current = routeReadyForNavigation.getValue();
-        if (current == null || current != ready) {
-            routeReadyForNavigation.setValue(ready);
-        }
-    }
-
-    public LiveData<Boolean> isRouteReadyForNavigation() {
-        return routeReadyForNavigation;
+    @Override
+    protected void onCleared() {
+        super.onCleared();
+        ++distanceCalculationGeneration;
+        mainHandler.removeCallbacksAndMessages(null);
+        distanceCalculationExecutor.shutdownNow();
     }
 
     public void setRouteBuilding(final boolean building) {
@@ -83,6 +98,73 @@ public class RoutingStateViewModel extends AndroidViewModel {
         return routeDistanceKm;
     }
 
+    public void recalculateRouteDistanceIfNeeded() {
+        final Route route = currentRoute.getValue();
+        if (route == null || route.size() < 2) {
+            ++distanceCalculationGeneration;
+            lastCalculatedCoordinates = null;
+            lastCalculationSucceeded = false;
+            setRouteBuilding(false);
+            setRouteDistanceKm(null);
+            return;
+        }
+        if (!Map.isEngineCreated()) {
+            return;
+        }
+        final List<LatLon> coordinates = toCoordinates(route);
+        if (coordinates.equals(lastCalculatedCoordinates)
+                && (lastCalculationSucceeded || Boolean.TRUE.equals(routeBuilding.getValue()))) {
+            return;
+        }
+        final RoutingController routingController = RoutingController.get();
+        if (!routingController.isNavigating()
+                && !routingController.isPlanning()
+                && Router.get() != Router.Vehicle) {
+            Router.set(Router.Vehicle);
+        }
+        final int generation = ++distanceCalculationGeneration;
+        lastCalculatedCoordinates = coordinates;
+        lastCalculationSucceeded = false;
+        setRouteBuilding(true);
+        setRouteDistanceKm(null);
+
+        final LatLon[] coordinateArray = coordinates.toArray(new LatLon[0]);
+        distanceCalculationExecutor.execute(() -> {
+            final double distanceMeters = calculateRoadPathDistanceSafely(coordinateArray);
+            mainHandler.post(() -> {
+                if (generation != distanceCalculationGeneration) {
+                    return;
+                }
+                setRouteBuilding(false);
+                if (distanceMeters >= 0.0 && Double.isFinite(distanceMeters)) {
+                    lastCalculationSucceeded = true;
+                    setRouteDistanceKm(distanceMeters / METERS_PER_KILOMETER);
+                } else {
+                    lastCalculationSucceeded = false;
+                    setRouteDistanceKm(null);
+                }
+            });
+        });
+    }
+
+    @NonNull
+    private static List<LatLon> toCoordinates(@NonNull final Route route) {
+        final List<Stop> stops = route.stops();
+        final List<LatLon> coordinates = new ArrayList<>(stops.size());
+        for (final Stop stop : stops) {
+            coordinates.add(new LatLon(stop.mapObject().getLat(), stop.mapObject().getLon()));
+        }
+        return coordinates;
+    }
+
+    private static double calculateRoadPathDistanceSafely(@NonNull final LatLon[] coordinates) {
+        try {
+            return Framework.calculateRoadPathDistanceMeters(coordinates);
+        } catch (final RuntimeException e) {
+            return -1.0;
+        }
+    }
+
     public boolean isSimulating() {
         return simulating;
     }
@@ -104,6 +186,7 @@ public class RoutingStateViewModel extends AndroidViewModel {
         final Route safeRoute = route != null ? route : new Route(List.of());
         currentRoute.setValue(safeRoute);
         routeRepository.saveActiveRoute(safeRoute);
+        recalculateRouteDistanceIfNeeded();
     }
 
     @Nullable
@@ -132,10 +215,6 @@ public class RoutingStateViewModel extends AndroidViewModel {
 
     public void clearSingleStopNavigation() {
         setSingleStopNavigationSession(null);
-    }
-
-    public boolean hasActiveSingleStopNavigation() {
-        return singleStopNavigationSession.getValue() != null;
     }
 
     public void updateStopDeliveryStatus(final int stopIndex, @NonNull final DeliveryStatus deliveryStatus) {

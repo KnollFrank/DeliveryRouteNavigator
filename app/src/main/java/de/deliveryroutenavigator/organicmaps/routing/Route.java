@@ -72,6 +72,25 @@ public record Route(
         return deliveryIndex;
     }
 
+    /**
+     * Returns the route stop index of the next open ({@link DeliveryStatus#PENDING}) stop that can
+     * be navigated to: the first open delivery stop, or the end location if all delivery stops are
+     * finished. Returns {@code -1} if no open navigable stop remains.
+     */
+    public int findNextNavigableStopIndex() {
+        final int deliveryOffset = start != null ? 1 : 0;
+        for (int i = 0; i < deliveryStops.size(); i++) {
+            final Stop stop = deliveryStops.get(i);
+            if (stop.deliveryStatus() == DeliveryStatus.PENDING && !stop.mapObject().isMyPosition()) {
+                return deliveryOffset + i;
+            }
+        }
+        if (end != null && end.deliveryStatus() == DeliveryStatus.PENDING) {
+            return size() - 1;
+        }
+        return -1;
+    }
+
     @NonNull
     public Route withStart(@Nullable final Stop newStart) {
         return new Route(newStart, deliveryStops, end);

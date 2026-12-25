@@ -18,7 +18,6 @@ import androidx.lifecycle.LifecycleOwner;
 
 import com.google.android.material.bottomsheet.BottomSheetBehavior;
 
-import java.util.List;
 import java.util.Optional;
 import java.util.function.IntConsumer;
 
@@ -63,12 +62,9 @@ public class NavigationUiController implements DefaultLifecycleObserver {
     private final VoiceGuidanceController voiceGuidanceController;
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
     private final Runnable navigationTickRunnable = this::handleNavigationTick;
-    private final Runnable restoreFullRouteRunnable = this::restoreFullRouteIfIdle;
     private Location currentLocation;
     private boolean isNavigationVisible;
     private boolean keepVoiceOnNextCancel;
-    private boolean suppressFullRouteRestoreOnNextCancel;
-    private boolean restoreFullRouteOnNextPlanningCancel;
     private int singleStopRequestGeneration;
     private int currentMyPositionMode = LocationState.PENDING_POSITION;
 
@@ -121,18 +117,7 @@ public class NavigationUiController implements DefaultLifecycleObserver {
                 }
 
                 @Override
-                public void updateMenu() {
-                    updateRouteState();
-                }
-
-                @Override
-                public void onStartRouteBuilding() {
-                    updateRouteState();
-                }
-
-                @Override
                 public void onBuiltRoute() {
-                    updateRouteState();
                     maybeStartPendingSingleStopNavigation();
                 }
 
@@ -140,24 +125,16 @@ public class NavigationUiController implements DefaultLifecycleObserver {
                 public void onPlanningCancelled() {
                     final SingleStopNavigationSession session =
                             routingStateViewModel.getSingleStopNavigationSession();
-                    final boolean shouldRestore =
-                            restoreFullRouteOnNextPlanningCancel
-                                    || (session != null && session.isAwaitingBuild());
-                    restoreFullRouteOnNextPlanningCancel = false;
                     if (session != null && session.isAwaitingBuild()) {
                         routingStateViewModel.clearSingleStopNavigation();
                     }
                     routingStateViewModel.clearNotifiedStops();
-                    updateRouteState();
-                    if (shouldRestore) {
-                        scheduleRestoreFullRouteIfIdle();
-                    }
+                    clearTemporarySdkRoutePoints();
                 }
 
                 @Override
                 public void onNavigationStarted() {
                     keepScreen(WindowUtils.ScreenState.ON);
-                    updateRouteState();
                 }
 
                 @Override
@@ -170,16 +147,12 @@ public class NavigationUiController implements DefaultLifecycleObserver {
                     stopSimulationIfRunning();
                     routingStateViewModel.clearNotifiedStops();
                     routingStateViewModel.clearSingleStopNavigation();
-                    updateRouteState();
-                    if (!suppressFullRouteRestoreOnNextCancel) {
-                        scheduleRestoreFullRouteIfIdle();
-                    }
+                    clearTemporarySdkRoutePoints();
                 }
 
                 @Override
                 public void onResetToPlanningState() {
                     keepScreen(WindowUtils.ScreenState.OFF);
-                    updateRouteState();
                 }
 
                 @Override
@@ -188,9 +161,8 @@ public class NavigationUiController implements DefaultLifecycleObserver {
                             routingStateViewModel.getSingleStopNavigationSession();
                     if (session != null && session.isAwaitingBuild() && !RoutingController.get().isBuilt()) {
                         routingStateViewModel.clearSingleStopNavigation();
-                        restoreFullRouteOnNextPlanningCancel = true;
+                        clearTemporarySdkRoutePoints();
                     }
-                    updateRouteState();
                     final FragmentManager fragmentManager = activity.getSupportFragmentManager();
                     if (fragmentManager.isStateSaved() || fragmentManager.isDestroyed()) {
                         return;
@@ -214,9 +186,8 @@ public class NavigationUiController implements DefaultLifecycleObserver {
                             routingStateViewModel.getSingleStopNavigationSession();
                     if (session != null && session.isAwaitingBuild()) {
                         routingStateViewModel.clearSingleStopNavigation();
-                        scheduleRestoreFullRouteIfIdle();
+                        clearTemporarySdkRoutePoints();
                     }
-                    updateRouteState();
                     Toast
                             .makeText(context, context.getString(R.string.navigation_build_error, -1), Toast.LENGTH_LONG)
                             .show();
@@ -255,7 +226,7 @@ public class NavigationUiController implements DefaultLifecycleObserver {
         final SingleStopNavigationSession session = routingStateViewModel.getSingleStopNavigationSession();
         if (session != null && session.isAwaitingBuild() && RoutingController.get().isErrorEncountered()) {
             routingStateViewModel.clearSingleStopNavigation();
-            scheduleRestoreFullRouteIfIdle();
+            clearTemporarySdkRoutePoints();
         } else {
             maybeStartPendingSingleStopNavigation();
         }
@@ -314,26 +285,7 @@ public class NavigationUiController implements DefaultLifecycleObserver {
         ++singleStopRequestGeneration;
         voiceGuidanceController.stopSpeaking();
         mainHandler.removeCallbacks(navigationTickRunnable);
-        mainHandler.removeCallbacks(restoreFullRouteRunnable);
         stopSimulationIfRunning();
-    }
-
-    public void startNavigation() {
-        final RoutingController routingController = RoutingController.get();
-        if (!routingController.isPlanning() || !routingController.isBuilt()) {
-            return;
-        }
-        routingStateViewModel.clearSingleStopNavigation();
-        beginRealNavigation();
-    }
-
-    public void startSimulatedNavigation() {
-        final RoutingController routingController = RoutingController.get();
-        if (!routingController.isPlanning() || !routingController.isBuilt()) {
-            return;
-        }
-        routingStateViewModel.clearSingleStopNavigation();
-        beginSimulatedNavigation();
     }
 
     public void startNavigationToStop(final int stopIndex) {
@@ -360,7 +312,7 @@ public class NavigationUiController implements DefaultLifecycleObserver {
             return;
         }
         final Stop targetStop = currentRoute.stops().get(stopIndex);
-        if (targetStop.mapObject().isMyPosition()) {
+        if (currentRoute.isStartIndex(stopIndex) && targetStop.mapObject().isMyPosition()) {
             return;
         }
         cancelPendingStopNavigation();
@@ -373,7 +325,6 @@ public class NavigationUiController implements DefaultLifecycleObserver {
             return;
         }
         ++singleStopRequestGeneration;
-        restoreFullRouteOnNextPlanningCancel = false;
         final boolean wasAwaitingBuild = session.isAwaitingBuild();
         routingStateViewModel.clearSingleStopNavigation();
         if (wasAwaitingBuild && Map.isEngineCreated()) {
@@ -381,7 +332,7 @@ public class NavigationUiController implements DefaultLifecycleObserver {
             if (routingController.isPlanning()) {
                 routingController.cancel();
             }
-            scheduleRestoreFullRouteIfIdle();
+            clearTemporarySdkRoutePoints();
         }
     }
 
@@ -394,12 +345,11 @@ public class NavigationUiController implements DefaultLifecycleObserver {
             return;
         }
         final Stop targetStop = currentRoute.stops().get(stopIndex);
-        if (targetStop.mapObject().isMyPosition()) {
+        if (currentRoute.isStartIndex(stopIndex) && targetStop.mapObject().isMyPosition()) {
             return;
         }
 
         final int generation = ++singleStopRequestGeneration;
-        restoreFullRouteOnNextPlanningCancel = false;
         final MapObject myPosition = locationHelper.getMyPosition();
         if (myPosition != null) {
             buildDirectRouteForStop(stopIndex, targetStop, simulated, myPosition);
@@ -453,13 +403,25 @@ public class NavigationUiController implements DefaultLifecycleObserver {
         }
         final RoutingController routingController = RoutingController.get();
         if (routingController.isNavigating()) {
-            suppressFullRouteRestoreOnNextCancel = true;
-            try {
-                stopNavigation(true);
-            } finally {
-                suppressFullRouteRestoreOnNextCancel = false;
-            }
+            stopNavigation(true);
         }
+
+        final float[] distanceToTarget = new float[1];
+        Location.distanceBetween(
+                start.getLat(),
+                start.getLon(),
+                targetStop.mapObject().getLat(),
+                targetStop.mapObject().getLon(),
+                distanceToTarget);
+        if (distanceToTarget[0] <= ARRIVAL_RADIUS_METERS) {
+            final SingleStopNavigationSession immediateSession =
+                    SingleStopNavigationSession.awaitingBuild(stopIndex, targetStop, simulated).asNavigating();
+            routingStateViewModel.clearNotifiedStops();
+            routingStateViewModel.clearSingleStopNavigation();
+            notifySingleStopArrivalIfPending(immediateSession, routingStateViewModel.getCurrentRoute());
+            return;
+        }
+
         routingStateViewModel.setSingleStopNavigationSession(
                 SingleStopNavigationSession.awaitingBuild(stopIndex, targetStop, simulated));
         Routes.setDirectNavigationRouteOnMap(start, targetStop.mapObject());
@@ -519,25 +481,13 @@ public class NavigationUiController implements DefaultLifecycleObserver {
         updateNavigationInfo();
     }
 
-    private void scheduleRestoreFullRouteIfIdle() {
-        mainHandler.removeCallbacks(restoreFullRouteRunnable);
-        mainHandler.post(restoreFullRouteRunnable);
-    }
-
-    private void restoreFullRouteIfIdle() {
-        if (activity.isFinishing() || activity.isDestroyed() || !Map.isEngineCreated()) {
-            return;
-        }
-        if (routingStateViewModel.hasActiveSingleStopNavigation()) {
+    private static void clearTemporarySdkRoutePoints() {
+        if (!Map.isEngineCreated()) {
             return;
         }
         final RoutingController routingController = RoutingController.get();
-        if (routingController.isNavigating() || routingController.isPlanning()) {
-            return;
-        }
-        final Route fullRoute = routingStateViewModel.getCurrentRoute();
-        if (fullRoute != null && !fullRoute.stops().isEmpty()) {
-            Routes.setRouteOnMap(fullRoute);
+        if (!routingController.isPlanning() && !routingController.isNavigating()) {
+            Framework.nativeRemoveRoutePoints();
         }
     }
 
@@ -562,14 +512,7 @@ public class NavigationUiController implements DefaultLifecycleObserver {
             return;
         }
 
-        if (route != null && currentLocation != null) {
-            checkStopArrivals(route.stops());
-        }
-
-        notifyPassedStops(routePoints);
-
-        if (arrived || isDestinationReached(info, routePoints)) {
-            notifyDestinationIfPending(routePoints);
+        if (arrived || isRoutingInfoReachedDestination(info)) {
             stopNavigation(false);
         }
     }
@@ -630,56 +573,6 @@ public class NavigationUiController implements DefaultLifecycleObserver {
                 new StopArrivalEvent(resolvedStopIndex, routeMarkData, isDestination));
     }
 
-    private void checkStopArrivals(@NonNull final List<Stop> stops) {
-        for (int i = 0; i < stops.size(); i++) {
-            if (i == 0 && stops.size() > 1) {
-                continue;
-            }
-            final Stop stop = stops.get(i);
-            final MapObject mapObject = stop.mapObject();
-            final boolean isFinish = (i == stops.size() - 1);
-
-            if (isLocationWithinArrivalRadius(mapObject)) {
-                if (routingStateViewModel.markStopNotified(i)) {
-                    final RouteMarkData routeMarkData =
-                            new RouteMarkData(
-                                    mapObject.getTitle(),
-                                    mapObject.getSubtitle(),
-                                    isFinish ? RouteMarkType.Finish : RouteMarkType.Intermediate,
-                                    i,
-                                    true,
-                                    mapObject.isMyPosition(),
-                                    true,
-                                    mapObject.getLat(),
-                                    mapObject.getLon());
-                    stopArrivalListener.onStopArrived(
-                            new StopArrivalEvent(i, routeMarkData, isFinish));
-                }
-            }
-        }
-    }
-
-    private boolean isDestinationReached(final RoutingInfo info, final RouteMarkData[] routePoints) {
-        if (isRoutingInfoReachedDestination(info)) {
-            return true;
-        }
-        final Route route = routingStateViewModel.getCurrentRoute();
-        if (route != null && !route.stops().isEmpty()) {
-            final Stop lastStop = route.stops().get(route.stops().size() - 1);
-            if (isLocationWithinArrivalRadius(lastStop.mapObject())) {
-                return true;
-            }
-        }
-        if (routePoints != null) {
-            for (final RouteMarkData point : routePoints) {
-                if (point.mPointType == RouteMarkType.Finish && isPointPassed(point)) {
-                    return true;
-                }
-            }
-        }
-        return false;
-    }
-
     private boolean isRoutingInfoReachedDestination(@Nullable final RoutingInfo info) {
         if (Framework.nativeIsRouteFinished()) {
             return true;
@@ -734,55 +627,6 @@ public class NavigationUiController implements DefaultLifecycleObserver {
         return results[0] <= ARRIVAL_RADIUS_METERS;
     }
 
-    private void notifyPassedStops(@NonNull final RouteMarkData[] routePoints) {
-        for (int i = 0; i < routePoints.length; i++) {
-            final RouteMarkData point = routePoints[i];
-            if (point.mPointType == RouteMarkType.Start || !isPointPassed(point)) {
-                continue;
-            }
-            if (routingStateViewModel.markStopNotified(i)) {
-                stopArrivalListener.onStopArrived(
-                        new StopArrivalEvent(
-                                i,
-                                point,
-                                point.mPointType == RouteMarkType.Finish));
-            }
-        }
-    }
-
-    private void notifyDestinationIfPending(final RouteMarkData[] routePoints) {
-        final Route route = routingStateViewModel.getCurrentRoute();
-        if (route != null && !route.stops().isEmpty()) {
-            final int finishIndex = route.stops().size() - 1;
-            final Stop finishStop = route.stops().get(finishIndex);
-            final MapObject mapObject = finishStop.mapObject();
-            if (routingStateViewModel.markStopNotified(finishIndex)) {
-                final RouteMarkData routeMarkData =
-                        new RouteMarkData(
-                                mapObject.getTitle(),
-                                mapObject.getSubtitle(),
-                                RouteMarkType.Finish,
-                                finishIndex,
-                                true,
-                                mapObject.isMyPosition(),
-                                true,
-                                mapObject.getLat(),
-                                mapObject.getLon());
-                stopArrivalListener.onStopArrived(new StopArrivalEvent(finishIndex, routeMarkData, true));
-            }
-            return;
-        }
-        for (int i = routePoints.length - 1; i >= 0; i--) {
-            final RouteMarkData point = routePoints[i];
-            if (point.mPointType == RouteMarkType.Finish) {
-                if (routingStateViewModel.markStopNotified(i)) {
-                    stopArrivalListener.onStopArrived(new StopArrivalEvent(i, point, true));
-                }
-                return;
-            }
-        }
-    }
-
     private void stopNavigation() {
         stopNavigation(true);
     }
@@ -813,30 +657,6 @@ public class NavigationUiController implements DefaultLifecycleObserver {
         }
         routingStateViewModel.setSimulating(false);
         locationHelper.stopNavigationSimulation();
-    }
-
-    private void updateRouteState() {
-        final RoutingController routingController = RoutingController.get();
-        final boolean singleStopActive = routingStateViewModel.hasActiveSingleStopNavigation();
-        routingStateViewModel.setRouteReadyForNavigation(
-                !singleStopActive && routingController.isPlanning() && routingController.isBuilt());
-        routingStateViewModel.setRouteBuilding(!singleStopActive && routingController.isBuilding());
-        if (!singleStopActive) {
-            routingStateViewModel.setRouteDistanceKm(extractRouteDistanceKm(routingController));
-        }
-    }
-
-    @Nullable
-    private static Double extractRouteDistanceKm(@NonNull final RoutingController routingController) {
-        if (!routingController.isBuilt()
-                || (!routingController.isPlanning() && !routingController.isNavigating())) {
-            return null;
-        }
-        RoutingInfo info = routingController.getCachedRoutingInfo();
-        if (info == null && routingController.isPlanning()) {
-            info = Framework.nativeGetRouteFollowingInfo();
-        }
-        return info != null ? RouteDistanceFormatter.toKilometers(info.distToTarget) : null;
     }
 
     private boolean updateNavigationInfo() {

@@ -117,6 +117,38 @@ public class RouteTest {
         assertEquals(DeliveryStatus.DELIVERED, updated.end().deliveryStatus());
     }
 
+    @Test
+    public void findNextNavigableStopIndex_returnsFirstOpenDeliveryStopThenEnd() {
+        final Stop start = new Stop(MapObject.createMapObject(MapObject.MY_POSITION, "Start", "", 48.477, 8.934));
+        final Stop stopA = new Stop(createTestMapObject("Stop A"));
+        final Stop stopB = new Stop(createTestMapObject("Stop B"));
+        final Stop end = new Stop(MapObject.createMapObject(MapObject.MY_POSITION, "Depot", "", 48.477, 8.934));
+        final Route route = new Route(start, List.of(stopA, stopB), end);
+
+        assertEquals(1, route.findNextNavigableStopIndex());
+
+        final Route afterStopA = route.withStopDeliveryStatus(1, DeliveryStatus.DELIVERED);
+        assertEquals(2, afterStopA.findNextNavigableStopIndex());
+
+        final Route afterStopB = afterStopA.withStopDeliveryStatus(2, DeliveryStatus.NOT_DELIVERED);
+        assertEquals(3, afterStopB.findNextNavigableStopIndex());
+
+        final Route allDone = afterStopB.withStopDeliveryStatus(3, DeliveryStatus.DELIVERED);
+        assertEquals(-1, allDone.findNextNavigableStopIndex());
+    }
+
+    @Test
+    public void findNextNavigableStopIndex_worksWithoutStartAndReturnsNegativeWhenOnlyStart() {
+        final Stop stopA = new Stop(createTestMapObject("Stop A"));
+        final Route withoutStart = new Route(null, List.of(stopA), null);
+        assertEquals(0, withoutStart.findNextNavigableStopIndex());
+
+        final Stop startOnly = new Stop(createTestMapObject("Start"));
+        final Route onlyStart = new Route(startOnly, List.of(), null);
+        assertEquals(-1, onlyStart.findNextNavigableStopIndex());
+        assertEquals(-1, Route.empty().findNextNavigableStopIndex());
+    }
+
     private static MapObject createTestMapObject(final String title) {
         return MapObject.createMapObject(MapObject.SEARCH, title, "", 48.477, 8.934);
     }
