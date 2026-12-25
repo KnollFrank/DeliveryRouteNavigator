@@ -52,5 +52,31 @@ public class RoutesTest {
 
         assertEquals(MapPin.STYLE_FINISH, pins.get(4).getStyle());
         assertEquals("Depot", pins.get(4).getTitle());
+
+        final List<Stop> stops = route.stops();
+        assertEquals(stops.size(), pins.size());
+        for (int i = 0; i < stops.size(); i++) {
+            assertEquals(stops.get(i).mapObject().getTitle(), pins.get(i).getTitle());
+            assertEquals(stops.get(i).mapObject().getLat(), pins.get(i).getLat(), 1e-6);
+            assertEquals(stops.get(i).mapObject().getLon(), pins.get(i).getLon(), 1e-6);
+        }
+    }
+
+    @Test
+    public void buildCustomPins_indicesMatchRouteStopsWithoutStartOrEnd() {
+        final Stop stopA = new Stop(MapObject.createMapObject(MapObject.SEARCH, "Alpha", "", 48.480, 8.940));
+        final Stop stopB = new Stop(MapObject.createMapObject(MapObject.SEARCH, "Beta", "", 48.485, 8.945));
+        final Route route = new Route(null, List.of(stopA, stopB), null);
+
+        final List<MapPin> pins =
+                Routes.buildCustomPins(route, PENDING_COLOR, DELIVERED_COLOR, NOT_DELIVERED_COLOR);
+        final List<Stop> stops = route.stops();
+
+        assertEquals(stops.size(), pins.size());
+        for (int i = 0; i < stops.size(); i++) {
+            assertEquals(stops.get(i).mapObject().getTitle(), pins.get(i).getTitle());
+            assertEquals(stops.get(i).mapObject().getLat(), pins.get(i).getLat(), 1e-6);
+            assertEquals(stops.get(i).mapObject().getLon(), pins.get(i).getLon(), 1e-6);
+        }
     }
 }

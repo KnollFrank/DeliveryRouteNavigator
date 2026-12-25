@@ -15,9 +15,14 @@ import androidx.appcompat.app.AppCompatActivity;
 import androidx.core.view.WindowCompat;
 import androidx.drawerlayout.widget.DrawerLayout;
 import androidx.fragment.app.FragmentManager;
+import androidx.lifecycle.Lifecycle;
 
 import com.google.android.material.bottomsheet.BottomSheetBehavior;
 
+import java.util.List;
+
+import app.organicmaps.sdk.CustomPinClickListener;
+import app.organicmaps.sdk.Framework;
 import app.organicmaps.sdk.Map;
 import app.organicmaps.sdk.MapController;
 import app.organicmaps.sdk.MapRenderingListener;
@@ -39,6 +44,8 @@ import de.deliveryroutenavigator.organicmaps.downloader.MapDownloadProgressDialo
 import de.deliveryroutenavigator.organicmaps.downloader.MapDownloadPromptDialogFragment;
 import de.deliveryroutenavigator.organicmaps.downloader.MapDownloaderActivity;
 import de.deliveryroutenavigator.organicmaps.places.SearchResultViewModel;
+import de.deliveryroutenavigator.organicmaps.places.navigation.PlacesNavigatorProvider;
+import de.deliveryroutenavigator.organicmaps.places.search.SearchPlacesFragment;
 import de.deliveryroutenavigator.organicmaps.routing.DeliveryConfirmationDialogFragment;
 import de.deliveryroutenavigator.organicmaps.routing.MapZoomHost;
 import de.deliveryroutenavigator.organicmaps.routing.NavigationHost;
@@ -56,9 +63,11 @@ public class MainActivity extends AppCompatActivity implements NavigationHost, B
 
     private static final String TAG = MainActivity.class.getSimpleName();
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
+    private final CustomPinClickListener customPinClickListener = this::onCustomPinClicked;
     private ActivityMainBinding binding;
     private UiHelper uiHelper;
     private NavigationUiController navigationUiController;
+    private boolean organicMapsInitialized;
     private boolean initialRouteMapSyncDone;
     private boolean initialZoomToFitPending;
     private boolean renderingReady;
@@ -82,6 +91,10 @@ public class MainActivity extends AppCompatActivity implements NavigationHost, B
                                 organicMaps -> {
                                     if (isFinishing() || isDestroyed()) {
                                         return;
+                                    }
+                                    organicMapsInitialized = true;
+                                    if (getLifecycle().getCurrentState().isAtLeast(Lifecycle.State.STARTED)) {
+                                        Framework.setCustomPinClickListener(customPinClickListener);
                                     }
                                     final LocationHelper locationHelper = organicMaps.getLocationHelper();
                                     binding = ActivityMainBinding.inflate(getLayoutInflater());
@@ -232,6 +245,61 @@ public class MainActivity extends AppCompatActivity implements NavigationHost, B
                             () -> ZoomHelper.zoomToFitStop(stop));
         } else {
             ZoomHelper.zoomToFitStop(stop);
+        }
+    }
+
+    private void zoomToStopAboveHalfExpandedBottomSheet(@NonNull final Stop stop) {
+        if (!Map.isEngineCreated()) {
+            return;
+        }
+        if (uiHelper != null) {
+            uiHelper
+                    .getVisibleMapViewportAboveHalfExpandedBottomSheet()
+                    .ifPresentOrElse(
+                            viewport -> ZoomHelper.zoomToFitStop(stop, viewport),
+                            () -> ZoomHelper.zoomToFitStop(stop));
+        } else {
+            ZoomHelper.zoomToFitStop(stop);
+        }
+    }
+
+    private void onCustomPinClicked(final int pinIndex) {
+        if (isFinishing() || isDestroyed() || binding == null) {
+            return;
+        }
+        final FragmentManager fragmentManager = getSupportFragmentManager();
+        if (fragmentManager.isStateSaved() || fragmentManager.isDestroyed()) {
+            return;
+        }
+        if (fragmentManager.findFragmentById(R.id.search_fragment_container) instanceof SearchPlacesFragment) {
+            return;
+        }
+        final Route activeRoute = RoutingStateViewModel.of(this).getCurrentRoute();
+        if (activeRoute == null) {
+            return;
+        }
+        final List<Stop> stops = activeRoute.stops();
+        if (pinIndex < 0 || pinIndex >= stops.size()) {
+            return;
+        }
+        showBottomSheetForStopDetail();
+        if (!RoutingController.get().isNavigating()) {
+            zoomToStopAboveHalfExpandedBottomSheet(stops.get(pinIndex));
+        }
+        PlacesNavigatorProvider
+                .getPlacesNavigator(this)
+                .openStopDetail(pinIndex);
+    }
+
+    private void showBottomSheetForStopDetail() {
+        if (binding == null) {
+            return;
+        }
+        binding.bottomSheetScroll.scrollTo(0, 0);
+        final BottomSheetBehavior<?> bottomSheetBehavior = BottomSheetBehavior.from(binding.bottomSheet);
+        final int state = bottomSheetBehavior.getState();
+        if (state == BottomSheetBehavior.STATE_COLLAPSED || state == BottomSheetBehavior.STATE_HIDDEN) {
+            bottomSheetBehavior.setState(BottomSheetBehavior.STATE_HALF_EXPANDED);
         }
     }
 
@@ -423,6 +491,22 @@ public class MainActivity extends AppCompatActivity implements NavigationHost, B
     }
 
     @Override
+    protected void onStart() {
+        super.onStart();
+        if (organicMapsInitialized) {
+            Framework.setCustomPinClickListener(customPinClickListener);
+        }
+    }
+
+    @Override
+    protected void onStop() {
+        if (organicMapsInitialized) {
+            Framework.setCustomPinClickListener(null);
+        }
+        super.onStop();
+    }
+
+    @Override
     protected void onResume() {
         super.onResume();
         updateDownloadMapsBadge();
@@ -463,6 +547,9 @@ public class MainActivity extends AppCompatActivity implements NavigationHost, B
     @Override
     protected void onDestroy() {
         mainHandler.removeCallbacksAndMessages(null);
+        if (organicMapsInitialized) {
+            Framework.setCustomPinClickListener(null);
+        }
         if (isFinishing() && navigationUiController != null) {
             navigationUiController.cleanupOnFinish();
         }

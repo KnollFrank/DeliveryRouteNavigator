@@ -154,6 +154,11 @@ public class StopDetailFragment extends Fragment {
         super.onDestroy();
     }
 
+    public boolean isShowingStop(final int stopIndex) {
+        final Bundle args = getArguments();
+        return args != null && args.getInt(ARG_STOP_INDEX, -1) == stopIndex;
+    }
+
     private int getStopIndex() {
         return requireArguments().getInt(ARG_STOP_INDEX, -1);
     }

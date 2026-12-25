@@ -190,6 +190,23 @@ class UiHelper {
     }
 
     public Optional<ZoomHelper.Viewport> getVisibleMapViewport() {
+        final int mapHeight = binding.map.getHeight();
+        if (mapHeight <= 0) {
+            return Optional.empty();
+        }
+        return getVisibleMapViewport(getBottomSheetTop(mapHeight));
+    }
+
+    public Optional<ZoomHelper.Viewport> getVisibleMapViewportAboveHalfExpandedBottomSheet() {
+        final int mapHeight = binding.map.getHeight();
+        if (mapHeight <= 0) {
+            return Optional.empty();
+        }
+        final int halfExpandedSheetTop = getHalfExpandedBottomSheetTop(mapHeight);
+        return getVisibleMapViewport(Math.min(getBottomSheetTop(mapHeight), halfExpandedSheetTop));
+    }
+
+    private Optional<ZoomHelper.Viewport> getVisibleMapViewport(final int sheetTop) {
         final int mapWidth = binding.map.getWidth();
         final int mapHeight = binding.map.getHeight();
         if (mapWidth <= 0 || mapHeight <= 0) {
@@ -202,8 +219,7 @@ class UiHelper {
         final int bottomPadding = pixelConverter.dpToPx(FIT_ROUTE_BOTTOM_PADDING_DP);
         final int minVisibleHeight = pixelConverter.dpToPx(FIT_ROUTE_MIN_VISIBLE_HEIGHT_DP);
 
-        final int currentSheetTop = getBottomSheetTop(mapHeight);
-        final int candidateBottom = currentSheetTop - bottomPadding;
+        final int candidateBottom = sheetTop - bottomPadding;
         final int effectiveBottom;
         if (candidateBottom - topPadding >= minVisibleHeight) {
             effectiveBottom = candidateBottom;
@@ -223,6 +239,13 @@ class UiHelper {
                         effectiveBottom,
                         density);
         return viewport.isValid() ? Optional.of(viewport) : Optional.empty();
+    }
+
+    private int getHalfExpandedBottomSheetTop(final int rootHeight) {
+        final float halfExpandedRatio = bottomSheetBehavior != null
+                ? bottomSheetBehavior.getHalfExpandedRatio()
+                : 0.5f;
+        return Math.round(rootHeight * (1.0f - halfExpandedRatio));
     }
 
     private void updateBottomSheetContentBottomPadding() {

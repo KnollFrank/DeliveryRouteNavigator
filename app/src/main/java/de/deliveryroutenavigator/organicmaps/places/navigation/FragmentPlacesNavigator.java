@@ -1,6 +1,7 @@
 package de.deliveryroutenavigator.organicmaps.places.navigation;
 
 import androidx.annotation.IdRes;
+import androidx.fragment.app.Fragment;
 import androidx.fragment.app.FragmentManager;
 
 import de.deliveryroutenavigator.organicmaps.places.detail.StopDetailFragment;
@@ -33,6 +34,18 @@ class FragmentPlacesNavigator implements PlacesNavigator {
 
     @Override
     public void openStopDetail(final int stopIndex) {
+        if (fragmentManager.isStateSaved() || fragmentManager.isDestroyed()) {
+            return;
+        }
+        final Fragment currentFragment = fragmentManager.findFragmentById(containerId);
+        if (currentFragment instanceof final StopDetailFragment stopDetailFragment) {
+            if (stopDetailFragment.isShowingStop(stopIndex)) {
+                return;
+            }
+            if (fragmentManager.getBackStackEntryCount() > 0) {
+                fragmentManager.popBackStack();
+            }
+        }
         fragmentManager
                 .beginTransaction()
                 .replace(containerId, StopDetailFragment.newInstance(stopIndex))
