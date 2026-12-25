@@ -37,10 +37,13 @@ final class RouteOptimizationProgressDialog {
         dialog.show();
     }
 
-    void updateProgress(@NonNull final Context context, final int progressPercentage) {
+    void updateProgress(@NonNull final Context context,
+                        @NonNull final String statusMessage,
+                        final int progressPercentage) {
         if (binding == null) {
             return;
         }
+        binding.tvStatus.setText(statusMessage);
         final int clamped = Math.max(0, Math.min(100, progressPercentage));
         binding.tvPercentage.setVisibility(View.VISIBLE);
         binding.tvPercentage.setText(context.getString(R.string.route_sort_progress_percent, clamped));

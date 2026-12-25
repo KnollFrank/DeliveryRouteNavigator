@@ -14,6 +14,7 @@
     <string name="start_simulation">Simulation</string>
     <string name="sort_route">Route sortieren</string>
     <string name="sorting_route">Route wird sortiert…</string>
+    <string name="route_sort_distance_matrix_progress">Entfernungen werden berechnet (%1$d/%2$d)…</string>
     <string name="route_sort_progress_percent">%1$d %%</string>
     <string name="route_sort_canceled">Sortierung abgebrochen</string>
     <string name="route_sort_failed">Route konnte nicht sortiert werden</string>

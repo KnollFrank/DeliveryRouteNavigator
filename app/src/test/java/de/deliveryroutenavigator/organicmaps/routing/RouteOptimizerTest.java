@@ -113,6 +113,17 @@ public class RouteOptimizerTest {
         assertEquals(List.of(), RouteOptimizer.optimizeStopOrder(new double[0][0], false));
     }
 
+    @Test
+    public void calculateProgressPercentage_scalesAndClampsCorrectly() {
+        assertEquals(100, RouteOptimizer.calculateProgressPercentage(0, 0));
+        assertEquals(0, RouteOptimizer.calculateProgressPercentage(0, 90));
+        assertEquals(1, RouteOptimizer.calculateProgressPercentage(1, 90));
+        assertEquals(50, RouteOptimizer.calculateProgressPercentage(45, 90));
+        assertEquals(100, RouteOptimizer.calculateProgressPercentage(90, 90));
+        assertEquals(100, RouteOptimizer.calculateProgressPercentage(120, 90));
+        assertEquals(0, RouteOptimizer.calculateProgressPercentage(-5, 90));
+    }
+
     private static double[][] symmetricLineMatrix(final double[] positions) {
         final int n = positions.length;
         final double[][] matrix = new double[n][n];

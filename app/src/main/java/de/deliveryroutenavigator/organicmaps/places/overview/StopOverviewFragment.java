@@ -67,6 +67,7 @@ public class StopOverviewFragment extends Fragment {
     @Nullable
     private Double routeDistanceKm;
     private boolean isOptimizing;
+    private boolean routeOptimizationPhaseStarted;
     private int optimizationGeneration;
     @Nullable
     private AtomicBoolean activeOptimizationCanceled;
@@ -270,19 +271,38 @@ public class StopOverviewFragment extends Fragment {
         final AtomicBoolean canceled = new AtomicBoolean(false);
         activeOptimizationCanceled = canceled;
         isOptimizing = true;
+        routeOptimizationPhaseStarted = false;
         updateActionButtonsState();
+        final int stopCount = routeToOptimize.stops().size();
+        final int totalMatrixEntries = stopCount * (stopCount - 1);
         progressDialog.show(
                 requireContext(),
-                getString(R.string.sorting_route),
+                getString(R.string.route_sort_distance_matrix_progress, 0, totalMatrixEntries),
                 () -> cancelCurrentOptimization(true));
+
+        final RouteOptimizer.OptimizationProgressListener progressListener =
+                new RouteOptimizer.OptimizationProgressListener() {
+
+                    @Override
+                    public void onDistanceMatrixProgress(final int completedEntries, final int totalEntries) {
+                        mainHandler.post(
+                                () -> onDistanceMatrixEntryProgress(generation, completedEntries, totalEntries));
+                    }
+
+                    @Override
+                    public void onRouteOptimizationProgress(final int progressPercentage) {
+                        mainHandler.post(
+                                () -> StopOverviewFragment.this.onRouteOptimizationProgress(
+                                        generation, progressPercentage));
+                    }
+                };
 
         optimizationExecutor.execute(() -> {
             final Route optimizedRoute =
                     optimizeRouteSafely(
                             routeToOptimize,
                             fixDestination,
-                            progress -> mainHandler.post(
-                                    () -> onRouteOptimizationProgress(generation, progress)),
+                            progressListener,
                             canceled::get);
             mainHandler.post(
                     () -> onRouteOptimizationFinished(
@@ -300,6 +320,7 @@ public class StopOverviewFragment extends Fragment {
             activeOptimizationCanceled = null;
         }
         isOptimizing = false;
+        routeOptimizationPhaseStarted = false;
         progressDialog.dismiss();
         updateActionButtonsState();
         if (showFeedback && isAdded()) {
@@ -307,24 +328,46 @@ public class StopOverviewFragment extends Fragment {
         }
     }
 
-    private void onRouteOptimizationProgress(final int generation, final int progressPercentage) {
-        if (generation != optimizationGeneration || !isAdded() || binding == null) {
+    private void onDistanceMatrixEntryProgress(final int generation,
+                                               final int completedEntries,
+                                               final int totalEntries) {
+        if (generation != optimizationGeneration
+                || !isOptimizing
+                || routeOptimizationPhaseStarted
+                || !isAdded()
+                || binding == null) {
             return;
         }
-        progressDialog.updateProgress(requireContext(), progressPercentage);
+        final int progressPercentage =
+                RouteOptimizer.calculateProgressPercentage(completedEntries, totalEntries);
+        progressDialog.updateProgress(
+                requireContext(),
+                getString(R.string.route_sort_distance_matrix_progress, completedEntries, totalEntries),
+                progressPercentage);
+    }
+
+    private void onRouteOptimizationProgress(final int generation, final int progressPercentage) {
+        if (generation != optimizationGeneration || !isOptimizing || !isAdded() || binding == null) {
+            return;
+        }
+        routeOptimizationPhaseStarted = true;
+        progressDialog.updateProgress(
+                requireContext(),
+                getString(R.string.sorting_route),
+                progressPercentage);
     }
 
     @Nullable
     private static Route optimizeRouteSafely(@NonNull final Route routeToOptimize,
                                              final boolean fixDestination,
-                                             @NonNull final Consumer<Integer> progressPercentageListener,
+                                             @NonNull final RouteOptimizer.OptimizationProgressListener progressListener,
                                              @NonNull final BooleanSupplier isCanceled) {
         try {
             return RouteOptimizer
                     .optimizeByRoadDistance(
                             routeToOptimize,
                             fixDestination,
-                            progressPercentageListener,
+                            progressListener,
                             isCanceled)
                     .orElse(null);
         } catch (final RuntimeException e) {
@@ -341,6 +384,7 @@ public class StopOverviewFragment extends Fragment {
         }
         activeOptimizationCanceled = null;
         isOptimizing = false;
+        routeOptimizationPhaseStarted = false;
         progressDialog.dismiss();
         if (wasCanceled || !route.equals(originalRoute)) {
             updateActionButtonsState();
