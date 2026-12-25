@@ -6,5 +6,6 @@
         android:icon="@drawable/ic_search"
         android:title="@string/downloader_search_field_hint"
         app:actionViewClass="androidx.appcompat.widget.SearchView"
+        app:iconTint="?attr/colorOnSurface"
         app:showAsAction="always|collapseActionView" />
 </menu>

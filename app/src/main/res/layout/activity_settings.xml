@@ -19,6 +19,7 @@
             android:layout_width="match_parent"
             android:layout_height="?attr/actionBarSize"
             app:navigationContentDescription="@string/downloader_navigate_up"
+            app:navigationIconTint="?attr/colorOnSurface"
             app:title="@string/settings" />
     </com.google.android.material.appbar.AppBarLayout>
 
