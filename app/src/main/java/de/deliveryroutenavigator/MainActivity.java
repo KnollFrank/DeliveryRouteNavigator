@@ -33,6 +33,7 @@ import app.organicmaps.sdk.routing.RoutingController;
 import de.deliveryroutenavigator.common.PixelConverter;
 import de.deliveryroutenavigator.common.location.LocationPermissionRequester;
 import de.deliveryroutenavigator.common.location.LocationProvider;
+import de.deliveryroutenavigator.common.ui.BottomSheetHost;
 import de.deliveryroutenavigator.databinding.ActivityMainBinding;
 import de.deliveryroutenavigator.organicmaps.LocationAndCompassTracker;
 import de.deliveryroutenavigator.organicmaps.OrganicMapsInitializer;
@@ -51,7 +52,7 @@ import de.deliveryroutenavigator.organicmaps.routing.StopArrivalListener;
 import de.deliveryroutenavigator.organicmaps.routing.ZoomHelper;
 import de.deliveryroutenavigator.settings.SettingsActivity;
 
-public class MainActivity extends AppCompatActivity implements NavigationHost {
+public class MainActivity extends AppCompatActivity implements NavigationHost, BottomSheetHost {
 
     private static final String TAG = MainActivity.class.getSimpleName();
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
@@ -420,6 +421,15 @@ public class MainActivity extends AppCompatActivity implements NavigationHost {
         if (navigationUiController != null) {
             navigationUiController.cancelPendingStopNavigation();
         }
+    }
+
+    @Override
+    public void expandBottomSheet() {
+        if (binding == null) {
+            return;
+        }
+        binding.bottomSheetScroll.scrollTo(0, 0);
+        BottomSheetBehavior.from(binding.bottomSheet).setState(BottomSheetBehavior.STATE_EXPANDED);
     }
 
     @Override

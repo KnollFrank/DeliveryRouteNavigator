@@ -35,6 +35,7 @@ import de.deliveryroutenavigator.R;
 import de.deliveryroutenavigator.common.Lists;
 import de.deliveryroutenavigator.common.PixelConverter;
 import de.deliveryroutenavigator.common.location.LocationProvider;
+import de.deliveryroutenavigator.common.ui.BottomSheetHost;
 import de.deliveryroutenavigator.databinding.FragmentStopOverviewBinding;
 import de.deliveryroutenavigator.organicmaps.places.navigation.PlacesNavigatorProvider;
 import de.deliveryroutenavigator.organicmaps.places.search.SearchPlacesResultHelper;
@@ -122,6 +123,9 @@ public class StopOverviewFragment extends Fragment {
             public void onAddStopClicked() {
                 if (isBusy()) {
                     return;
+                }
+                if (requireActivity() instanceof final BottomSheetHost host) {
+                    host.expandBottomSheet();
                 }
                 PlacesNavigatorProvider
                         .getPlacesNavigator(StopOverviewFragment.this)
