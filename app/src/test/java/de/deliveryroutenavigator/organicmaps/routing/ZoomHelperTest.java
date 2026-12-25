@@ -45,6 +45,24 @@ public class ZoomHelperTest {
         assertTrue(
                 "Target center latitude must be south of stop so stop renders in the upper visible map area",
                 target.center().lat() < point.lat());
+
+        final double mercatorPerPx =
+                360.0 / (256.0 * Math.pow(2.0, target.zoom()) * halfSheetViewport.density());
+        final double screenX =
+                halfSheetViewport.mapWidthPx() / 2.0
+                        + (point.lon() - target.center().lon()) / mercatorPerPx;
+        final double screenY =
+                halfSheetViewport.mapHeightPx() / 2.0
+                        - (ZoomHelper.latToMercatorY(point.lat())
+                        - ZoomHelper.latToMercatorY(target.center().lat())) / mercatorPerPx;
+        assertEquals(
+                (halfSheetViewport.visibleLeftPx() + halfSheetViewport.visibleRightPx()) / 2.0,
+                screenX,
+                1e-3);
+        assertEquals(
+                (halfSheetViewport.visibleTopPx() + halfSheetViewport.visibleBottomPx()) / 2.0,
+                screenY,
+                1e-3);
     }
 
     @Test

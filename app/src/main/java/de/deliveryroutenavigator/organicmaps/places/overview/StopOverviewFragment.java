@@ -27,6 +27,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 
+import app.organicmaps.sdk.Map;
 import app.organicmaps.sdk.bookmarks.data.MapObject;
 import de.deliveryroutenavigator.R;
 import de.deliveryroutenavigator.common.PixelConverter;
@@ -34,6 +35,7 @@ import de.deliveryroutenavigator.common.ui.BottomSheetHost;
 import de.deliveryroutenavigator.databinding.FragmentStopOverviewBinding;
 import de.deliveryroutenavigator.organicmaps.places.navigation.PlacesNavigatorProvider;
 import de.deliveryroutenavigator.organicmaps.places.search.SearchPlacesResultHelper;
+import de.deliveryroutenavigator.organicmaps.routing.MapZoomHost;
 import de.deliveryroutenavigator.organicmaps.routing.NavigationHost;
 import de.deliveryroutenavigator.organicmaps.routing.Route;
 import de.deliveryroutenavigator.organicmaps.routing.RouteDistanceFormatter;
@@ -90,6 +92,15 @@ public class StopOverviewFragment extends Fragment {
             public void onStopClicked(final int routeStopIndex) {
                 if (isBusy()) {
                     return;
+                }
+                final List<Stop> stops = route.stops();
+                if (routeStopIndex >= 0 && routeStopIndex < stops.size()) {
+                    final Stop stop = stops.get(routeStopIndex);
+                    if (requireActivity() instanceof final MapZoomHost host) {
+                        host.zoomToStop(stop);
+                    } else if (Map.isEngineCreated()) {
+                        ZoomHelper.zoomToFitStop(stop);
+                    }
                 }
                 PlacesNavigatorProvider
                         .getPlacesNavigator(StopOverviewFragment.this)

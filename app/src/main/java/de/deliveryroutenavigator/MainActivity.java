@@ -40,17 +40,19 @@ import de.deliveryroutenavigator.organicmaps.downloader.MapDownloadPromptDialogF
 import de.deliveryroutenavigator.organicmaps.downloader.MapDownloaderActivity;
 import de.deliveryroutenavigator.organicmaps.places.SearchResultViewModel;
 import de.deliveryroutenavigator.organicmaps.routing.DeliveryConfirmationDialogFragment;
+import de.deliveryroutenavigator.organicmaps.routing.MapZoomHost;
 import de.deliveryroutenavigator.organicmaps.routing.NavigationHost;
 import de.deliveryroutenavigator.organicmaps.routing.NavigationUiController;
 import de.deliveryroutenavigator.organicmaps.routing.Route;
 import de.deliveryroutenavigator.organicmaps.routing.Routes;
 import de.deliveryroutenavigator.organicmaps.routing.RoutingStateViewModel;
+import de.deliveryroutenavigator.organicmaps.routing.Stop;
 import de.deliveryroutenavigator.organicmaps.routing.StopArrivalEvent;
 import de.deliveryroutenavigator.organicmaps.routing.StopArrivalListener;
 import de.deliveryroutenavigator.organicmaps.routing.ZoomHelper;
 import de.deliveryroutenavigator.settings.SettingsActivity;
 
-public class MainActivity extends AppCompatActivity implements NavigationHost, BottomSheetHost {
+public class MainActivity extends AppCompatActivity implements NavigationHost, BottomSheetHost, MapZoomHost {
 
     private static final String TAG = MainActivity.class.getSimpleName();
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
@@ -214,6 +216,22 @@ public class MainActivity extends AppCompatActivity implements NavigationHost, B
                             () -> ZoomHelper.zoomToFitRoute(route));
         } else {
             ZoomHelper.zoomToFitRoute(route);
+        }
+    }
+
+    @Override
+    public void zoomToStop(@NonNull final Stop stop) {
+        if (!Map.isEngineCreated()) {
+            return;
+        }
+        if (uiHelper != null) {
+            uiHelper
+                    .getVisibleMapViewport()
+                    .ifPresentOrElse(
+                            viewport -> ZoomHelper.zoomToFitStop(stop, viewport),
+                            () -> ZoomHelper.zoomToFitStop(stop));
+        } else {
+            ZoomHelper.zoomToFitStop(stop);
         }
     }
 

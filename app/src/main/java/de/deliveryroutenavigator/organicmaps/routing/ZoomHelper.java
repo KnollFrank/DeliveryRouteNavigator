@@ -55,9 +55,11 @@ public class ZoomHelper {
     }
 
     public static void zoomToFitStop(@NonNull final Stop stop) {
-        FrameworkHelper.nativeSetViewportCenter(
-                new LatLon(stop.mapObject().getLat(), stop.mapObject().getLon()),
-                15);
+        zoomToFitStop(stop, null);
+    }
+
+    public static void zoomToFitStop(@NonNull final Stop stop, @Nullable final Viewport viewport) {
+        zoomToFitStops(List.of(stop.mapObject()), viewport);
     }
 
     private static List<MapObject> getMapObjects(final Route route) {
