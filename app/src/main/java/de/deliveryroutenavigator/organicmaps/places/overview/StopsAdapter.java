@@ -26,8 +26,6 @@ public class StopsAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> 
     public interface StopsListener {
         void onStopClicked(int position);
 
-        void onStopDeleteClicked(@NonNull RecyclerView.ViewHolder viewHolder);
-
         void onStartDrag(@NonNull RecyclerView.ViewHolder viewHolder);
 
         void onAddStopClicked();
@@ -101,8 +99,6 @@ public class StopsAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> 
         stopHolder.binding.tvAddress.setText(stop.mapObject().getTitle());
         stopHolder.setDeliveryStatus(stop.deliveryStatus());
         bindMarker(stopHolder, position);
-
-        stopHolder.binding.ivDelete.setOnClickListener(_view -> listener.onStopDeleteClicked(stopHolder));
 
         final boolean canReorder = stops.size() >= 2;
         stopHolder.binding.ivDrag.setVisibility(canReorder ? View.VISIBLE : View.GONE);

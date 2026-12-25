@@ -52,7 +52,7 @@
         android:layout_width="0dp"
         android:layout_height="wrap_content"
         android:layout_marginStart="12dp"
-        android:layout_marginEnd="8dp"
+        android:layout_marginEnd="12dp"
         android:ellipsize="end"
         android:maxLines="1"
         android:textAlignment="viewStart"
@@ -74,25 +74,12 @@
         android:contentDescription="@null"
         android:visibility="gone"
         app:layout_constraintBottom_toBottomOf="parent"
-        app:layout_constraintEnd_toStartOf="@+id/ivDelete"
+        app:layout_constraintEnd_toStartOf="@+id/ivDrag"
         app:layout_constraintTop_toTopOf="parent"
+        app:layout_goneMarginEnd="16dp"
         tools:src="@drawable/ic_check_circle"
         tools:tint="@color/delivery_status_delivered"
         tools:visibility="visible" />
-
-    <ImageView
-        android:id="@+id/ivDelete"
-        android:layout_width="40dp"
-        android:layout_height="40dp"
-        android:background="?attr/selectableItemBackgroundBorderless"
-        android:contentDescription="@string/delete"
-        android:padding="8dp"
-        app:layout_constraintBottom_toBottomOf="parent"
-        app:layout_constraintEnd_toStartOf="@+id/ivDrag"
-        app:layout_constraintTop_toTopOf="parent"
-        app:layout_goneMarginEnd="8dp"
-        app:srcCompat="@drawable/ic_route_point_delete"
-        app:tint="?attr/colorOnSurfaceVariant" />
 
     <ImageView
         android:id="@+id/ivDrag"

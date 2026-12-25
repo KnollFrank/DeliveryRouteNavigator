@@ -241,4 +241,18 @@
                 android:text="@string/delivery_status_pending" />
         </LinearLayout>
     </com.google.android.material.card.MaterialCardView>
+
+    <com.google.android.material.button.MaterialButton
+        android:id="@+id/btn_remove_stop"
+        style="@style/Widget.Material3.Button.OutlinedButton"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="16dp"
+        android:minHeight="48dp"
+        android:text="@string/stop_detail_remove_stop"
+        android:textColor="?attr/colorError"
+        app:icon="@drawable/ic_delete"
+        app:iconGravity="textStart"
+        app:iconTint="?attr/colorError"
+        app:strokeColor="?attr/colorError" />
 </LinearLayout>

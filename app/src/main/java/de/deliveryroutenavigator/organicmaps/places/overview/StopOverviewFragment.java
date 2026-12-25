@@ -99,18 +99,6 @@ public class StopOverviewFragment extends Fragment {
             }
 
             @Override
-            public void onStopDeleteClicked(@NonNull final RecyclerView.ViewHolder viewHolder) {
-                final int position = viewHolder.getBindingAdapterPosition();
-                if (position == RecyclerView.NO_POSITION
-                        || isBusy()
-                        || position >= route.stops().size()) {
-                    return;
-                }
-                final Route updatedRoute = route.withoutStop(position);
-                applyRoute(updatedRoute, !updatedRoute.stops().isEmpty());
-            }
-
-            @Override
             public void onStartDrag(@NonNull final RecyclerView.ViewHolder viewHolder) {
                 if (!isBusy()
                         && itemTouchHelper != null

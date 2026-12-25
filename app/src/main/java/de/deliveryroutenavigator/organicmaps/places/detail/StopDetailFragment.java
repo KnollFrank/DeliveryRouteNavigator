@@ -31,9 +31,11 @@ import de.deliveryroutenavigator.organicmaps.places.overview.StopIndexFormatter;
 import de.deliveryroutenavigator.organicmaps.routing.DeliveryStatus;
 import de.deliveryroutenavigator.organicmaps.routing.NavigationHost;
 import de.deliveryroutenavigator.organicmaps.routing.Route;
+import de.deliveryroutenavigator.organicmaps.routing.Routes;
 import de.deliveryroutenavigator.organicmaps.routing.RoutingStateViewModel;
 import de.deliveryroutenavigator.organicmaps.routing.SingleStopNavigationSession;
 import de.deliveryroutenavigator.organicmaps.routing.Stop;
+import de.deliveryroutenavigator.organicmaps.routing.ZoomHelper;
 import de.deliveryroutenavigator.settings.SettingsPreferences;
 
 public class StopDetailFragment extends Fragment {
@@ -49,6 +51,7 @@ public class StopDetailFragment extends Fragment {
     private MapObject lastResolvedMapObject;
     @NonNull
     private String cachedResolvedAddress = "";
+    private boolean removingStop;
 
     public static StopDetailFragment newInstance(final int stopIndex) {
         final Bundle args = new Bundle();
@@ -96,13 +99,14 @@ public class StopDetailFragment extends Fragment {
                 _view -> routingViewModel.updateStopDeliveryStatus(stopIndex, DeliveryStatus.NOT_DELIVERED));
         binding.btnPending.setOnClickListener(
                 _view -> routingViewModel.updateStopDeliveryStatus(stopIndex, DeliveryStatus.PENDING));
+        binding.btnRemoveStop.setOnClickListener(_view -> removeStop(stopIndex, routingViewModel));
 
         routingViewModel
                 .getCurrentRouteLiveData()
                 .observe(
                         getViewLifecycleOwner(),
                         route -> {
-                            if (route == null) {
+                            if (route == null || removingStop) {
                                 return;
                             }
                             if (stopIndex < 0 || stopIndex >= route.stops().size()) {
@@ -119,7 +123,9 @@ public class StopDetailFragment extends Fragment {
                         getViewLifecycleOwner(),
                         session -> {
                             singleStopNavigationSession = session;
-                            updateNavigationActions(stopIndex);
+                            if (!removingStop) {
+                                updateNavigationActions(stopIndex);
+                            }
                         });
     }
 
@@ -137,6 +143,7 @@ public class StopDetailFragment extends Fragment {
         singleStopNavigationSession = null;
         lastResolvedMapObject = null;
         cachedResolvedAddress = "";
+        removingStop = false;
     }
 
     @Override
@@ -150,6 +157,29 @@ public class StopDetailFragment extends Fragment {
 
     private int getStopIndex() {
         return requireArguments().getInt(ARG_STOP_INDEX, -1);
+    }
+
+    private void removeStop(final int stopIndex, @NonNull final RoutingStateViewModel routingViewModel) {
+        if (removingStop) {
+            return;
+        }
+        final Route route = currentRoute != null ? currentRoute : routingViewModel.getCurrentRoute();
+        if (route == null || stopIndex < 0 || stopIndex >= route.stops().size()) {
+            return;
+        }
+        removingStop = true;
+        if (requireActivity() instanceof final NavigationHost host) {
+            host.cancelPendingStopNavigation();
+        }
+        final Route updatedRoute = route.withoutStop(stopIndex);
+        routingViewModel.clearNotifiedStops();
+        routingViewModel.clearSingleStopNavigation();
+        Routes.setRouteOnMap(updatedRoute);
+        routingViewModel.setCurrentRoute(updatedRoute);
+        if (!updatedRoute.stops().isEmpty()) {
+            ZoomHelper.zoomToFitRoute(updatedRoute);
+        }
+        PlacesNavigatorProvider.getPlacesNavigator(this).goBack();
     }
 
     private void bindStop(@NonNull final Route route, final int stopIndex) {

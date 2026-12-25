@@ -50,6 +50,7 @@
     <string name="stop_detail_navigation_starting">Berechne…</string>
     <string name="stop_detail_delivery_status_label">Lieferstatus</string>
     <string name="stop_detail_edit_status_label">Lieferstatus ändern</string>
+    <string name="stop_detail_remove_stop">Stopp entfernen</string>
     <string name="navigation_voice_on">Sprachausgabe deaktivieren</string>
     <string name="navigation_voice_off">Sprachausgabe aktivieren</string>
     <string name="navigation_voice_initializing">Sprachausgabe wird initialisiert</string>
