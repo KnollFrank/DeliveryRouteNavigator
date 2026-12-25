@@ -34,6 +34,7 @@ import de.deliveryroutenavigator.organicmaps.routing.Route;
 import de.deliveryroutenavigator.organicmaps.routing.RoutingStateViewModel;
 import de.deliveryroutenavigator.organicmaps.routing.SingleStopNavigationSession;
 import de.deliveryroutenavigator.organicmaps.routing.Stop;
+import de.deliveryroutenavigator.settings.SettingsPreferences;
 
 public class StopDetailFragment extends Fragment {
 
@@ -123,6 +124,12 @@ public class StopDetailFragment extends Fragment {
     }
 
     @Override
+    public void onResume() {
+        super.onResume();
+        updateNavigationActions(getStopIndex());
+    }
+
+    @Override
     public void onDestroyView() {
         super.onDestroyView();
         binding = null;
@@ -166,6 +173,15 @@ public class StopDetailFragment extends Fragment {
             return;
         }
         binding.layoutNavigationActions.setVisibility(View.VISIBLE);
+
+        final boolean externalNavigationSelected =
+                SettingsPreferences.of(requireContext()).getSingleStopNavigationApp().isExternal();
+        binding.btnSimulateToStop.setVisibility(externalNavigationSelected ? View.GONE : View.VISIBLE);
+        if (externalNavigationSelected) {
+            binding.btnNavigateToStop.setEnabled(true);
+            binding.btnNavigateToStop.setText(R.string.stop_detail_navigate);
+            return;
+        }
 
         final SingleStopNavigationSession session = singleStopNavigationSession;
         final boolean preparing = session != null && session.isPreparing();

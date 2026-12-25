@@ -133,4 +133,13 @@
     <string name="search_minute">min</string>
     <string name="search_not_found">Keine Ergebnisse gefunden</string>
     <string name="search_not_found_hint">Versuche es mit einer anderen Eingabe.</string>
+
+    <string name="settings_navigation_app">Navigations-App</string>
+    <string name="settings_navigation_app_internal">DeliveryRouteNavigator-Navigation</string>
+    <string name="settings_navigation_app_google_maps">Google Maps</string>
+    <string name="settings_navigation_app_other">Andere</string>
+    <string name="settings_navigation_app_other_selected">Andere (%1$s)</string>
+    <string name="settings_navigation_app_other_title">Andere Navigations-App</string>
+    <string name="settings_navigation_app_other_empty">Es sind keine weiteren Navigations-Apps installiert.</string>
+    <string name="navigation_external_app_unavailable">Navigations-App „%1$s“ konnte nicht gestartet werden.</string>
 </resources>

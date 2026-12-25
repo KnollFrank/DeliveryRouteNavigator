@@ -49,6 +49,7 @@ import de.deliveryroutenavigator.organicmaps.routing.RoutingStateViewModel;
 import de.deliveryroutenavigator.organicmaps.routing.StopArrivalEvent;
 import de.deliveryroutenavigator.organicmaps.routing.StopArrivalListener;
 import de.deliveryroutenavigator.organicmaps.routing.ZoomHelper;
+import de.deliveryroutenavigator.settings.SettingsActivity;
 
 public class MainActivity extends AppCompatActivity implements NavigationHost {
 
@@ -290,6 +291,10 @@ public class MainActivity extends AppCompatActivity implements NavigationHost {
                 view -> LocationState.nativeSwitchToNextMode());
         binding.btnBurgerMenu.setOnClickListener(
                 view -> binding.drawerLayout.open());
+        binding.drawerContent.btnSettings.setOnClickListener(view -> {
+            binding.drawerLayout.close();
+            SettingsActivity.start(this);
+        });
         binding.drawerContent.drawerItemDownloadMaps.setOnClickListener(view -> {
             binding.drawerLayout.close();
             MapDownloaderActivity.start(this);

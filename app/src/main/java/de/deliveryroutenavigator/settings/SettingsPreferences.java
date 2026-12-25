@@ -1,0 +1,51 @@
+package de.deliveryroutenavigator.settings;
+
+import android.content.Context;
+import android.content.SharedPreferences;
+
+import androidx.annotation.NonNull;
+
+public class SettingsPreferences {
+
+    private static final String PREFS_NAME = "delivery_route_navigator_settings";
+    private static final String KEY_SINGLE_STOP_NAV_APP_TYPE = "single_stop_navigation_app_type";
+    private static final String KEY_SINGLE_STOP_NAV_APP_PACKAGE = "single_stop_navigation_app_package";
+    private static final String KEY_SINGLE_STOP_NAV_APP_LABEL = "single_stop_navigation_app_label";
+
+    private final SharedPreferences sharedPreferences;
+
+    public SettingsPreferences(@NonNull final SharedPreferences sharedPreferences) {
+        this.sharedPreferences = sharedPreferences;
+    }
+
+    @NonNull
+    public static SettingsPreferences of(@NonNull final Context context) {
+        final SharedPreferences prefs =
+                context.getApplicationContext().getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+        return new SettingsPreferences(prefs);
+    }
+
+    @NonNull
+    public NavigationAppSelection getSingleStopNavigationApp() {
+        final String typeKey = sharedPreferences.getString(KEY_SINGLE_STOP_NAV_APP_TYPE, null);
+        final String packageName = sharedPreferences.getString(KEY_SINGLE_STOP_NAV_APP_PACKAGE, null);
+        final String label = sharedPreferences.getString(KEY_SINGLE_STOP_NAV_APP_LABEL, null);
+        return NavigationAppSelection.fromStorage(typeKey, packageName, label);
+    }
+
+    public void setSingleStopNavigationApp(@NonNull final NavigationAppSelection selection) {
+        final SharedPreferences.Editor editor =
+                sharedPreferences.edit().putString(KEY_SINGLE_STOP_NAV_APP_TYPE, selection.type().storageKey());
+        if (selection.packageName() != null) {
+            editor.putString(KEY_SINGLE_STOP_NAV_APP_PACKAGE, selection.packageName());
+        } else {
+            editor.remove(KEY_SINGLE_STOP_NAV_APP_PACKAGE);
+        }
+        if (selection.label() != null) {
+            editor.putString(KEY_SINGLE_STOP_NAV_APP_LABEL, selection.label());
+        } else {
+            editor.remove(KEY_SINGLE_STOP_NAV_APP_LABEL);
+        }
+        editor.apply();
+    }
+}

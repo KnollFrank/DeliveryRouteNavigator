@@ -42,6 +42,9 @@ import de.deliveryroutenavigator.common.location.LocationProvider;
 import de.deliveryroutenavigator.common.ui.WindowUtils;
 import de.deliveryroutenavigator.databinding.ActivityMainBinding;
 import de.deliveryroutenavigator.organicmaps.downloader.MapDownloadPromptDialogFragment;
+import de.deliveryroutenavigator.settings.ExternalNavigationLauncher;
+import de.deliveryroutenavigator.settings.NavigationAppSelection;
+import de.deliveryroutenavigator.settings.SettingsPreferences;
 
 public class NavigationUiController implements DefaultLifecycleObserver {
 
@@ -334,11 +337,34 @@ public class NavigationUiController implements DefaultLifecycleObserver {
     }
 
     public void startNavigationToStop(final int stopIndex) {
+        final NavigationAppSelection selection =
+                SettingsPreferences.of(context).getSingleStopNavigationApp();
+        if (selection.isExternal()) {
+            startExternalNavigationToStop(stopIndex, selection);
+            return;
+        }
         startNavigationToStop(stopIndex, false);
     }
 
     public void startSimulatedNavigationToStop(final int stopIndex) {
+        if (SettingsPreferences.of(context).getSingleStopNavigationApp().isExternal()) {
+            return;
+        }
         startNavigationToStop(stopIndex, true);
+    }
+
+    private void startExternalNavigationToStop(final int stopIndex,
+                                               @NonNull final NavigationAppSelection selection) {
+        final Route currentRoute = routingStateViewModel.getCurrentRoute();
+        if (currentRoute == null || stopIndex < 0 || stopIndex >= currentRoute.stops().size()) {
+            return;
+        }
+        final Stop targetStop = currentRoute.stops().get(stopIndex);
+        if (targetStop.mapObject().isMyPosition()) {
+            return;
+        }
+        cancelPendingStopNavigation();
+        ExternalNavigationLauncher.launch(activity, selection, targetStop.mapObject());
     }
 
     public void cancelPendingStopNavigation() {
