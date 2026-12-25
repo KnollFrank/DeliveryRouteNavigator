@@ -4,6 +4,7 @@ import android.content.Context;
 import android.content.SharedPreferences;
 
 import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
 
 public class SettingsPreferences {
 
@@ -11,6 +12,7 @@ public class SettingsPreferences {
     private static final String KEY_SINGLE_STOP_NAV_APP_TYPE = "single_stop_navigation_app_type";
     private static final String KEY_SINGLE_STOP_NAV_APP_PACKAGE = "single_stop_navigation_app_package";
     private static final String KEY_SINGLE_STOP_NAV_APP_LABEL = "single_stop_navigation_app_label";
+    private static final String KEY_ADDRESS_SCANNER_LANGUAGE = "address_scanner_language";
 
     private final SharedPreferences sharedPreferences;
 
@@ -47,5 +49,14 @@ public class SettingsPreferences {
             editor.remove(KEY_SINGLE_STOP_NAV_APP_LABEL);
         }
         editor.apply();
+    }
+
+    @Nullable
+    public String getAddressScannerLanguage() {
+        return sharedPreferences.getString(KEY_ADDRESS_SCANNER_LANGUAGE, null);
+    }
+
+    public void setAddressScannerLanguage(@NonNull final String modelId) {
+        sharedPreferences.edit().putString(KEY_ADDRESS_SCANNER_LANGUAGE, modelId).apply();
     }
 }

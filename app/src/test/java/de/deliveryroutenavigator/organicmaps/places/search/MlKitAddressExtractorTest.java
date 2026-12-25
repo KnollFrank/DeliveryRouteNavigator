@@ -18,7 +18,7 @@ import java.util.Optional;
 public class MlKitAddressExtractorTest {
 
     @Test
-    public void resolveModelIdentifier_mapsDachAndInternationalLocales() {
+    public void resolveModelIdentifier_mapsDachAndInternationalLatinLocales() {
         assertEquals(EntityExtractorOptions.GERMAN, MlKitAddressExtractor.resolveModelIdentifier(Locale.GERMANY));
         assertEquals(EntityExtractorOptions.GERMAN, MlKitAddressExtractor.resolveModelIdentifier(Locale.forLanguageTag("de-AT")));
         assertEquals(EntityExtractorOptions.GERMAN, MlKitAddressExtractor.resolveModelIdentifier(Locale.forLanguageTag("de-CH")));
@@ -29,13 +29,31 @@ public class MlKitAddressExtractorTest {
         assertEquals(EntityExtractorOptions.DUTCH, MlKitAddressExtractor.resolveModelIdentifier(Locale.forLanguageTag("nl-NL")));
         assertEquals(EntityExtractorOptions.SPANISH, MlKitAddressExtractor.resolveModelIdentifier(Locale.forLanguageTag("es-ES")));
         assertEquals(EntityExtractorOptions.POLISH, MlKitAddressExtractor.resolveModelIdentifier(Locale.forLanguageTag("pl-PL")));
-        assertEquals(EntityExtractorOptions.JAPANESE, MlKitAddressExtractor.resolveModelIdentifier(Locale.JAPAN));
+        assertEquals(EntityExtractorOptions.TURKISH, MlKitAddressExtractor.resolveModelIdentifier(Locale.forLanguageTag("tr-TR")));
     }
 
     @Test
     public void resolveModelIdentifier_unsupportedOrNullLocale_fallsBackToEnglish() {
         assertEquals(EntityExtractorOptions.ENGLISH, MlKitAddressExtractor.resolveModelIdentifier(Locale.forLanguageTag("sv-SE")));
         assertEquals(EntityExtractorOptions.ENGLISH, MlKitAddressExtractor.resolveModelIdentifier(null));
+    }
+
+    @Test
+    public void resolveLanguageOption_prefersSavedPreferenceOverDeviceLocale() {
+        final MlKitAddressExtractor.LanguageOption saved =
+                MlKitAddressExtractor.resolveLanguageOption(EntityExtractorOptions.FRENCH, Locale.GERMANY);
+        assertEquals(EntityExtractorOptions.FRENCH, saved.modelId());
+        assertEquals("Français", saved.displayName());
+
+        final MlKitAddressExtractor.LanguageOption fallback =
+                MlKitAddressExtractor.resolveLanguageOption(null, Locale.GERMANY);
+        assertEquals(EntityExtractorOptions.GERMAN, fallback.modelId());
+        assertEquals("Deutsch", fallback.displayName());
+
+        final MlKitAddressExtractor.LanguageOption unknownSaved =
+                MlKitAddressExtractor.resolveLanguageOption("unsupported", Locale.ITALY);
+        assertEquals(EntityExtractorOptions.ITALIAN, unknownSaved.modelId());
+        assertEquals("Italiano", unknownSaved.displayName());
     }
 
     @Test

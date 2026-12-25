@@ -31,19 +31,57 @@ public final class MlKitAddressExtractor implements Closeable {
     private static final Pattern MULTIPLE_COMMAS = Pattern.compile("\\s*,\\s*(?:,\\s*)+");
     private static final Set<Integer> ADDRESS_ONLY_FILTER = Set.of(Entity.TYPE_ADDRESS);
 
+    public record LanguageOption(@NonNull String modelId, @NonNull String displayName) {
+    }
+
+    /**
+     * Latin-script languages supported by both ML Kit Latin Text Recognition and
+     * ML Kit Entity Extraction ({@link Entity#TYPE_ADDRESS}).
+     */
+    public static final List<LanguageOption> SUPPORTED_LANGUAGES = List.of(
+            new LanguageOption(EntityExtractorOptions.GERMAN, "Deutsch"),
+            new LanguageOption(EntityExtractorOptions.ENGLISH, "English"),
+            new LanguageOption(EntityExtractorOptions.SPANISH, "Español"),
+            new LanguageOption(EntityExtractorOptions.FRENCH, "Français"),
+            new LanguageOption(EntityExtractorOptions.ITALIAN, "Italiano"),
+            new LanguageOption(EntityExtractorOptions.DUTCH, "Nederlands"),
+            new LanguageOption(EntityExtractorOptions.POLISH, "Polski"),
+            new LanguageOption(EntityExtractorOptions.PORTUGUESE, "Português"),
+            new LanguageOption(EntityExtractorOptions.TURKISH, "Türkçe")
+    );
+
     private final EntityExtractor entityExtractor;
     private volatile boolean modelReady;
     private volatile boolean closed;
 
-    public MlKitAddressExtractor(@NonNull final Locale locale) {
-        final String modelId = resolveModelIdentifier(locale);
+    public MlKitAddressExtractor(@NonNull final String modelId) {
         final EntityExtractorOptions options = new EntityExtractorOptions.Builder(modelId).build();
         this.entityExtractor = EntityExtraction.getClient(options);
     }
 
     @NonNull
-    public static MlKitAddressExtractor forDefaultLocale() {
-        return new MlKitAddressExtractor(Locale.getDefault());
+    public static MlKitAddressExtractor forModelId(@NonNull final String modelId) {
+        return new MlKitAddressExtractor(modelId);
+    }
+
+    @NonNull
+    public static LanguageOption resolveLanguageOption(
+            @Nullable final String savedModelId,
+            @Nullable final Locale fallbackLocale) {
+        if (savedModelId != null) {
+            for (final LanguageOption option : SUPPORTED_LANGUAGES) {
+                if (option.modelId().equals(savedModelId)) {
+                    return option;
+                }
+            }
+        }
+        final String modelId = resolveModelIdentifier(fallbackLocale);
+        for (final LanguageOption option : SUPPORTED_LANGUAGES) {
+            if (option.modelId().equals(modelId)) {
+                return option;
+            }
+        }
+        return SUPPORTED_LANGUAGES.get(1); // English fallback
     }
 
     @NonNull
@@ -53,20 +91,14 @@ public final class MlKitAddressExtractor implements Closeable {
         }
         final String language = locale.getLanguage().toLowerCase(Locale.ROOT);
         return switch (language) {
-            case "ar" -> EntityExtractorOptions.ARABIC;
-            case "zh" -> EntityExtractorOptions.CHINESE;
-            case "nl" -> EntityExtractorOptions.DUTCH;
-            case "en" -> EntityExtractorOptions.ENGLISH;
-            case "fr" -> EntityExtractorOptions.FRENCH;
             case "de" -> EntityExtractorOptions.GERMAN;
+            case "en" -> EntityExtractorOptions.ENGLISH;
+            case "es" -> EntityExtractorOptions.SPANISH;
+            case "fr" -> EntityExtractorOptions.FRENCH;
             case "it" -> EntityExtractorOptions.ITALIAN;
-            case "ja" -> EntityExtractorOptions.JAPANESE;
-            case "ko" -> EntityExtractorOptions.KOREAN;
+            case "nl" -> EntityExtractorOptions.DUTCH;
             case "pl" -> EntityExtractorOptions.POLISH;
             case "pt" -> EntityExtractorOptions.PORTUGUESE;
-            case "ru" -> EntityExtractorOptions.RUSSIAN;
-            case "es" -> EntityExtractorOptions.SPANISH;
-            case "th" -> EntityExtractorOptions.THAI;
             case "tr" -> EntityExtractorOptions.TURKISH;
             default -> EntityExtractorOptions.ENGLISH;
         };

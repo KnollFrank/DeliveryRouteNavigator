@@ -171,20 +171,44 @@
             app:srcCompat="@drawable/ic_close_rounded"
             app:tint="@android:color/white" />
 
-        <TextView
-            android:id="@+id/tv_scanner_title"
+        <FrameLayout
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_marginHorizontal="12dp"
-            android:layout_weight="1"
-            android:gravity="center"
-            android:shadowColor="#B3000000"
-            android:shadowDx="0"
-            android:shadowDy="1"
-            android:shadowRadius="4"
-            android:text="@string/scanner_title"
-            android:textAppearance="?attr/textAppearanceTitleMedium"
-            android:textColor="@android:color/white" />
+            android:layout_weight="1">
+
+            <LinearLayout
+                android:id="@+id/btn_language"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_gravity="center"
+                android:background="@drawable/bg_scanner_language_pill"
+                android:clickable="true"
+                android:contentDescription="@string/scanner_language_select"
+                android:focusable="true"
+                android:gravity="center_vertical"
+                android:minHeight="44dp"
+                android:orientation="horizontal"
+                android:paddingHorizontal="16dp"
+                android:paddingVertical="8dp">
+
+                <TextView
+                    android:id="@+id/tv_scanner_language"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:textAppearance="?attr/textAppearanceTitleMedium"
+                    android:textColor="@android:color/white"
+                    tools:text="Deutsch" />
+
+                <ImageView
+                    android:id="@+id/iv_scanner_language_chevron"
+                    android:layout_width="20dp"
+                    android:layout_height="20dp"
+                    android:layout_marginStart="6dp"
+                    android:importantForAccessibility="no"
+                    app:srcCompat="@drawable/ic_expand_more" />
+            </LinearLayout>
+        </FrameLayout>
 
         <ImageButton
             android:id="@+id/btn_torch"

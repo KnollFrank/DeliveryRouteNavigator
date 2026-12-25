@@ -1,6 +1,7 @@
 package de.deliveryroutenavigator.settings;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertNull;
 
 import android.content.SharedPreferences;
 
@@ -36,6 +37,19 @@ public class SettingsPreferencesTest {
 
         preferences.setSingleStopNavigationApp(NavigationAppSelection.internal());
         assertEquals(NavigationAppSelection.internal(), preferences.getSingleStopNavigationApp());
+    }
+
+    @Test
+    public void persistsAddressScannerLanguage() {
+        final SettingsPreferences preferences = new SettingsPreferences(new InMemorySharedPreferences());
+
+        assertNull(preferences.getAddressScannerLanguage());
+
+        preferences.setAddressScannerLanguage("german");
+        assertEquals("german", preferences.getAddressScannerLanguage());
+
+        preferences.setAddressScannerLanguage("french");
+        assertEquals("french", preferences.getAddressScannerLanguage());
     }
 
     private static final class InMemorySharedPreferences implements SharedPreferences {

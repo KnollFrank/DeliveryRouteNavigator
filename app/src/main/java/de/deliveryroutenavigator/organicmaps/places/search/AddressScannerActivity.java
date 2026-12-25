@@ -31,6 +31,7 @@ import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsCompat;
 import androidx.core.view.WindowInsetsControllerCompat;
 
+import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import com.google.mlkit.vision.text.Text;
 import com.google.mlkit.vision.text.TextRecognition;
 import com.google.mlkit.vision.text.TextRecognizer;
@@ -39,6 +40,7 @@ import com.google.mlkit.vision.text.latin.TextRecognizerOptions;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Locale;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -47,6 +49,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import de.deliveryroutenavigator.R;
 import de.deliveryroutenavigator.common.PixelConverter;
 import de.deliveryroutenavigator.databinding.ActivityAddressScannerBinding;
+import de.deliveryroutenavigator.settings.SettingsPreferences;
 
 public class AddressScannerActivity extends AppCompatActivity {
 
@@ -68,6 +71,8 @@ public class AddressScannerActivity extends AppCompatActivity {
     private TextRecognizer textRecognizer;
     @Nullable
     private MlKitAddressExtractor addressExtractor;
+    private SettingsPreferences settingsPreferences;
+    private MlKitAddressExtractor.LanguageOption selectedLanguage;
     @Nullable
     private String currentCandidate;
     private boolean cameraStarted;
@@ -112,11 +117,14 @@ public class AddressScannerActivity extends AppCompatActivity {
         binding = ActivityAddressScannerBinding.inflate(getLayoutInflater());
         setContentView(binding.getRoot());
 
-        addressExtractor = MlKitAddressExtractor.forDefaultLocale();
+        settingsPreferences = SettingsPreferences.of(this);
+        selectedLanguage = MlKitAddressExtractor.resolveLanguageOption(
+                settingsPreferences.getAddressScannerLanguage(),
+                Locale.getDefault());
         applyInsets();
         setupControls();
         setupScrimCutoutSync();
-        prepareAddressModel();
+        applySelectedLanguage(selectedLanguage);
 
         if (hasCameraPermission()) {
             startCamera();
@@ -180,6 +188,7 @@ public class AddressScannerActivity extends AppCompatActivity {
 
     private void setupControls() {
         binding.btnClose.setOnClickListener(v -> finish());
+        binding.btnLanguage.setOnClickListener(v -> showLanguageDialog());
         binding.btnTorch.setOnClickListener(v -> {
             if (cameraController != null) {
                 cameraController.enableTorch(!torchEnabled);
@@ -190,6 +199,49 @@ public class AddressScannerActivity extends AppCompatActivity {
                 deliverResult(currentCandidate);
             }
         });
+    }
+
+    private void showLanguageDialog() {
+        final List<MlKitAddressExtractor.LanguageOption> languages = MlKitAddressExtractor.SUPPORTED_LANGUAGES;
+        final CharSequence[] labels = new CharSequence[languages.size()];
+        int checkedIndex = 0;
+        for (int i = 0; i < languages.size(); i++) {
+            final MlKitAddressExtractor.LanguageOption option = languages.get(i);
+            labels[i] = option.displayName();
+            if (option.modelId().equals(selectedLanguage.modelId())) {
+                checkedIndex = i;
+            }
+        }
+
+        binding.ivScannerLanguageChevron.setImageResource(R.drawable.ic_expand_less);
+        new MaterialAlertDialogBuilder(this)
+                .setTitle(R.string.scanner_language_dialog_title)
+                .setSingleChoiceItems(labels, checkedIndex, (dialog, which) -> {
+                    final MlKitAddressExtractor.LanguageOption chosen = languages.get(which);
+                    if (!chosen.modelId().equals(selectedLanguage.modelId())) {
+                        settingsPreferences.setAddressScannerLanguage(chosen.modelId());
+                        applySelectedLanguage(chosen);
+                    }
+                    dialog.dismiss();
+                })
+                .setNegativeButton(R.string.scanner_cancel, null)
+                .setOnDismissListener(dialog ->
+                        binding.ivScannerLanguageChevron.setImageResource(R.drawable.ic_expand_more))
+                .show();
+    }
+
+    private void applySelectedLanguage(@NonNull final MlKitAddressExtractor.LanguageOption language) {
+        selectedLanguage = language;
+        binding.tvScannerLanguage.setText(language.displayName());
+        if (addressExtractor != null) {
+            addressExtractor.close();
+        }
+        stabilizer.reset();
+        extractionInFlight.set(false);
+        currentCandidate = null;
+        binding.cardDetectedAddress.setVisibility(View.GONE);
+        addressExtractor = MlKitAddressExtractor.forModelId(language.modelId());
+        prepareAddressModel();
     }
 
     private void setupScrimCutoutSync() {
@@ -219,24 +271,25 @@ public class AddressScannerActivity extends AppCompatActivity {
     }
 
     private void prepareAddressModel() {
-        if (addressExtractor == null) {
+        final MlKitAddressExtractor activeExtractor = addressExtractor;
+        if (activeExtractor == null) {
             return;
         }
         binding.tvScannerHint.setOnClickListener(null);
         binding.tvScannerHint.setClickable(false);
-        addressExtractor.prepareModel(
+        activeExtractor.prepareModel(
                 () -> {
-                    if (!isFinishing() && !isDestroyed()) {
+                    if (!isFinishing() && !isDestroyed() && addressExtractor == activeExtractor) {
                         binding.tvScannerHint.setText(R.string.scanner_model_downloading);
                     }
                 },
                 () -> {
-                    if (!isFinishing() && !isDestroyed()) {
+                    if (!isFinishing() && !isDestroyed() && addressExtractor == activeExtractor) {
                         binding.tvScannerHint.setText(R.string.scanner_hint);
                     }
                 },
                 error -> {
-                    if (!isFinishing() && !isDestroyed()) {
+                    if (!isFinishing() && !isDestroyed() && addressExtractor == activeExtractor) {
                         binding.tvScannerHint.setText(R.string.scanner_model_download_failed);
                         binding.tvScannerHint.setClickable(true);
                         binding.tvScannerHint.setOnClickListener(v -> prepareAddressModel());
@@ -345,9 +398,12 @@ public class AddressScannerActivity extends AppCompatActivity {
             return;
         }
 
-        addressExtractor.extractAddress(linesInFrame, optionalAddress -> {
+        final MlKitAddressExtractor activeExtractor = addressExtractor;
+        activeExtractor.extractAddress(linesInFrame, optionalAddress -> {
             extractionInFlight.set(false);
-            handleExtractedAddress(optionalAddress.orElse(null));
+            if (addressExtractor == activeExtractor) {
+                handleExtractedAddress(optionalAddress.orElse(null));
+            }
         });
     }
 

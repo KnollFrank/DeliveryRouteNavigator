@@ -139,6 +139,9 @@
 
     <string name="scanner_title">Adresse scannen</string>
     <string name="scanner_close">Scanner schließen</string>
+    <string name="scanner_language_dialog_title">Sprache</string>
+    <string name="scanner_language_select">Erkennungssprache auswählen</string>
+    <string name="scanner_cancel">Abbrechen</string>
     <string name="scanner_torch_on">Taschenlampe ausschalten</string>
     <string name="scanner_torch_off">Taschenlampe einschalten</string>
     <string name="scanner_hint">Adresse im Rahmen ausrichten</string>
