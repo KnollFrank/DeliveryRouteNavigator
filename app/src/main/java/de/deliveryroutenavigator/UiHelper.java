@@ -20,6 +20,7 @@ import java.util.Optional;
 
 import app.organicmaps.sdk.MapController;
 import de.deliveryroutenavigator.common.PixelConverter;
+import de.deliveryroutenavigator.common.ui.DragExcludedBottomSheetBehavior;
 import de.deliveryroutenavigator.databinding.ActivityMainBinding;
 
 class UiHelper {
@@ -30,6 +31,7 @@ class UiHelper {
     private final MapController mapController;
     private final PixelConverter pixelConverter;
     private BottomSheetBehavior<?> bottomSheetBehavior;
+    private int baseBottomSheetContentPaddingBottom;
     private int topInset;
     private int rightInset;
     private int bottomInset;
@@ -48,13 +50,17 @@ class UiHelper {
 
     public void keepMapVisibleAboveBottomSheet(final BottomSheetBehavior<?> bottomSheetBehavior) {
         this.bottomSheetBehavior = bottomSheetBehavior;
+        if (bottomSheetBehavior instanceof final DragExcludedBottomSheetBehavior<?> dragExcludedBehavior) {
+            dragExcludedBehavior.setDragExcludedViewId(R.id.recyclerViewStops);
+        }
         final int basePeekHeight = bottomSheetBehavior.getPeekHeight();
-        final int baseBottomSheetContentPaddingBottom = binding.bottomSheetContent.getPaddingBottom();
+        this.baseBottomSheetContentPaddingBottom = binding.bottomSheetContent.getPaddingBottom();
         bottomSheetBehavior.addBottomSheetCallback(
                 new BottomSheetBehavior.BottomSheetCallback() {
 
                     @Override
                     public void onStateChanged(@androidx.annotation.NonNull final View bottomSheetView, final int newState) {
+                        updateBottomSheetContentBottomPadding();
                         makeMapVisibleAboveBottomSheet();
                     }
 
@@ -74,7 +80,10 @@ class UiHelper {
         binding.navigationBottomContainer.addOnLayoutChangeListener(
                 (view, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom) -> makeMapVisibleAboveBottomSheet());
         binding.bottomSheet.addOnLayoutChangeListener(
-                (view, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom) -> makeMapVisibleAboveBottomSheet());
+                (view, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom) -> {
+                    updateBottomSheetContentBottomPadding();
+                    makeMapVisibleAboveBottomSheet();
+                });
         ViewCompat.setOnApplyWindowInsetsListener(
                 binding.getRoot(),
                 new OnApplyWindowInsetsListener() {
@@ -102,16 +111,39 @@ class UiHelper {
                         if (basePeekHeight >= 0) {
                             bottomSheetBehavior.setPeekHeight(basePeekHeight + bottomInset);
                         }
-                        binding.bottomSheetContent.setPadding(
-                                binding.bottomSheetContent.getPaddingLeft(),
-                                binding.bottomSheetContent.getPaddingTop(),
-                                binding.bottomSheetContent.getPaddingRight(),
-                                baseBottomSheetContentPaddingBottom + bottomInset);
+                        updateBottomSheetContentBottomPadding();
                         makeMapVisibleAboveBottomSheet();
                     }
                 });
         ViewCompat.requestApplyInsets(binding.getRoot());
-        binding.bottomSheet.post(this::makeMapVisibleAboveBottomSheet);
+        binding.bottomSheet.post(() -> {
+            updateBottomSheetContentBottomPadding();
+            makeMapVisibleAboveBottomSheet();
+        });
+    }
+
+    private void updateBottomSheetContentBottomPadding() {
+        if (bottomSheetBehavior == null) {
+            return;
+        }
+        final int state = bottomSheetBehavior.getState();
+        if (state == BottomSheetBehavior.STATE_DRAGGING || state == BottomSheetBehavior.STATE_SETTLING) {
+            return;
+        }
+        final int hiddenBottomPx = binding.bottomSheet.getHeight() > 0 ? Math.max(0, binding.bottomSheet.getTop()) : 0;
+        final int desiredPaddingBottom = baseBottomSheetContentPaddingBottom + bottomInset + hiddenBottomPx;
+        if (binding.bottomSheetContent.getPaddingBottom() == desiredPaddingBottom) {
+            return;
+        }
+        if (binding.bottomSheetContent.isInLayout()) {
+            binding.bottomSheetContent.post(this::updateBottomSheetContentBottomPadding);
+            return;
+        }
+        binding.bottomSheetContent.setPadding(
+                binding.bottomSheetContent.getPaddingLeft(),
+                binding.bottomSheetContent.getPaddingTop(),
+                binding.bottomSheetContent.getPaddingRight(),
+                desiredPaddingBottom);
     }
 
     public void makeMapVisibleAboveBottomSheet() {

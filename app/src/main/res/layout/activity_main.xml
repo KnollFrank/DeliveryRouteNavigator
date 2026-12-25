@@ -178,7 +178,7 @@
             </com.google.android.material.card.MaterialCardView>
         </LinearLayout>
 
-        <androidx.core.widget.NestedScrollView
+        <LinearLayout
             android:id="@+id/bottom_sheet"
             android:layout_width="match_parent"
             android:layout_height="match_parent"
@@ -186,35 +186,45 @@
             android:clickable="true"
             android:elevation="8dp"
             android:focusable="true"
+            android:orientation="vertical"
             app:behavior_expandedOffset="48dp"
             app:behavior_fitToContents="false"
             app:behavior_hideable="false"
             app:behavior_peekHeight="120dp"
-            app:layout_behavior="com.google.android.material.bottomsheet.BottomSheetBehavior">
+            app:layout_behavior="de.deliveryroutenavigator.common.ui.DragExcludedBottomSheetBehavior">
 
-            <LinearLayout
-                android:id="@+id/bottom_sheet_content"
+            <com.google.android.material.bottomsheet.BottomSheetDragHandleView
+                android:id="@+id/drag_handle"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:orientation="vertical"
-                android:paddingHorizontal="16dp"
-                android:paddingTop="8dp"
-                android:paddingBottom="16dp">
+                android:minHeight="56dp"
+                android:paddingTop="8dp" />
 
-                <com.google.android.material.bottomsheet.BottomSheetDragHandleView
-                    android:id="@+id/drag_handle"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content" />
+            <androidx.core.widget.NestedScrollView
+                android:id="@+id/bottom_sheet_scroll"
+                android:layout_width="match_parent"
+                android:layout_height="0dp"
+                android:layout_weight="1"
+                android:fillViewport="true">
 
-                <androidx.fragment.app.FragmentContainerView
-                    android:id="@+id/search_fragment_container"
-                    android:name="de.deliveryroutenavigator.organicmaps.places.overview.StopOverviewFragment"
+                <LinearLayout
+                    android:id="@+id/bottom_sheet_content"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginBottom="12dp"
-                    android:visibility="visible" />
-            </LinearLayout>
-        </androidx.core.widget.NestedScrollView>
+                    android:orientation="vertical"
+                    android:paddingHorizontal="16dp"
+                    android:paddingBottom="16dp">
+
+                    <androidx.fragment.app.FragmentContainerView
+                        android:id="@+id/search_fragment_container"
+                        android:name="de.deliveryroutenavigator.organicmaps.places.overview.StopOverviewFragment"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginBottom="12dp"
+                        android:visibility="visible" />
+                </LinearLayout>
+            </androidx.core.widget.NestedScrollView>
+        </LinearLayout>
     </androidx.coordinatorlayout.widget.CoordinatorLayout>
 
     <include
