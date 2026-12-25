@@ -39,23 +39,27 @@ import com.google.mlkit.vision.text.latin.TextRecognizerOptions;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
-import java.util.Optional;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 import de.deliveryroutenavigator.R;
+import de.deliveryroutenavigator.common.PixelConverter;
 import de.deliveryroutenavigator.databinding.ActivityAddressScannerBinding;
 
 public class AddressScannerActivity extends AppCompatActivity {
 
     public static final String EXTRA_SCANNED_ADDRESS = "extra_scanned_address";
+    private static final int SCAN_FRAME_CORNER_RADIUS_DP = 16;
 
     private ActivityAddressScannerBinding binding;
     private final AddressScanStabilizer stabilizer = new AddressScanStabilizer();
     private final ExecutorService cameraExecutor = Executors.newSingleThreadExecutor();
+    private final AtomicBoolean extractionInFlight = new AtomicBoolean(false);
     private final int[] previewLocation = new int[2];
     private final int[] scanFrameLocation = new int[2];
+    private final int[] scrimLocation = new int[2];
     private final Rect scanFrameRect = new Rect();
 
     @Nullable
@@ -63,7 +67,9 @@ public class AddressScannerActivity extends AppCompatActivity {
     @Nullable
     private TextRecognizer textRecognizer;
     @Nullable
-    private GermanAddressExtractor.ExtractedAddress currentCandidate;
+    private MlKitAddressExtractor addressExtractor;
+    @Nullable
+    private String currentCandidate;
     private boolean cameraStarted;
     private boolean torchEnabled;
     private boolean resultDelivered;
@@ -106,8 +112,11 @@ public class AddressScannerActivity extends AppCompatActivity {
         binding = ActivityAddressScannerBinding.inflate(getLayoutInflater());
         setContentView(binding.getRoot());
 
+        addressExtractor = MlKitAddressExtractor.forDefaultLocale();
         applyInsets();
         setupControls();
+        setupScrimCutoutSync();
+        prepareAddressModel();
 
         if (hasCameraPermission()) {
             startCamera();
@@ -134,6 +143,9 @@ public class AddressScannerActivity extends AppCompatActivity {
         }
         if (textRecognizer != null) {
             textRecognizer.close();
+        }
+        if (addressExtractor != null) {
+            addressExtractor.close();
         }
         cameraExecutor.shutdown();
         super.onDestroy();
@@ -175,9 +187,61 @@ public class AddressScannerActivity extends AppCompatActivity {
         });
         binding.btnApplyAddress.setOnClickListener(v -> {
             if (currentCandidate != null) {
-                deliverResult(currentCandidate.formattedQuery());
+                deliverResult(currentCandidate);
             }
         });
+    }
+
+    private void setupScrimCutoutSync() {
+        final View.OnLayoutChangeListener listener =
+                (v, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom) -> updateScrimCutout();
+        binding.scanFrame.addOnLayoutChangeListener(listener);
+        binding.scannerScrim.addOnLayoutChangeListener(listener);
+    }
+
+    private void updateScrimCutout() {
+        if (binding.scanFrame.getWidth() <= 0 || binding.scanFrame.getHeight() <= 0) {
+            return;
+        }
+        binding.scannerScrim.getLocationInWindow(scrimLocation);
+        binding.scanFrame.getLocationInWindow(scanFrameLocation);
+        final float left = scanFrameLocation[0] - scrimLocation[0];
+        final float top = scanFrameLocation[1] - scrimLocation[1];
+        final float cornerRadiusPx = PixelConverter
+                .of(getResources().getDisplayMetrics())
+                .dpToPx(SCAN_FRAME_CORNER_RADIUS_DP);
+        binding.scannerScrim.setCutoutRect(
+                left,
+                top,
+                left + binding.scanFrame.getWidth(),
+                top + binding.scanFrame.getHeight(),
+                cornerRadiusPx);
+    }
+
+    private void prepareAddressModel() {
+        if (addressExtractor == null) {
+            return;
+        }
+        binding.tvScannerHint.setOnClickListener(null);
+        binding.tvScannerHint.setClickable(false);
+        addressExtractor.prepareModel(
+                () -> {
+                    if (!isFinishing() && !isDestroyed()) {
+                        binding.tvScannerHint.setText(R.string.scanner_model_downloading);
+                    }
+                },
+                () -> {
+                    if (!isFinishing() && !isDestroyed()) {
+                        binding.tvScannerHint.setText(R.string.scanner_hint);
+                    }
+                },
+                error -> {
+                    if (!isFinishing() && !isDestroyed()) {
+                        binding.tvScannerHint.setText(R.string.scanner_model_download_failed);
+                        binding.tvScannerHint.setClickable(true);
+                        binding.tvScannerHint.setOnClickListener(v -> prepareAddressModel());
+                    }
+                });
     }
 
     private boolean hasCameraPermission() {
@@ -258,35 +322,59 @@ public class AddressScannerActivity extends AppCompatActivity {
     }
 
     private void onMlKitResult(@NonNull final MlKitAnalyzer.Result result) {
-        if (resultDelivered || isFinishing() || isDestroyed() || textRecognizer == null) {
+        if (resultDelivered
+                || isFinishing()
+                || isDestroyed()
+                || textRecognizer == null
+                || addressExtractor == null
+                || !addressExtractor.isModelReady()) {
             return;
         }
         final Text recognizedText = result.getValue(textRecognizer);
         if (recognizedText == null) {
             return;
         }
+        if (!extractionInFlight.compareAndSet(false, true)) {
+            return;
+        }
 
-        final List<GermanAddressExtractor.TextLineInput> lineInputs = extractOrderedLines(recognizedText);
-        final Optional<GermanAddressExtractor.ExtractedAddress> extracted =
-                GermanAddressExtractor.extract(lineInputs);
-        final AddressScanStabilizer.Update update = stabilizer.onFrameResult(extracted.orElse(null));
+        final List<String> linesInFrame = extractLinesInsideScanFrame(recognizedText);
+        if (linesInFrame.isEmpty()) {
+            extractionInFlight.set(false);
+            handleExtractedAddress(null);
+            return;
+        }
 
+        addressExtractor.extractAddress(linesInFrame, optionalAddress -> {
+            extractionInFlight.set(false);
+            handleExtractedAddress(optionalAddress.orElse(null));
+        });
+    }
+
+    private void handleExtractedAddress(@Nullable final String extractedAddress) {
+        if (resultDelivered || isFinishing() || isDestroyed()) {
+            return;
+        }
+        final AddressScanStabilizer.Update update = stabilizer.onFrameResult(extractedAddress);
         currentCandidate = update.displayCandidate();
         if (currentCandidate != null) {
-            binding.tvDetectedAddress.setText(currentCandidate.formattedQuery());
+            binding.tvDetectedAddress.setText(currentCandidate);
             binding.cardDetectedAddress.setVisibility(View.VISIBLE);
         } else {
             binding.cardDetectedAddress.setVisibility(View.GONE);
         }
 
         if (update.confirmedAddress() != null) {
-            deliverResult(update.confirmedAddress().formattedQuery());
+            deliverResult(update.confirmedAddress());
         }
     }
 
     @NonNull
-    private List<GermanAddressExtractor.TextLineInput> extractOrderedLines(@NonNull final Text recognizedText) {
+    private List<String> extractLinesInsideScanFrame(@NonNull final Text recognizedText) {
         updateScanFrameRect();
+        if (scanFrameRect.isEmpty()) {
+            return List.of();
+        }
 
         final List<Text.TextBlock> blocks = new ArrayList<>(recognizedText.getTextBlocks());
         blocks.sort(Comparator.comparingInt(block -> {
@@ -294,7 +382,7 @@ public class AddressScannerActivity extends AppCompatActivity {
             return box != null ? box.top : Integer.MAX_VALUE;
         }));
 
-        final List<GermanAddressExtractor.TextLineInput> result = new ArrayList<>();
+        final List<String> result = new ArrayList<>();
         for (final Text.TextBlock block : blocks) {
             final List<Text.Line> lines = new ArrayList<>(block.getLines());
             lines.sort(Comparator.comparingInt(line -> {
@@ -303,11 +391,9 @@ public class AddressScannerActivity extends AppCompatActivity {
             }));
             for (final Text.Line line : lines) {
                 final Rect box = line.getBoundingBox();
-                final boolean insideFocus = box != null
-                        && !scanFrameRect.isEmpty()
-                        && Rect.intersects(scanFrameRect, box);
-                final float height = box != null ? box.height() : 0f;
-                result.add(new GermanAddressExtractor.TextLineInput(line.getText(), insideFocus, height));
+                if (box != null && scanFrameRect.contains(box.centerX(), box.centerY())) {
+                    result.add(line.getText());
+                }
             }
         }
         return result;

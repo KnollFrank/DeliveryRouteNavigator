@@ -3,10 +3,12 @@ package de.deliveryroutenavigator.organicmaps.places.search;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 
+import java.util.Objects;
+
 /**
- * Stabilizes live OCR address detections across consecutive camera frames so that
- * a complete address is only auto-confirmed once it has been read consistently,
- * while tolerating a single dropped/blurry frame during autofocus.
+ * Stabilizes live OCR + ML Kit address detections across consecutive camera frames so that
+ * an address is only auto-confirmed once it has been read consistently, while tolerating
+ * brief autofocus flicker.
  */
 final class AddressScanStabilizer {
 
@@ -15,9 +17,9 @@ final class AddressScanStabilizer {
 
     private final int requiredHits;
     @Nullable
-    private GermanAddressExtractor.ExtractedAddress lastDisplayCandidate;
+    private String lastDisplayCandidate;
     @Nullable
-    private String activeCompleteKey;
+    private String activeKey;
     private int stableHitCount;
     private int consecutiveMisses;
 
@@ -30,13 +32,13 @@ final class AddressScanStabilizer {
     }
 
     record Update(
-            @Nullable GermanAddressExtractor.ExtractedAddress displayCandidate,
-            @Nullable GermanAddressExtractor.ExtractedAddress confirmedAddress) {
+            @Nullable String displayCandidate,
+            @Nullable String confirmedAddress) {
     }
 
     @NonNull
-    Update onFrameResult(@Nullable final GermanAddressExtractor.ExtractedAddress detected) {
-        if (detected == null) {
+    Update onFrameResult(@Nullable final String detectedAddress) {
+        if (detectedAddress == null || detectedAddress.isBlank()) {
             consecutiveMisses++;
             if (consecutiveMisses > MAX_CONSECUTIVE_MISSES) {
                 reset();
@@ -45,30 +47,23 @@ final class AddressScanStabilizer {
         }
 
         consecutiveMisses = 0;
-        lastDisplayCandidate = detected;
+        lastDisplayCandidate = detectedAddress;
 
-        if (!detected.isComplete()) {
-            activeCompleteKey = null;
-            stableHitCount = 0;
-            return new Update(lastDisplayCandidate, null);
-        }
-
-        final String key = detected.normalizedKey();
-        if (key.equals(activeCompleteKey)) {
+        final String key = MlKitAddressExtractor.normalizedKey(detectedAddress);
+        if (Objects.equals(key, activeKey)) {
             stableHitCount++;
         } else {
-            activeCompleteKey = key;
+            activeKey = key;
             stableHitCount = 1;
         }
 
-        final GermanAddressExtractor.ExtractedAddress confirmed =
-                stableHitCount >= requiredHits ? detected : null;
+        final String confirmed = stableHitCount >= requiredHits ? detectedAddress : null;
         return new Update(lastDisplayCandidate, confirmed);
     }
 
     void reset() {
         lastDisplayCandidate = null;
-        activeCompleteKey = null;
+        activeKey = null;
         stableHitCount = 0;
         consecutiveMisses = 0;
     }

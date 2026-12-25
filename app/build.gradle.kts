@@ -63,6 +63,7 @@ dependencies {
     implementation(libs.camera.mlkit.vision)
     implementation(libs.concurrent.futures)
     implementation(libs.mlkit.text.recognition)
+    implementation(libs.mlkit.entity.extraction)
 
     annotationProcessor(libs.room.compiler)
 

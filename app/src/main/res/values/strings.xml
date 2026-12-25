@@ -141,7 +141,9 @@
     <string name="scanner_close">Scanner schließen</string>
     <string name="scanner_torch_on">Taschenlampe ausschalten</string>
     <string name="scanner_torch_off">Taschenlampe einschalten</string>
-    <string name="scanner_hint">Kamera auf die Adresse richten</string>
+    <string name="scanner_hint">Adresse im Rahmen ausrichten</string>
+    <string name="scanner_model_downloading">Adressmodell wird geladen…</string>
+    <string name="scanner_model_download_failed">Adressmodell konnte nicht geladen werden. Tippen zum Wiederholen.</string>
     <string name="scanner_detected_label">Erkannte Adresse</string>
     <string name="scanner_apply">Übernehmen</string>
     <string name="scanner_permission_title">Kamerazugriff erforderlich</string>
