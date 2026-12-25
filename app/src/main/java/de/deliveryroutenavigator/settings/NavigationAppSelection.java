@@ -10,12 +10,14 @@ public record NavigationAppSelection(
         @Nullable String packageName,
         @Nullable String label) {
 
+    private static final String LEGACY_GOOGLE_MAPS_KEY = "google_maps";
+    private static final String LEGACY_OTHER_KEY = "other";
     public static final String GOOGLE_MAPS_PACKAGE = "com.google.android.apps.maps";
+    public static final String GOOGLE_MAPS_DISPLAY_NAME = "Google Maps";
 
     public enum Type {
         DELIVERY_ROUTE_NAVIGATOR("delivery_route_navigator"),
-        GOOGLE_MAPS("google_maps"),
-        OTHER("other");
+        EXTERNAL("external");
 
         private final String storageKey;
 
@@ -30,12 +32,13 @@ public record NavigationAppSelection(
 
         @NonNull
         public static Type fromStorageKey(@Nullable final String storageKey) {
-            if (storageKey != null) {
-                for (final Type type : values()) {
-                    if (type.storageKey.equals(storageKey)) {
-                        return type;
-                    }
-                }
+            if (storageKey == null) {
+                return DELIVERY_ROUTE_NAVIGATOR;
+            }
+            if (EXTERNAL.storageKey.equals(storageKey)
+                    || LEGACY_OTHER_KEY.equals(storageKey)
+                    || LEGACY_GOOGLE_MAPS_KEY.equals(storageKey)) {
+                return EXTERNAL;
             }
             return DELIVERY_ROUTE_NAVIGATOR;
         }
@@ -46,14 +49,11 @@ public record NavigationAppSelection(
         if (type == Type.DELIVERY_ROUTE_NAVIGATOR) {
             packageName = null;
             label = null;
-        } else if (type == Type.GOOGLE_MAPS) {
-            packageName = GOOGLE_MAPS_PACKAGE;
-            label = null;
         } else {
             packageName = trimToNull(packageName);
             label = trimToNull(label);
             if (packageName == null) {
-                throw new IllegalArgumentException("packageName must not be null or blank for OTHER");
+                throw new IllegalArgumentException("packageName must not be null or blank for EXTERNAL");
             }
         }
     }
@@ -64,34 +64,30 @@ public record NavigationAppSelection(
     }
 
     @NonNull
-    public static NavigationAppSelection googleMaps() {
-        return new NavigationAppSelection(Type.GOOGLE_MAPS, GOOGLE_MAPS_PACKAGE, null);
-    }
-
-    @NonNull
-    public static NavigationAppSelection other(@NonNull final String packageName, @Nullable final String label) {
-        return new NavigationAppSelection(Type.OTHER, packageName, label);
+    public static NavigationAppSelection external(@NonNull final String packageName, @Nullable final String label) {
+        return new NavigationAppSelection(Type.EXTERNAL, packageName, label);
     }
 
     @NonNull
     public static NavigationAppSelection fromStorage(@Nullable final String typeKey,
                                                      @Nullable final String packageName,
                                                      @Nullable final String label) {
+        if (LEGACY_GOOGLE_MAPS_KEY.equals(typeKey)) {
+            final String cleanPackage = trimToNull(packageName);
+            final String cleanLabel = trimToNull(label);
+            return external(
+                    cleanPackage != null ? cleanPackage : GOOGLE_MAPS_PACKAGE,
+                    cleanLabel != null ? cleanLabel : GOOGLE_MAPS_DISPLAY_NAME);
+        }
         final Type type = Type.fromStorageKey(typeKey);
-        return switch (type) {
-            case DELIVERY_ROUTE_NAVIGATOR -> internal();
-            case GOOGLE_MAPS -> googleMaps();
-            case OTHER -> {
-                final String cleanPackage = trimToNull(packageName);
-                if (cleanPackage == null) {
-                    yield internal();
-                }
-                if (GOOGLE_MAPS_PACKAGE.equals(cleanPackage)) {
-                    yield googleMaps();
-                }
-                yield other(cleanPackage, label);
-            }
-        };
+        if (type == Type.DELIVERY_ROUTE_NAVIGATOR) {
+            return internal();
+        }
+        final String cleanPackage = trimToNull(packageName);
+        if (cleanPackage == null) {
+            return internal();
+        }
+        return external(cleanPackage, label);
     }
 
     public boolean isInternal() {

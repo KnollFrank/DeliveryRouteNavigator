@@ -29,7 +29,7 @@ public final class InstalledNavigationAppsResolver {
     }
 
     @NonNull
-    public static List<InstalledNavigationApp> getOtherNavigationApps(@NonNull final Context context) {
+    public static List<InstalledNavigationApp> getInstalledNavigationApps(@NonNull final Context context) {
         final PackageManager packageManager = context.getPackageManager();
         final String selfPackage = context.getPackageName();
         final Map<String, InstalledNavigationApp> appsByPackage = new LinkedHashMap<>();
@@ -53,32 +53,31 @@ public final class InstalledNavigationAppsResolver {
     @NonNull
     public static String resolveDisplayLabel(@NonNull final Context context,
                                              @NonNull final NavigationAppSelection selection) {
-        return switch (selection.type()) {
-            case DELIVERY_ROUTE_NAVIGATOR ->
-                    context.getString(R.string.settings_navigation_app_internal);
-            case GOOGLE_MAPS ->
-                    context.getString(R.string.settings_navigation_app_google_maps);
-            case OTHER -> resolveOtherAppLabel(context, selection);
-        };
-    }
-
-    @NonNull
-    private static String resolveOtherAppLabel(@NonNull final Context context,
-                                               @NonNull final NavigationAppSelection selection) {
+        if (selection.isInternal()) {
+            return context.getString(R.string.settings_navigation_app_internal);
+        }
         final String packageName = selection.packageName();
         if (packageName != null) {
             final String installedLabel = loadAppLabel(context.getPackageManager(), packageName);
             if (installedLabel != null && !installedLabel.isEmpty()) {
-                return installedLabel;
+                return normalizeDisplayLabel(packageName, installedLabel);
             }
         }
         if (selection.label() != null && !selection.label().isEmpty()) {
-            return selection.label();
+            return normalizeDisplayLabel(packageName, selection.label());
         }
         if (packageName != null) {
-            return packageName;
+            return normalizeDisplayLabel(packageName, packageName);
         }
-        return context.getString(R.string.settings_navigation_app_other);
+        return context.getString(R.string.settings_navigation_app_internal);
+    }
+
+    @NonNull
+    static String normalizeDisplayLabel(@Nullable final String packageName, @NonNull final String rawLabel) {
+        if (NavigationAppSelection.GOOGLE_MAPS_PACKAGE.equals(packageName)) {
+            return NavigationAppSelection.GOOGLE_MAPS_DISPLAY_NAME;
+        }
+        return rawLabel;
     }
 
     private static void collectAppsForUri(@NonNull final PackageManager packageManager,
@@ -97,7 +96,6 @@ public final class InstalledNavigationAppsResolver {
                     || packageName.isEmpty()
                     || selfPackage.equals(packageName)
                     || ANDROID_SYSTEM_PACKAGE.equals(packageName)
-                    || NavigationAppSelection.GOOGLE_MAPS_PACKAGE.equals(packageName)
                     || appsByPackage.containsKey(packageName)) {
                 continue;
             }
@@ -129,13 +127,13 @@ public final class InstalledNavigationAppsResolver {
                                        @NonNull final String packageName) {
         final String appLabel = loadAppLabel(packageManager, packageName);
         if (appLabel != null && !appLabel.isEmpty()) {
-            return appLabel;
+            return normalizeDisplayLabel(packageName, appLabel);
         }
         final String activityLabel = resolveInfo.loadLabel(packageManager).toString().trim();
         if (!activityLabel.isEmpty()) {
-            return activityLabel;
+            return normalizeDisplayLabel(packageName, activityLabel);
         }
-        return packageName;
+        return normalizeDisplayLabel(packageName, packageName);
     }
 
     @Nullable

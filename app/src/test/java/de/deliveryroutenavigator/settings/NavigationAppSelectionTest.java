@@ -22,21 +22,12 @@ public class NavigationAppSelectionTest {
     }
 
     @Test
-    public void googleMapsSelection_targetsGoogleMapsPackage() {
-        final NavigationAppSelection selection = NavigationAppSelection.googleMaps();
-
-        assertEquals(NavigationAppSelection.Type.GOOGLE_MAPS, selection.type());
-        assertFalse(selection.isInternal());
-        assertTrue(selection.isExternal());
-        assertEquals(NavigationAppSelection.GOOGLE_MAPS_PACKAGE, selection.targetPackageName());
-    }
-
-    @Test
-    public void otherSelection_preservesPackageAndLabel() {
+    public void externalSelection_preservesPackageAndLabel() {
         final NavigationAppSelection selection =
-                NavigationAppSelection.other(" net.osmand.plus ", " OsmAnd+ ");
+                NavigationAppSelection.external(" net.osmand.plus ", " OsmAnd+ ");
 
-        assertEquals(NavigationAppSelection.Type.OTHER, selection.type());
+        assertEquals(NavigationAppSelection.Type.EXTERNAL, selection.type());
+        assertFalse(selection.isInternal());
         assertTrue(selection.isExternal());
         assertEquals("net.osmand.plus", selection.packageName());
         assertEquals("net.osmand.plus", selection.targetPackageName());
@@ -44,12 +35,12 @@ public class NavigationAppSelectionTest {
     }
 
     @Test(expected = IllegalArgumentException.class)
-    public void otherSelection_rejectsBlankPackageName() {
-        NavigationAppSelection.other("   ", "App");
+    public void externalSelection_rejectsBlankPackageName() {
+        NavigationAppSelection.external("   ", "App");
     }
 
     @Test
-    public void fromStorage_roundTripsAllTypesAndFallsBackSafely() {
+    public void fromStorage_roundTripsAllTypesAndSupportsLegacyKeys() {
         assertEquals(
                 NavigationAppSelection.internal(),
                 NavigationAppSelection.fromStorage(null, null, null));
@@ -59,22 +50,18 @@ public class NavigationAppSelectionTest {
         assertEquals(
                 NavigationAppSelection.internal(),
                 NavigationAppSelection.fromStorage(
-                        NavigationAppSelection.Type.OTHER.storageKey(), null, "Missing"));
+                        NavigationAppSelection.Type.EXTERNAL.storageKey(), null, "Missing"));
         assertEquals(
-                NavigationAppSelection.googleMaps(),
+                NavigationAppSelection.external("com.waze", "Waze"),
                 NavigationAppSelection.fromStorage(
-                        NavigationAppSelection.Type.GOOGLE_MAPS.storageKey(), null, null));
-        assertEquals(
-                NavigationAppSelection.googleMaps(),
-                NavigationAppSelection.fromStorage(
-                        NavigationAppSelection.Type.OTHER.storageKey(),
-                        NavigationAppSelection.GOOGLE_MAPS_PACKAGE,
-                        "Google Maps"));
-        assertEquals(
-                NavigationAppSelection.other("com.waze", "Waze"),
-                NavigationAppSelection.fromStorage(
-                        NavigationAppSelection.Type.OTHER.storageKey(),
+                        NavigationAppSelection.Type.EXTERNAL.storageKey(),
                         "com.waze",
                         "Waze"));
+        assertEquals(
+                NavigationAppSelection.external("com.google.android.apps.maps", "Google Maps"),
+                NavigationAppSelection.fromStorage("google_maps", null, null));
+        assertEquals(
+                NavigationAppSelection.external("net.osmand.plus", "OsmAnd+"),
+                NavigationAppSelection.fromStorage("other", "net.osmand.plus", "OsmAnd+"));
     }
 }

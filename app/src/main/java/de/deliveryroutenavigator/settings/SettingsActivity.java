@@ -15,6 +15,7 @@ import androidx.core.view.WindowInsetsCompat;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 
 import java.util.List;
+import java.util.Objects;
 
 import de.deliveryroutenavigator.R;
 import de.deliveryroutenavigator.databinding.ActivitySettingsBinding;
@@ -22,8 +23,6 @@ import de.deliveryroutenavigator.databinding.ActivitySettingsBinding;
 public class SettingsActivity extends AppCompatActivity {
 
     private static final int OPTION_INTERNAL = 0;
-    private static final int OPTION_GOOGLE_MAPS = 1;
-    private static final int OPTION_OTHER = 2;
 
     private ActivitySettingsBinding binding;
     private SettingsPreferences settingsPreferences;
@@ -75,76 +74,32 @@ public class SettingsActivity extends AppCompatActivity {
 
     private void showNavigationAppDialog() {
         final NavigationAppSelection currentSelection = settingsPreferences.getSingleStopNavigationApp();
-        final String otherLabel =
-                currentSelection.type() == NavigationAppSelection.Type.OTHER
-                        ? getString(
-                                R.string.settings_navigation_app_other_selected,
-                                InstalledNavigationAppsResolver.resolveDisplayLabel(this, currentSelection))
-                        : getString(R.string.settings_navigation_app_other);
-
-        final CharSequence[] options = new CharSequence[]{
-                getString(R.string.settings_navigation_app_internal),
-                getString(R.string.settings_navigation_app_google_maps),
-                otherLabel
-        };
-
-        final int checkedItem = switch (currentSelection.type()) {
-            case DELIVERY_ROUTE_NAVIGATOR -> OPTION_INTERNAL;
-            case GOOGLE_MAPS -> OPTION_GOOGLE_MAPS;
-            case OTHER -> OPTION_OTHER;
-        };
-
-        new MaterialAlertDialogBuilder(this)
-                .setTitle(R.string.settings_navigation_app)
-                .setSingleChoiceItems(options, checkedItem, (dialog, which) -> {
-                    dialog.dismiss();
-                    switch (which) {
-                        case OPTION_INTERNAL -> {
-                            settingsPreferences.setSingleStopNavigationApp(NavigationAppSelection.internal());
-                            updateNavigationAppSummary();
-                        }
-                        case OPTION_GOOGLE_MAPS -> {
-                            settingsPreferences.setSingleStopNavigationApp(NavigationAppSelection.googleMaps());
-                            updateNavigationAppSummary();
-                        }
-                        case OPTION_OTHER -> showOtherNavigationAppsDialog(currentSelection);
-                        default -> {
-                        }
-                    }
-                })
-                .setNegativeButton(R.string.cancel, null)
-                .show();
-    }
-
-    private void showOtherNavigationAppsDialog(@NonNull final NavigationAppSelection currentSelection) {
         final List<InstalledNavigationApp> installedApps =
-                InstalledNavigationAppsResolver.getOtherNavigationApps(this);
-        if (installedApps.isEmpty()) {
-            new MaterialAlertDialogBuilder(this)
-                    .setTitle(R.string.settings_navigation_app_other_title)
-                    .setMessage(R.string.settings_navigation_app_other_empty)
-                    .setPositiveButton(R.string.ok, null)
-                    .show();
-            return;
-        }
+                InstalledNavigationAppsResolver.getInstalledNavigationApps(this);
 
-        final CharSequence[] labels = new CharSequence[installedApps.size()];
-        int checkedItem = -1;
+        final CharSequence[] options = new CharSequence[installedApps.size() + 1];
+        options[OPTION_INTERNAL] = getString(R.string.settings_navigation_app_internal);
+
+        int checkedItem = currentSelection.isInternal() ? OPTION_INTERNAL : -1;
         for (int i = 0; i < installedApps.size(); i++) {
             final InstalledNavigationApp app = installedApps.get(i);
-            labels[i] = app.label();
-            if (currentSelection.type() == NavigationAppSelection.Type.OTHER
-                    && app.packageName().equals(currentSelection.packageName())) {
-                checkedItem = i;
+            options[i + 1] = app.label();
+            if (currentSelection.isExternal()
+                    && Objects.equals(app.packageName(), currentSelection.packageName())) {
+                checkedItem = i + 1;
             }
         }
 
         new MaterialAlertDialogBuilder(this)
-                .setTitle(R.string.settings_navigation_app_other_title)
-                .setSingleChoiceItems(labels, checkedItem, (dialog, which) -> {
-                    final InstalledNavigationApp selectedApp = installedApps.get(which);
-                    settingsPreferences.setSingleStopNavigationApp(
-                            NavigationAppSelection.other(selectedApp.packageName(), selectedApp.label()));
+                .setTitle(R.string.settings_navigation_app)
+                .setSingleChoiceItems(options, checkedItem, (dialog, which) -> {
+                    if (which == OPTION_INTERNAL) {
+                        settingsPreferences.setSingleStopNavigationApp(NavigationAppSelection.internal());
+                    } else {
+                        final InstalledNavigationApp selectedApp = installedApps.get(which - 1);
+                        settingsPreferences.setSingleStopNavigationApp(
+                                NavigationAppSelection.external(selectedApp.packageName(), selectedApp.label()));
+                    }
                     updateNavigationAppSummary();
                     dialog.dismiss();
                 })

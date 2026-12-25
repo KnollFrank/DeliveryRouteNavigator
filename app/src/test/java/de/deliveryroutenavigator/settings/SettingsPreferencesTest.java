@@ -22,13 +22,15 @@ public class SettingsPreferencesTest {
     }
 
     @Test
-    public void persistsAndSwitchesBetweenInternalGoogleMapsAndOther() {
+    public void persistsAndSwitchesBetweenInternalAndExternalApps() {
         final SettingsPreferences preferences = new SettingsPreferences(new InMemorySharedPreferences());
 
-        preferences.setSingleStopNavigationApp(NavigationAppSelection.googleMaps());
-        assertEquals(NavigationAppSelection.googleMaps(), preferences.getSingleStopNavigationApp());
+        final NavigationAppSelection googleMaps =
+                NavigationAppSelection.external("com.google.android.apps.maps", "Google Maps");
+        preferences.setSingleStopNavigationApp(googleMaps);
+        assertEquals(googleMaps, preferences.getSingleStopNavigationApp());
 
-        final NavigationAppSelection waze = NavigationAppSelection.other("com.waze", "Waze");
+        final NavigationAppSelection waze = NavigationAppSelection.external("com.waze", "Waze");
         preferences.setSingleStopNavigationApp(waze);
         assertEquals(waze, preferences.getSingleStopNavigationApp());
 
