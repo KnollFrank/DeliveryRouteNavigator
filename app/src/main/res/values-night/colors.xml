@@ -7,4 +7,6 @@
     <color name="delivery_status_delivered">#FF66BB6A</color>
     <color name="delivery_status_not_delivered">#FFEF5350</color>
     <color name="manage_route_background">#FF2B2F34</color>
+    <color name="floating_nav_arrow_background">#D92B2F34</color>
+    <color name="floating_nav_arrow_stroke">#33FFFFFF</color>
 </resources>

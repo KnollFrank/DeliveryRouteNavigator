@@ -39,12 +39,10 @@ class FragmentPlacesNavigator implements PlacesNavigator {
         }
         final Fragment currentFragment = fragmentManager.findFragmentById(containerId);
         if (currentFragment instanceof final StopDetailFragment stopDetailFragment) {
-            if (stopDetailFragment.isShowingStop(stopIndex)) {
-                return;
+            if (!stopDetailFragment.isShowingStop(stopIndex)) {
+                stopDetailFragment.selectStop(stopIndex);
             }
-            if (fragmentManager.getBackStackEntryCount() > 0) {
-                fragmentManager.popBackStack();
-            }
+            return;
         }
         fragmentManager
                 .beginTransaction()

@@ -8,6 +8,7 @@ appcompat = "1.8.0"
 material = "1.14.0"
 activityKtx = "1.13.0"
 constraintlayout = "2.2.2"
+viewpager2 = "1.1.0"
 desugarJdkLibs = "2.1.5"
 jsprit = "2.0.0"
 organicmapsSdkVersion = "0.0.0-sdk-check"
@@ -28,6 +29,7 @@ appcompat = { group = "androidx.appcompat", name = "appcompat", version.ref = "a
 material = { group = "com.google.android.material", name = "material", version.ref = "material" }
 activity-ktx = { group = "androidx.activity", name = "activity-ktx", version.ref = "activityKtx" }
 constraintlayout = { group = "androidx.constraintlayout", name = "constraintlayout", version.ref = "constraintlayout" }
+viewpager2 = { group = "androidx.viewpager2", name = "viewpager2", version.ref = "viewpager2" }
 desugar-jdk-libs = { group = "com.android.tools", name = "desugar_jdk_libs_nio", version.ref = "desugarJdkLibs" }
 organicmaps-sdk = { module = "app.organicmaps.sdk:sdk", version.ref = "organicmapsSdkVersion" }
 organicmaps-world = { module = "app.organicmaps.sdk:maps-world", version.ref = "organicmapsSdkVersion" }

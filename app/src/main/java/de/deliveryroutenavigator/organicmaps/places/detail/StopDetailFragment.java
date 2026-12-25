@@ -1,34 +1,23 @@
 package de.deliveryroutenavigator.organicmaps.places.detail;
 
-import android.content.Context;
-import android.content.res.ColorStateList;
-import android.graphics.Color;
 import android.os.Bundle;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
 
-import androidx.annotation.ColorRes;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
-import androidx.core.content.ContextCompat;
-import androidx.core.widget.ImageViewCompat;
 import androidx.fragment.app.Fragment;
+import androidx.viewpager2.widget.MarginPageTransformer;
+import androidx.viewpager2.widget.ViewPager2;
 
-import com.google.android.material.button.MaterialButton;
-import com.google.android.material.color.MaterialColors;
-
-import java.util.Locale;
-
-import app.organicmaps.sdk.Framework;
 import app.organicmaps.sdk.Map;
-import app.organicmaps.sdk.bookmarks.data.MapObject;
-import de.deliveryroutenavigator.R;
+import app.organicmaps.sdk.routing.RoutingController;
 import de.deliveryroutenavigator.common.PixelConverter;
 import de.deliveryroutenavigator.databinding.FragmentStopDetailBinding;
 import de.deliveryroutenavigator.organicmaps.places.navigation.PlacesNavigatorProvider;
-import de.deliveryroutenavigator.organicmaps.places.overview.StopIndexFormatter;
 import de.deliveryroutenavigator.organicmaps.routing.DeliveryStatus;
+import de.deliveryroutenavigator.organicmaps.routing.MapZoomHost;
 import de.deliveryroutenavigator.organicmaps.routing.NavigationHost;
 import de.deliveryroutenavigator.organicmaps.routing.Route;
 import de.deliveryroutenavigator.organicmaps.routing.RoutingStateViewModel;
@@ -40,16 +29,20 @@ import de.deliveryroutenavigator.settings.SettingsPreferences;
 public class StopDetailFragment extends Fragment {
 
     private static final String ARG_STOP_INDEX = "arg_stop_index";
+    private static final String STATE_CURRENT_STOP_INDEX = "state_current_stop_index";
+    private static final int PAGE_MARGIN_DP = 12;
 
     private FragmentStopDetailBinding binding;
+    private StopDetailPagerAdapter pagerAdapter;
+    @Nullable
+    private ViewPager2.OnPageChangeCallback pageChangeCallback;
     @Nullable
     private Route currentRoute;
     @Nullable
     private SingleStopNavigationSession singleStopNavigationSession;
-    @Nullable
-    private MapObject lastResolvedMapObject;
-    @NonNull
-    private String cachedResolvedAddress = "";
+    private int currentStopIndex = StopDetailNavigation.NO_STOP_INDEX;
+    private int suppressedSideEffectStopIndex = StopDetailNavigation.NO_STOP_INDEX;
+    private boolean initialPageApplied;
     private boolean removingStop;
 
     public static StopDetailFragment newInstance(final int stopIndex) {
@@ -59,6 +52,15 @@ public class StopDetailFragment extends Fragment {
         final StopDetailFragment fragment = new StopDetailFragment();
         fragment.setArguments(args);
         return fragment;
+    }
+
+    @Override
+    public void onCreate(@Nullable final Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+        currentStopIndex =
+                savedInstanceState != null
+                        ? savedInstanceState.getInt(STATE_CURRENT_STOP_INDEX, getInitialStopIndex())
+                        : getInitialStopIndex();
     }
 
     @Nullable
@@ -73,32 +75,67 @@ public class StopDetailFragment extends Fragment {
     @Override
     public void onViewCreated(@NonNull final View view, @Nullable final Bundle savedInstanceState) {
         super.onViewCreated(view, savedInstanceState);
-        final int stopIndex = getStopIndex();
         final RoutingStateViewModel routingViewModel = RoutingStateViewModel.of(requireActivity());
 
-        binding.btnBack.setOnClickListener(_view -> {
-            if (requireActivity() instanceof final NavigationHost host) {
-                host.cancelPendingStopNavigation();
-            }
-            PlacesNavigatorProvider.getPlacesNavigator(this).goBack();
-        });
-        binding.btnNavigateToStop.setOnClickListener(_view -> {
-            if (requireActivity() instanceof final NavigationHost host) {
-                host.startNavigationToStop(stopIndex);
-            }
-        });
-        binding.btnSimulateToStop.setOnClickListener(_view -> {
-            if (requireActivity() instanceof final NavigationHost host) {
-                host.startSimulatedNavigationToStop(stopIndex);
-            }
-        });
-        binding.btnDelivered.setOnClickListener(
-                _view -> routingViewModel.updateStopDeliveryStatus(stopIndex, DeliveryStatus.DELIVERED));
-        binding.btnNotDelivered.setOnClickListener(
-                _view -> routingViewModel.updateStopDeliveryStatus(stopIndex, DeliveryStatus.NOT_DELIVERED));
-        binding.btnPending.setOnClickListener(
-                _view -> routingViewModel.updateStopDeliveryStatus(stopIndex, DeliveryStatus.PENDING));
-        binding.btnRemoveStop.setOnClickListener(_view -> removeStop(stopIndex, routingViewModel));
+        pagerAdapter =
+                new StopDetailPagerAdapter(
+                        new StopDetailPagerAdapter.StopDetailListener() {
+
+                            @Override
+                            public void onBackClicked() {
+                                if (requireActivity() instanceof final NavigationHost host) {
+                                    host.cancelPendingStopNavigation();
+                                }
+                                PlacesNavigatorProvider.getPlacesNavigator(StopDetailFragment.this).goBack();
+                            }
+
+                            @Override
+                            public void onNavigateClicked(final int stopIndex) {
+                                if (requireActivity() instanceof final NavigationHost host) {
+                                    host.startNavigationToStop(stopIndex);
+                                }
+                            }
+
+                            @Override
+                            public void onSimulateClicked(final int stopIndex) {
+                                if (requireActivity() instanceof final NavigationHost host) {
+                                    host.startSimulatedNavigationToStop(stopIndex);
+                                }
+                            }
+
+                            @Override
+                            public void onDeliveryStatusSelected(
+                                    final int stopIndex,
+                                    @NonNull final DeliveryStatus status) {
+                                routingViewModel.updateStopDeliveryStatus(stopIndex, status);
+                            }
+
+                            @Override
+                            public void onRemoveStopClicked(final int stopIndex) {
+                                removeStop(stopIndex, routingViewModel);
+                            }
+                        });
+
+        final int pageMarginPx =
+                PixelConverter.of(getResources().getDisplayMetrics()).dpToPx(PAGE_MARGIN_DP);
+        binding.stopViewPager.setAdapter(pagerAdapter);
+        binding.stopViewPager.setPageTransformer(new MarginPageTransformer(pageMarginPx));
+        pageChangeCallback =
+                new ViewPager2.OnPageChangeCallback() {
+
+                    @Override
+                    public void onPageSelected(final int position) {
+                        handlePageSelected(position);
+                    }
+                };
+        binding.stopViewPager.registerOnPageChangeCallback(pageChangeCallback);
+
+        binding.btnPreviousStop.setOnClickListener(
+                _view -> navigateToAdjacentStop(
+                        StopDetailNavigation.previousStopIndex(currentStopIndex, currentRouteStopCount())));
+        binding.btnNextStop.setOnClickListener(
+                _view -> navigateToAdjacentStop(
+                        StopDetailNavigation.nextStopIndex(currentStopIndex, currentRouteStopCount())));
 
         routingViewModel
                 .getCurrentRouteLiveData()
@@ -108,12 +145,27 @@ public class StopDetailFragment extends Fragment {
                             if (route == null || removingStop) {
                                 return;
                             }
-                            if (stopIndex < 0 || stopIndex >= route.stops().size()) {
+                            final int stopCount = route.stops().size();
+                            if (stopCount == 0
+                                    || (!initialPageApplied
+                                            && (currentStopIndex < 0 || currentStopIndex >= stopCount))) {
                                 PlacesNavigatorProvider.getPlacesNavigator(this).goBack();
                                 return;
                             }
                             currentRoute = route;
-                            bindStop(route, stopIndex);
+                            final int targetIndex =
+                                    StopDetailNavigation.clampStopIndex(currentStopIndex, stopCount);
+                            final boolean needsPositionSync =
+                                    !initialPageApplied
+                                            || targetIndex != currentStopIndex
+                                            || binding.stopViewPager.getCurrentItem() != targetIndex;
+                            currentStopIndex = targetIndex;
+                            syncPagerState();
+                            if (needsPositionSync) {
+                                initialPageApplied = true;
+                                setPagerCurrentItemWithoutSideEffects(currentStopIndex, false);
+                            }
+                            updateFloatingArrows();
                         });
 
         routingViewModel
@@ -123,26 +175,38 @@ public class StopDetailFragment extends Fragment {
                         session -> {
                             singleStopNavigationSession = session;
                             if (!removingStop) {
-                                updateNavigationActions(stopIndex);
+                                syncPagerState();
                             }
                         });
     }
 
     @Override
+    public void onSaveInstanceState(@NonNull final Bundle outState) {
+        super.onSaveInstanceState(outState);
+        outState.putInt(STATE_CURRENT_STOP_INDEX, currentStopIndex);
+    }
+
+    @Override
     public void onResume() {
         super.onResume();
-        updateNavigationActions(getStopIndex());
+        syncPagerState();
     }
 
     @Override
     public void onDestroyView() {
-        super.onDestroyView();
+        if (pageChangeCallback != null) {
+            binding.stopViewPager.unregisterOnPageChangeCallback(pageChangeCallback);
+            pageChangeCallback = null;
+        }
+        binding.stopViewPager.setAdapter(null);
+        pagerAdapter = null;
         binding = null;
         currentRoute = null;
         singleStopNavigationSession = null;
-        lastResolvedMapObject = null;
-        cachedResolvedAddress = "";
+        suppressedSideEffectStopIndex = StopDetailNavigation.NO_STOP_INDEX;
+        initialPageApplied = false;
         removingStop = false;
+        super.onDestroyView();
     }
 
     @Override
@@ -155,12 +219,110 @@ public class StopDetailFragment extends Fragment {
     }
 
     public boolean isShowingStop(final int stopIndex) {
-        final Bundle args = getArguments();
-        return args != null && args.getInt(ARG_STOP_INDEX, -1) == stopIndex;
+        final int activeStopIndex =
+                currentStopIndex != StopDetailNavigation.NO_STOP_INDEX
+                        ? currentStopIndex
+                        : getInitialStopIndex();
+        return activeStopIndex == stopIndex;
     }
 
-    private int getStopIndex() {
-        return requireArguments().getInt(ARG_STOP_INDEX, -1);
+    public void selectStop(final int stopIndex) {
+        if (removingStop) {
+            return;
+        }
+        if (binding == null || currentRoute == null) {
+            currentStopIndex = stopIndex;
+            final Bundle args = getArguments();
+            if (args != null) {
+                args.putInt(ARG_STOP_INDEX, stopIndex);
+            }
+            return;
+        }
+        final int stopCount = currentRoute.stops().size();
+        if (stopIndex < 0 || stopIndex >= stopCount) {
+            return;
+        }
+        if (stopIndex != currentStopIndex && getActivity() instanceof final NavigationHost host) {
+            host.cancelPendingStopNavigation();
+        }
+        setPagerCurrentItemWithoutSideEffects(stopIndex, true);
+        updateFloatingArrows();
+    }
+
+    private int getInitialStopIndex() {
+        final Bundle args = getArguments();
+        return args != null ? args.getInt(ARG_STOP_INDEX, StopDetailNavigation.NO_STOP_INDEX) : StopDetailNavigation.NO_STOP_INDEX;
+    }
+
+    private int currentRouteStopCount() {
+        return currentRoute != null ? currentRoute.stops().size() : 0;
+    }
+
+    private void syncPagerState() {
+        if (binding == null || pagerAdapter == null || currentRoute == null) {
+            return;
+        }
+        final boolean externalNavigationSelected =
+                SettingsPreferences.of(requireContext()).getSingleStopNavigationApp().isExternal();
+        pagerAdapter.updateState(currentRoute, singleStopNavigationSession, externalNavigationSelected);
+    }
+
+    private void navigateToAdjacentStop(final int targetStopIndex) {
+        if (binding == null
+                || removingStop
+                || targetStopIndex == StopDetailNavigation.NO_STOP_INDEX
+                || targetStopIndex >= currentRouteStopCount()) {
+            return;
+        }
+        binding.stopViewPager.setCurrentItem(targetStopIndex, true);
+    }
+
+    private void setPagerCurrentItemWithoutSideEffects(
+            final int targetStopIndex,
+            final boolean smoothScroll) {
+        currentStopIndex = targetStopIndex;
+        if (binding.stopViewPager.getCurrentItem() == targetStopIndex) {
+            suppressedSideEffectStopIndex = StopDetailNavigation.NO_STOP_INDEX;
+            return;
+        }
+        suppressedSideEffectStopIndex = targetStopIndex;
+        binding.stopViewPager.setCurrentItem(targetStopIndex, smoothScroll);
+    }
+
+    private void handlePageSelected(final int position) {
+        final boolean suppressSideEffects = position == suppressedSideEffectStopIndex;
+        suppressedSideEffectStopIndex = StopDetailNavigation.NO_STOP_INDEX;
+        final boolean stopChanged = position != currentStopIndex;
+        currentStopIndex = position;
+        updateFloatingArrows();
+        if (suppressSideEffects || !stopChanged || removingStop || !isAdded()) {
+            return;
+        }
+        if (getActivity() instanceof final NavigationHost host) {
+            host.cancelPendingStopNavigation();
+        }
+        if (currentRoute != null && position >= 0 && position < currentRoute.stops().size()) {
+            final Stop selectedStop = currentRoute.stops().get(position);
+            if (Map.isEngineCreated() && !RoutingController.get().isNavigating()) {
+                if (requireActivity() instanceof final MapZoomHost host) {
+                    host.zoomToStop(selectedStop);
+                } else {
+                    ZoomHelper.zoomToFitStop(selectedStop);
+                }
+            }
+        }
+    }
+
+    private void updateFloatingArrows() {
+        if (binding == null) {
+            return;
+        }
+        final int stopCount = currentRouteStopCount();
+        final boolean hasPrevious = StopDetailNavigation.hasPreviousStop(currentStopIndex, stopCount);
+        final boolean hasNext = StopDetailNavigation.hasNextStop(currentStopIndex, stopCount);
+
+        binding.btnPreviousStop.setVisibility(hasPrevious ? View.VISIBLE : View.GONE);
+        binding.btnNextStop.setVisibility(hasNext ? View.VISIBLE : View.GONE);
     }
 
     private void removeStop(final int stopIndex, @NonNull final RoutingStateViewModel routingViewModel) {
@@ -182,198 +344,5 @@ public class StopDetailFragment extends Fragment {
             ZoomHelper.zoomToFitRoute(updatedRoute);
         }
         PlacesNavigatorProvider.getPlacesNavigator(this).goBack();
-    }
-
-    private void bindStop(@NonNull final Route route, final int stopIndex) {
-        final Stop stop = route.stops().get(stopIndex);
-        bindHeader(route, stopIndex);
-        bindAddress(stop.mapObject());
-        bindDeliveryStatus(stop.deliveryStatus());
-        updateNavigationActions(stopIndex);
-    }
-
-    private void updateNavigationActions(final int stopIndex) {
-        if (binding == null
-                || currentRoute == null
-                || stopIndex < 0
-                || stopIndex >= currentRoute.stops().size()) {
-            return;
-        }
-        final Stop stop = currentRoute.stops().get(stopIndex);
-        if (currentRoute.isStartIndex(stopIndex) && stop.mapObject().isMyPosition()) {
-            binding.layoutNavigationActions.setVisibility(View.GONE);
-            return;
-        }
-        binding.layoutNavigationActions.setVisibility(View.VISIBLE);
-
-        final boolean externalNavigationSelected =
-                SettingsPreferences.of(requireContext()).getSingleStopNavigationApp().isExternal();
-        binding.btnSimulateToStop.setVisibility(externalNavigationSelected ? View.GONE : View.VISIBLE);
-        if (externalNavigationSelected) {
-            binding.btnNavigateToStop.setEnabled(true);
-            binding.btnNavigateToStop.setText(R.string.stop_detail_navigate);
-            return;
-        }
-
-        final SingleStopNavigationSession session = singleStopNavigationSession;
-        final boolean preparing = session != null && session.isPreparing();
-        final boolean navigatingThisStop =
-                session != null
-                        && session.isNavigating()
-                        && session.resolveStopIndex(currentRoute) == stopIndex;
-
-        binding.btnNavigateToStop.setEnabled(!preparing && !(navigatingThisStop && !session.simulated()));
-        binding.btnSimulateToStop.setEnabled(!preparing && !(navigatingThisStop && session.simulated()));
-        binding.btnNavigateToStop.setText(
-                preparing && !session.simulated()
-                        ? R.string.stop_detail_navigation_starting
-                        : R.string.stop_detail_navigate);
-        binding.btnSimulateToStop.setText(
-                preparing && session.simulated()
-                        ? R.string.stop_detail_navigation_starting
-                        : R.string.start_simulation);
-    }
-
-    private void bindHeader(@NonNull final Route route, final int stopIndex) {
-        binding.ivOriginMarker.setVisibility(View.GONE);
-        binding.ivDestinationMarker.setVisibility(View.GONE);
-        binding.tvIndexLetter.setVisibility(View.GONE);
-        if (route.isStartIndex(stopIndex)) {
-            binding.ivOriginMarker.setVisibility(View.VISIBLE);
-            binding.tvHeaderTitle.setText(R.string.stop_detail_title_start);
-            binding.btnRemoveStop.setText(R.string.stop_detail_remove_start);
-            return;
-        }
-        if (route.isEndIndex(stopIndex)) {
-            binding.ivDestinationMarker.setVisibility(View.VISIBLE);
-            binding.tvHeaderTitle.setText(R.string.stop_detail_title_end);
-            binding.btnRemoveStop.setText(R.string.stop_detail_remove_end);
-            return;
-        }
-        final int deliveryIndex = route.deliveryStopIndexForRouteStopIndex(stopIndex);
-        final String letter = StopIndexFormatter.getIndexLetter(Math.max(0, deliveryIndex));
-        binding.tvIndexLetter.setVisibility(View.VISIBLE);
-        binding.tvIndexLetter.setText(letter);
-        binding.tvHeaderTitle.setText(getString(R.string.stop_detail_title_stop, letter));
-        binding.btnRemoveStop.setText(R.string.stop_detail_remove_stop);
-    }
-
-    private void bindAddress(@NonNull final MapObject mapObject) {
-        final String resolvedAddress = resolveOfflineAddress(mapObject);
-        final StopAddressFormatter.FormattedStopAddress formatted =
-                StopAddressFormatter.format(
-                        mapObject.getTitle(),
-                        mapObject.getSubtitle(),
-                        mapObject.getAddress(),
-                        resolvedAddress);
-
-        final String primaryTitle = formatted.primaryTitle().isEmpty()
-                ? String.format(Locale.US, "%.5f, %.5f", mapObject.getLat(), mapObject.getLon())
-                : formatted.primaryTitle();
-        binding.tvStopTitle.setText(primaryTitle);
-
-        if (formatted.subtitle().isEmpty()) {
-            binding.tvStopSubtitle.setVisibility(View.GONE);
-        } else {
-            binding.tvStopSubtitle.setText(formatted.subtitle());
-            binding.tvStopSubtitle.setVisibility(View.VISIBLE);
-        }
-
-        if (formatted.detailedAddress().isEmpty()) {
-            binding.tvStopAddress.setVisibility(View.GONE);
-        } else {
-            binding.tvStopAddress.setText(formatted.detailedAddress());
-            binding.tvStopAddress.setVisibility(View.VISIBLE);
-        }
-    }
-
-    @NonNull
-    private String resolveOfflineAddress(@NonNull final MapObject mapObject) {
-        if (MapObject.same(lastResolvedMapObject, mapObject)) {
-            return cachedResolvedAddress;
-        }
-        lastResolvedMapObject = mapObject;
-        if (!Map.isEngineCreated()) {
-            cachedResolvedAddress = "";
-            return cachedResolvedAddress;
-        }
-        final String address = Framework.nativeGetAddress(mapObject.getLat(), mapObject.getLon());
-        cachedResolvedAddress = address != null ? address : "";
-        return cachedResolvedAddress;
-    }
-
-    private void bindDeliveryStatus(@NonNull final DeliveryStatus deliveryStatus) {
-        final Context context = requireContext();
-        switch (deliveryStatus) {
-            case PENDING -> {
-                binding.ivDeliveryStatus.setVisibility(View.GONE);
-                binding.tvDeliveryStatus.setText(R.string.delivery_status_pending);
-                binding.tvDeliveryStatus.setTextColor(
-                        MaterialColors.getColor(
-                                binding.tvDeliveryStatus,
-                                android.R.attr.textColorSecondary,
-                                ContextCompat.getColor(context, R.color.black)));
-            }
-            case DELIVERED -> {
-                final ColorStateList color =
-                        ContextCompat.getColorStateList(context, R.color.delivery_status_delivered);
-                binding.ivDeliveryStatus.setVisibility(View.VISIBLE);
-                binding.ivDeliveryStatus.setImageResource(R.drawable.ic_check_circle);
-                ImageViewCompat.setImageTintList(binding.ivDeliveryStatus, color);
-                binding.ivDeliveryStatus.setContentDescription(
-                        getString(R.string.delivery_status_delivered));
-                binding.tvDeliveryStatus.setText(R.string.delivery_status_delivered);
-                binding.tvDeliveryStatus.setTextColor(
-                        ContextCompat.getColor(context, R.color.delivery_status_delivered));
-            }
-            case NOT_DELIVERED -> {
-                final ColorStateList color =
-                        ContextCompat.getColorStateList(context, R.color.delivery_status_not_delivered);
-                binding.ivDeliveryStatus.setVisibility(View.VISIBLE);
-                binding.ivDeliveryStatus.setImageResource(R.drawable.ic_close_rounded);
-                ImageViewCompat.setImageTintList(binding.ivDeliveryStatus, color);
-                binding.ivDeliveryStatus.setContentDescription(
-                        getString(R.string.delivery_status_not_delivered));
-                binding.tvDeliveryStatus.setText(R.string.delivery_status_not_delivered);
-                binding.tvDeliveryStatus.setTextColor(
-                        ContextCompat.getColor(context, R.color.delivery_status_not_delivered));
-            }
-        }
-
-        styleStatusButton(
-                binding.btnDelivered,
-                deliveryStatus == DeliveryStatus.DELIVERED,
-                R.color.delivery_button_delivered,
-                R.color.delivery_status_delivered);
-        styleStatusButton(
-                binding.btnNotDelivered,
-                deliveryStatus == DeliveryStatus.NOT_DELIVERED,
-                R.color.delivery_button_not_delivered,
-                R.color.delivery_status_not_delivered);
-        binding.btnPending.setEnabled(deliveryStatus != DeliveryStatus.PENDING);
-    }
-
-    private void styleStatusButton(@NonNull final MaterialButton button,
-                                   final boolean selected,
-                                   @ColorRes final int filledBackgroundColorRes,
-                                   @ColorRes final int accentColorRes) {
-        final Context context = requireContext();
-        final int strokeWidthPx = PixelConverter.of(getResources().getDisplayMetrics()).dpToPx(1);
-        button.setSelected(selected);
-        if (selected) {
-            final ColorStateList white = ContextCompat.getColorStateList(context, R.color.white);
-            button.setBackgroundTintList(
-                    ContextCompat.getColorStateList(context, filledBackgroundColorRes));
-            button.setTextColor(white);
-            button.setIconTint(white);
-            button.setStrokeWidth(0);
-        } else {
-            final ColorStateList accent = ContextCompat.getColorStateList(context, accentColorRes);
-            button.setBackgroundTintList(ColorStateList.valueOf(Color.TRANSPARENT));
-            button.setTextColor(accent);
-            button.setIconTint(accent);
-            button.setStrokeColor(accent);
-            button.setStrokeWidth(strokeWidthPx);
-        }
     }
 }

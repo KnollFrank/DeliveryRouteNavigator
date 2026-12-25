@@ -58,6 +58,8 @@
     <string name="stop_detail_remove_start">Startstandort entfernen</string>
     <string name="stop_detail_remove_stop">Stopp entfernen</string>
     <string name="stop_detail_remove_end">Endstandort entfernen</string>
+    <string name="stop_detail_previous_stop">Vorheriger Stopp</string>
+    <string name="stop_detail_next_stop">Nächster Stopp</string>
     <string name="navigation_voice_on">Sprachausgabe deaktivieren</string>
     <string name="navigation_voice_off">Sprachausgabe aktivieren</string>
     <string name="navigation_voice_initializing">Sprachausgabe wird initialisiert</string>

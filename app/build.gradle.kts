@@ -52,6 +52,7 @@ dependencies {
     implementation(libs.activity.ktx)
     implementation(libs.appcompat)
     implementation(libs.constraintlayout)
+    implementation(libs.viewpager2)
     implementation(libs.material)
     implementation(libs.guava)
     implementation(libs.jsprit.core)
