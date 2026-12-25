@@ -56,6 +56,16 @@
             app:srcCompat="@drawable/ic_close_rounded"
             app:tint="?android:attr/textColorSecondary"
             tools:visibility="visible" />
+
+        <ImageButton
+            android:id="@+id/btn_scan_address"
+            android:layout_width="40dp"
+            android:layout_height="40dp"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:contentDescription="@string/search_scan_address"
+            android:scaleType="center"
+            app:srcCompat="@drawable/ic_document_scanner"
+            app:tint="?android:attr/textColorPrimary" />
     </LinearLayout>
 
     <com.google.android.material.progressindicator.LinearProgressIndicator

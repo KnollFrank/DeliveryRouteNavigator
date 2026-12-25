@@ -56,6 +56,13 @@ dependencies {
     implementation(libs.guava)
     implementation(libs.jsprit.core)
     implementation(libs.room.runtime)
+    implementation(libs.camera.core)
+    implementation(libs.camera.camera2)
+    implementation(libs.camera.lifecycle)
+    implementation(libs.camera.view)
+    implementation(libs.camera.mlkit.vision)
+    implementation(libs.concurrent.futures)
+    implementation(libs.mlkit.text.recognition)
 
     annotationProcessor(libs.room.compiler)
 

@@ -1,6 +1,8 @@
 package de.deliveryroutenavigator.organicmaps.places.search;
 
 import android.annotation.SuppressLint;
+import android.app.Activity;
+import android.content.Intent;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
@@ -12,6 +14,8 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.view.inputmethod.EditorInfo;
 
+import androidx.activity.result.ActivityResultLauncher;
+import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.fragment.app.Fragment;
@@ -39,6 +43,19 @@ public class SearchPlacesFragment extends Fragment {
     private Runnable searchRunnable;
     private final Handler searchHandler = new Handler(Looper.getMainLooper());
     private String activeQuery = "";
+
+    private final ActivityResultLauncher<Intent> scanAddressLauncher =
+            registerForActivityResult(
+                    new ActivityResultContracts.StartActivityForResult(),
+                    result -> {
+                        if (result.getResultCode() != Activity.RESULT_OK) {
+                            return;
+                        }
+                        final String scannedAddress = AddressScannerActivity.getScannedAddress(result.getData());
+                        if (!TextUtils.isEmpty(scannedAddress)) {
+                            applyScannedAddress(scannedAddress);
+                        }
+                    });
 
     public static SearchPlacesFragment newInstance(final String requestKey) {
         final Bundle args = new Bundle();
@@ -90,6 +107,8 @@ public class SearchPlacesFragment extends Fragment {
         binding.btnSearchBack.setOnClickListener(
                 v -> PlacesNavigatorProvider.getPlacesNavigator(this).goBack());
         binding.btnClearSearch.setOnClickListener(v -> binding.editTextSearch.setText(""));
+        binding.btnScanAddress.setOnClickListener(
+                v -> scanAddressLauncher.launch(AddressScannerActivity.createIntent(requireContext())));
         binding.editTextSearch.setOnEditorActionListener((v, actionId, event) -> {
             if (actionId == EditorInfo.IME_ACTION_SEARCH) {
                 cancelPendingSearch();
@@ -128,6 +147,20 @@ public class SearchPlacesFragment extends Fragment {
                     public void afterTextChanged(final Editable s) {
                     }
                 });
+    }
+
+    private void applyScannedAddress(final @NonNull String scannedAddress) {
+        if (binding == null) {
+            return;
+        }
+        final String trimmed = scannedAddress.trim();
+        if (trimmed.isEmpty()) {
+            return;
+        }
+        binding.editTextSearch.setText(trimmed);
+        binding.editTextSearch.setSelection(trimmed.length());
+        cancelPendingSearch();
+        performSearch(trimmed);
     }
 
     private void applySuggestion(final @NonNull SearchResult searchResult) {
