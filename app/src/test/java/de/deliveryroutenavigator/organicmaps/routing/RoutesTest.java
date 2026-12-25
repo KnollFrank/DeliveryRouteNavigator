@@ -4,10 +4,13 @@ import static org.junit.Assert.assertEquals;
 
 import org.junit.Test;
 
+import java.util.Arrays;
 import java.util.List;
 
 import app.organicmaps.sdk.MapPin;
+import app.organicmaps.sdk.MapPolyline;
 import app.organicmaps.sdk.bookmarks.data.MapObject;
+import app.organicmaps.sdk.location.LatLon;
 
 public class RoutesTest {
 
@@ -78,5 +81,65 @@ public class RoutesTest {
             assertEquals(stops.get(i).mapObject().getLat(), pins.get(i).getLat(), 1e-6);
             assertEquals(stops.get(i).mapObject().getLon(), pins.get(i).getLon(), 1e-6);
         }
+    }
+
+    @Test
+    public void buildCustomPolylines_buildsUniformStyledLegsAndSkipsDegenerateLegs() {
+        final List<LatLon> leg1 = List.of(
+                new LatLon(48.477, 8.934),
+                new LatLon(48.479, 8.937),
+                new LatLon(48.480, 8.940));
+        final List<LatLon> leg2 = List.of(
+                new LatLon(48.480, 8.940),
+                new LatLon(48.477, 8.934));
+        final List<List<LatLon>> inputLegs = Arrays.asList(
+                leg1,
+                List.of(),
+                List.of(new LatLon(48.480, 8.940)),
+                null,
+                leg2);
+
+        final int lineColor = 0xFF1E88E5;
+        final int outlineColor = 0xFF0D47A1;
+        final List<MapPolyline> polylines =
+                Routes.buildCustomPolylines(
+                        inputLegs,
+                        lineColor,
+                        outlineColor,
+                        Routes.ROUTE_LINE_WIDTH_DP,
+                        Routes.ROUTE_LINE_OUTLINE_WIDTH_DP);
+
+        assertEquals(2, polylines.size());
+        assertEquals(leg1, polylines.get(0).getPoints());
+        assertEquals(lineColor, polylines.get(0).getColorArgb());
+        assertEquals(outlineColor, polylines.get(0).getOutlineColorArgb());
+        assertEquals(Routes.ROUTE_LINE_WIDTH_DP, polylines.get(0).getWidthDp(), 1e-6f);
+        assertEquals(Routes.ROUTE_LINE_OUTLINE_WIDTH_DP, polylines.get(0).getOutlineWidthDp(), 1e-6f);
+
+        assertEquals(leg2, polylines.get(1).getPoints());
+        assertEquals(lineColor, polylines.get(1).getColorArgb());
+        assertEquals(outlineColor, polylines.get(1).getOutlineColorArgb());
+    }
+
+    @Test
+    public void buildCustomPolylines_supportsDimmedStyleWithoutOutline() {
+        final List<LatLon> leg = List.of(
+                new LatLon(48.477, 8.934),
+                new LatLon(48.485, 8.945));
+        final int dimmedColor = 0x591E88E5;
+
+        final List<MapPolyline> polylines =
+                Routes.buildCustomPolylines(
+                        List.of(leg),
+                        dimmedColor,
+                        MapPolyline.NO_OUTLINE_COLOR,
+                        Routes.ROUTE_LINE_DIMMED_WIDTH_DP,
+                        0.0f);
+
+        assertEquals(1, polylines.size());
+        assertEquals(dimmedColor, polylines.get(0).getColorArgb());
+        assertEquals(MapPolyline.NO_OUTLINE_COLOR, polylines.get(0).getOutlineColorArgb());
+        assertEquals(Routes.ROUTE_LINE_DIMMED_WIDTH_DP, polylines.get(0).getWidthDp(), 1e-6f);
+        assertEquals(0.0f, polylines.get(0).getOutlineWidthDp(), 1e-6f);
     }
 }

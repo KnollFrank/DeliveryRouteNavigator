@@ -14,8 +14,10 @@ import java.util.List;
 import app.organicmaps.sdk.Framework;
 import app.organicmaps.sdk.Map;
 import app.organicmaps.sdk.MapPin;
+import app.organicmaps.sdk.MapPolyline;
 import app.organicmaps.sdk.Router;
 import app.organicmaps.sdk.bookmarks.data.MapObject;
+import app.organicmaps.sdk.location.LatLon;
 import app.organicmaps.sdk.location.LocationState;
 import app.organicmaps.sdk.routing.RouteMarkType;
 import app.organicmaps.sdk.routing.RoutingController;
@@ -23,6 +25,10 @@ import de.deliveryroutenavigator.R;
 import de.deliveryroutenavigator.organicmaps.places.overview.StopIndexFormatter;
 
 public class Routes {
+
+    static final float ROUTE_LINE_WIDTH_DP = 5.0f;
+    static final float ROUTE_LINE_OUTLINE_WIDTH_DP = 1.5f;
+    static final float ROUTE_LINE_DIMMED_WIDTH_DP = 4.0f;
 
     private Routes() {
     }
@@ -40,6 +46,52 @@ public class Routes {
         final int notDeliveredColor = ContextCompat.getColor(context, R.color.delivery_status_not_delivered);
         final List<MapPin> pins = buildCustomPins(route, pendingColor, deliveredColor, notDeliveredColor);
         Framework.setCustomPins(pins.toArray(new MapPin[0]));
+    }
+
+    public static void showRoutePathOnMap(@NonNull final Context context,
+                                          @Nullable final List<List<LatLon>> legPolylines,
+                                          final boolean dimmed) {
+        if (!Map.isEngineCreated()) {
+            return;
+        }
+        if (legPolylines == null || legPolylines.isEmpty()) {
+            Framework.clearCustomPolylines();
+            return;
+        }
+        final int lineColor =
+                ContextCompat.getColor(
+                        context,
+                        dimmed ? R.color.map_route_line_dimmed : R.color.map_route_line);
+        final int outlineColor =
+                dimmed ?
+                        MapPolyline.NO_OUTLINE_COLOR :
+                        ContextCompat.getColor(context, R.color.map_route_line_outline);
+        final float widthDp = dimmed ? ROUTE_LINE_DIMMED_WIDTH_DP : ROUTE_LINE_WIDTH_DP;
+        final float outlineWidthDp = dimmed ? 0.0f : ROUTE_LINE_OUTLINE_WIDTH_DP;
+        final List<MapPolyline> polylines =
+                buildCustomPolylines(legPolylines, lineColor, outlineColor, widthDp, outlineWidthDp);
+        if (polylines.isEmpty()) {
+            Framework.clearCustomPolylines();
+        } else {
+            Framework.setCustomPolylines(polylines.toArray(new MapPolyline[0]));
+        }
+    }
+
+    @VisibleForTesting
+    @NonNull
+    static List<MapPolyline> buildCustomPolylines(@NonNull final List<List<LatLon>> legPolylines,
+                                                  @ColorInt final int lineColor,
+                                                  @ColorInt final int outlineColor,
+                                                  final float widthDp,
+                                                  final float outlineWidthDp) {
+        final List<MapPolyline> polylines = new ArrayList<>(legPolylines.size());
+        for (final List<LatLon> leg : legPolylines) {
+            if (leg == null || leg.size() < 2) {
+                continue;
+            }
+            polylines.add(new MapPolyline(leg, lineColor, widthDp, outlineColor, outlineWidthDp));
+        }
+        return polylines;
     }
 
     @VisibleForTesting

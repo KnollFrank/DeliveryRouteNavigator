@@ -57,6 +57,7 @@ public class NavigationUiController implements DefaultLifecycleObserver {
     private final LocationHelper locationHelper;
     private final RoutingStateViewModel routingStateViewModel;
     private final Runnable onOverlayVisibilityChanged;
+    private final Runnable onNavigationStateChanged;
     private final StopArrivalListener stopArrivalListener;
     private final IntConsumer onMyPositionModeChanged;
     private final VoiceGuidanceController voiceGuidanceController;
@@ -113,6 +114,7 @@ public class NavigationUiController implements DefaultLifecycleObserver {
                     if (show) {
                         updateNavigationInfo();
                     }
+                    onNavigationStateChanged.run();
                     onOverlayVisibilityChanged.run();
                     binding.main.post(onOverlayVisibilityChanged);
                 }
@@ -200,6 +202,7 @@ public class NavigationUiController implements DefaultLifecycleObserver {
                                   final LocationHelper locationHelper,
                                   final RoutingStateViewModel routingStateViewModel,
                                   final Runnable onOverlayVisibilityChanged,
+                                  final Runnable onNavigationStateChanged,
                                   final StopArrivalListener stopArrivalListener,
                                   final IntConsumer onMyPositionModeChanged) {
         this.activity = activity;
@@ -208,6 +211,7 @@ public class NavigationUiController implements DefaultLifecycleObserver {
         this.locationHelper = locationHelper;
         this.routingStateViewModel = routingStateViewModel;
         this.onOverlayVisibilityChanged = onOverlayVisibilityChanged;
+        this.onNavigationStateChanged = onNavigationStateChanged;
         this.stopArrivalListener = stopArrivalListener;
         this.onMyPositionModeChanged = onMyPositionModeChanged;
         this.voiceGuidanceController = new VoiceGuidanceController(context, binding.btnToggleVoice);

@@ -30,6 +30,7 @@ import app.organicmaps.sdk.OrganicMaps;
 import app.organicmaps.sdk.downloader.CountryItem;
 import app.organicmaps.sdk.downloader.MapManager;
 import app.organicmaps.sdk.downloader.UpdateInfo;
+import app.organicmaps.sdk.location.LatLon;
 import app.organicmaps.sdk.location.LocationHelper;
 import app.organicmaps.sdk.location.LocationState;
 import app.organicmaps.sdk.routing.RoutingController;
@@ -165,6 +166,9 @@ public class MainActivity extends AppCompatActivity implements NavigationHost, B
                             }
                             syncRouteStopsOnMapIfReady();
                         });
+        routingStateViewModel
+                .getRouteLegPolylines()
+                .observe(this, _legPolylines -> syncRoutePathOnMapIfReady());
     }
 
     private MapRenderingListener createMapRenderingListener(
@@ -181,6 +185,7 @@ public class MainActivity extends AppCompatActivity implements NavigationHost, B
                 renderingReady = true;
                 locationAndCompassTracker.onRenderingRestored();
                 syncRouteStopsOnMapIfReady();
+                syncRoutePathOnMapIfReady();
             }
 
             @Override
@@ -188,6 +193,7 @@ public class MainActivity extends AppCompatActivity implements NavigationHost, B
                 renderingReady = true;
                 locationAndCompassTracker.onRenderingInitializationFinished();
                 syncRouteStopsOnMapIfReady();
+                syncRoutePathOnMapIfReady();
             }
         };
     }
@@ -207,6 +213,16 @@ public class MainActivity extends AppCompatActivity implements NavigationHost, B
                 zoomToFitRoute(activeRoute);
             }
         }
+    }
+
+    private void syncRoutePathOnMapIfReady() {
+        if (!Map.isEngineCreated()) {
+            return;
+        }
+        final List<List<LatLon>> legPolylines =
+                RoutingStateViewModel.of(this).getRouteLegPolylines().getValue();
+        final boolean dimmed = RoutingController.get().isNavigating();
+        Routes.showRoutePathOnMap(this, legPolylines, dimmed);
     }
 
     private void zoomToEntireRoute() {
@@ -381,6 +397,7 @@ public class MainActivity extends AppCompatActivity implements NavigationHost, B
                         organicMaps.getLocationHelper(),
                         RoutingStateViewModel.of(this),
                         uiHelper::makeMapVisibleAboveBottomSheet,
+                        this::syncRoutePathOnMapIfReady,
                         new StopArrivalListener() {
 
                             @Override

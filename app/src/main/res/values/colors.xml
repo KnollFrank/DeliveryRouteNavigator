@@ -12,6 +12,9 @@
     <color name="delivery_button_delivered">#FF2E7D32</color>
     <color name="delivery_button_not_delivered">#FFC62828</color>
     <color name="map_pin_stop_pending">#FF1E88E5</color>
+    <color name="map_route_line">#FF1E88E5</color>
+    <color name="map_route_line_outline">#FF0D47A1</color>
+    <color name="map_route_line_dimmed">#591E88E5</color>
     <color name="manage_route_background">#FFF5F5F5</color>
     <color name="floating_nav_arrow_background">#D9FFFFFF</color>
     <color name="floating_nav_arrow_stroke">#26000000</color>

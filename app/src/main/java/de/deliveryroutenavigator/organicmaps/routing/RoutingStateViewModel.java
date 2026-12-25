@@ -27,6 +27,7 @@ import app.organicmaps.sdk.Framework;
 import app.organicmaps.sdk.Map;
 import app.organicmaps.sdk.Router;
 import app.organicmaps.sdk.location.LatLon;
+import app.organicmaps.sdk.routing.RoadPathResult;
 import app.organicmaps.sdk.routing.RoutingController;
 import de.deliveryroutenavigator.DeliveryRouteNavigatorApplication;
 import de.deliveryroutenavigator.organicmaps.routing.db.RouteRepository;
@@ -40,6 +41,7 @@ public class RoutingStateViewModel extends AndroidViewModel {
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
     private final MutableLiveData<Boolean> routeBuilding = new MutableLiveData<>(false);
     private final MutableLiveData<Double> routeDistanceKm = new MutableLiveData<>(null);
+    private final MutableLiveData<List<List<LatLon>>> routeLegPolylines = new MutableLiveData<>(List.of());
     private final MutableLiveData<Route> currentRoute = new MutableLiveData<>();
     private final MutableLiveData<SingleStopNavigationSession> singleStopNavigationSession = new MutableLiveData<>(null);
     private final Set<Integer> notifiedPassedStopIndices = new HashSet<>();
@@ -98,6 +100,16 @@ public class RoutingStateViewModel extends AndroidViewModel {
         return routeDistanceKm;
     }
 
+    public LiveData<List<List<LatLon>>> getRouteLegPolylines() {
+        return routeLegPolylines;
+    }
+
+    private void setRouteLegPolylines(@NonNull final List<List<LatLon>> polylines) {
+        if (!Objects.equals(routeLegPolylines.getValue(), polylines)) {
+            routeLegPolylines.setValue(polylines);
+        }
+    }
+
     public void recalculateRouteDistanceIfNeeded() {
         final Route route = currentRoute.getValue();
         if (route == null || route.size() < 2) {
@@ -106,6 +118,7 @@ public class RoutingStateViewModel extends AndroidViewModel {
             lastCalculationSucceeded = false;
             setRouteBuilding(false);
             setRouteDistanceKm(null);
+            setRouteLegPolylines(List.of());
             return;
         }
         if (!Map.isEngineCreated()) {
@@ -127,21 +140,27 @@ public class RoutingStateViewModel extends AndroidViewModel {
         lastCalculationSucceeded = false;
         setRouteBuilding(true);
         setRouteDistanceKm(null);
+        setRouteLegPolylines(List.of());
 
         final LatLon[] coordinateArray = coordinates.toArray(new LatLon[0]);
         distanceCalculationExecutor.execute(() -> {
-            final double distanceMeters = calculateRoadPathDistanceSafely(coordinateArray);
+            final RoadPathResult result = calculateRoadPathSafely(coordinateArray);
             mainHandler.post(() -> {
                 if (generation != distanceCalculationGeneration) {
                     return;
                 }
                 setRouteBuilding(false);
-                if (distanceMeters >= 0.0 && Double.isFinite(distanceMeters)) {
+                if (result != null
+                        && result.isComplete
+                        && Double.isFinite(result.totalDistanceMeters)
+                        && result.totalDistanceMeters >= 0.0) {
                     lastCalculationSucceeded = true;
-                    setRouteDistanceKm(distanceMeters / METERS_PER_KILOMETER);
+                    setRouteDistanceKm(result.totalDistanceMeters / METERS_PER_KILOMETER);
+                    setRouteLegPolylines(result.legPolylines);
                 } else {
                     lastCalculationSucceeded = false;
                     setRouteDistanceKm(null);
+                    setRouteLegPolylines(List.of());
                 }
             });
         });
@@ -157,11 +176,12 @@ public class RoutingStateViewModel extends AndroidViewModel {
         return coordinates;
     }
 
-    private static double calculateRoadPathDistanceSafely(@NonNull final LatLon[] coordinates) {
+    @Nullable
+    private static RoadPathResult calculateRoadPathSafely(@NonNull final LatLon[] coordinates) {
         try {
-            return Framework.calculateRoadPathDistanceMeters(coordinates);
+            return Framework.calculateRoadPath(coordinates);
         } catch (final RuntimeException e) {
-            return -1.0;
+            return null;
         }
     }
 
