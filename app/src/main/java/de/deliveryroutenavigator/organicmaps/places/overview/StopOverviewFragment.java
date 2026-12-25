@@ -1,8 +1,6 @@
 package de.deliveryroutenavigator.organicmaps.places.overview;
 
-import android.annotation.SuppressLint;
 import android.content.Context;
-import android.location.Location;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
@@ -21,7 +19,6 @@ import androidx.recyclerview.widget.ItemTouchHelper;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.concurrent.ExecutorService;
@@ -32,9 +29,7 @@ import java.util.function.Consumer;
 
 import app.organicmaps.sdk.bookmarks.data.MapObject;
 import de.deliveryroutenavigator.R;
-import de.deliveryroutenavigator.common.Lists;
 import de.deliveryroutenavigator.common.PixelConverter;
-import de.deliveryroutenavigator.common.location.LocationProvider;
 import de.deliveryroutenavigator.common.ui.BottomSheetHost;
 import de.deliveryroutenavigator.databinding.FragmentStopOverviewBinding;
 import de.deliveryroutenavigator.organicmaps.places.navigation.PlacesNavigatorProvider;
@@ -50,8 +45,9 @@ import de.deliveryroutenavigator.organicmaps.routing.ZoomHelper;
 
 public class StopOverviewFragment extends Fragment {
 
-    private static final String REQUEST_KEY_SEARCH_RESULT = "request_key_search_result";
-    private static final OptimizationType OPTIMIZATION_TYPE = OptimizationType.ANY_DESTINATION;
+    private static final String REQUEST_KEY_SEARCH_START = "request_key_search_start";
+    private static final String REQUEST_KEY_SEARCH_STOP = "request_key_search_stop";
+    private static final String REQUEST_KEY_SEARCH_END = "request_key_search_end";
 
     private final ExecutorService optimizationExecutor = Executors.newSingleThreadExecutor();
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
@@ -60,9 +56,9 @@ public class StopOverviewFragment extends Fragment {
     private FragmentStopOverviewBinding binding;
     private StopsAdapter stopsAdapter;
     private ItemTouchHelper itemTouchHelper;
-    private Route route = new Route(List.of());
+    private Route route = Route.empty();
     @Nullable
-    private List<Stop> dragStartStops;
+    private List<Stop> dragStartDeliveryStops;
     private boolean routeReadyForNavigation;
     private boolean routeBuilding;
     @Nullable
@@ -89,13 +85,13 @@ public class StopOverviewFragment extends Fragment {
         stopsAdapter = new StopsAdapter(new StopsAdapter.StopsListener() {
 
             @Override
-            public void onStopClicked(final int position) {
+            public void onStopClicked(final int routeStopIndex) {
                 if (isBusy()) {
                     return;
                 }
                 PlacesNavigatorProvider
                         .getPlacesNavigator(StopOverviewFragment.this)
-                        .openStopDetail(position);
+                        .openStopDetail(routeStopIndex);
             }
 
             @Override
@@ -108,16 +104,18 @@ public class StopOverviewFragment extends Fragment {
             }
 
             @Override
+            public void onAddStartClicked() {
+                openSearchPlaces(REQUEST_KEY_SEARCH_START, true);
+            }
+
+            @Override
             public void onAddStopClicked() {
-                if (isBusy()) {
-                    return;
-                }
-                if (requireActivity() instanceof final BottomSheetHost host) {
-                    host.expandBottomSheet();
-                }
-                PlacesNavigatorProvider
-                        .getPlacesNavigator(StopOverviewFragment.this)
-                        .openSearchPlaces(REQUEST_KEY_SEARCH_RESULT);
+                openSearchPlaces(REQUEST_KEY_SEARCH_STOP, false);
+            }
+
+            @Override
+            public void onAddEndClicked() {
+                openSearchPlaces(REQUEST_KEY_SEARCH_END, true);
             }
         });
 
@@ -137,7 +135,7 @@ public class StopOverviewFragment extends Fragment {
                         currentRoute -> {
                             if (currentRoute != null && !isReordering()) {
                                 route = currentRoute;
-                                stopsAdapter.setRoute(currentRoute, OPTIMIZATION_TYPE);
+                                stopsAdapter.setRoute(currentRoute);
                                 updateNavigationActionsVisibility(currentRoute);
                                 updateActionButtonsState();
                                 updateRouteLength();
@@ -181,7 +179,9 @@ public class StopOverviewFragment extends Fragment {
                             routeDistanceKm = distanceKm;
                             updateRouteLength();
                         });
-        setFragmentResultListener(this::onSearchResultSelected, REQUEST_KEY_SEARCH_RESULT);
+        setFragmentResultListener(this::onStartLocationSelected, REQUEST_KEY_SEARCH_START);
+        setFragmentResultListener(this::onDeliveryStopSelected, REQUEST_KEY_SEARCH_STOP);
+        setFragmentResultListener(this::onEndLocationSelected, REQUEST_KEY_SEARCH_END);
     }
 
     @Override
@@ -189,7 +189,7 @@ public class StopOverviewFragment extends Fragment {
         super.onDestroyView();
         cancelCurrentOptimization(false);
         mainHandler.removeCallbacksAndMessages(null);
-        dragStartStops = null;
+        dragStartDeliveryStops = null;
         itemTouchHelper = null;
         stopsAdapter = null;
         binding = null;
@@ -201,8 +201,20 @@ public class StopOverviewFragment extends Fragment {
         optimizationExecutor.shutdownNow();
     }
 
+    private void openSearchPlaces(@NonNull final String requestKey, final boolean allowCurrentLocation) {
+        if (isBusy()) {
+            return;
+        }
+        if (requireActivity() instanceof final BottomSheetHost host) {
+            host.expandBottomSheet();
+        }
+        PlacesNavigatorProvider
+                .getPlacesNavigator(StopOverviewFragment.this)
+                .openSearchPlaces(requestKey, allowCurrentLocation);
+    }
+
     private boolean isReordering() {
-        return dragStartStops != null;
+        return dragStartDeliveryStops != null;
     }
 
     private boolean isBusy() {
@@ -214,7 +226,7 @@ public class StopOverviewFragment extends Fragment {
             return;
         }
         binding.layoutNavigationActions.setVisibility(
-                currentRoute.stops().isEmpty() ? View.GONE : View.VISIBLE);
+                currentRoute.isEmpty() ? View.GONE : View.VISIBLE);
     }
 
     private void updateActionButtonsState() {
@@ -225,8 +237,7 @@ public class StopOverviewFragment extends Fragment {
         binding.btnStartNavigation.setEnabled(canNavigate);
         binding.btnStartSimulation.setEnabled(canNavigate);
 
-        final int minStopsToSort = OPTIMIZATION_TYPE == OptimizationType.FIXED_DESTINATION ? 4 : 3;
-        binding.btnSortRoute.setEnabled(!isBusy() && route.stops().size() >= minStopsToSort);
+        binding.btnSortRoute.setEnabled(!isBusy() && RouteOptimizer.canOptimize(route));
         binding.btnSortRoute.setText(isOptimizing ? R.string.sorting_route : R.string.sort_route);
     }
 
@@ -234,7 +245,7 @@ public class StopOverviewFragment extends Fragment {
         if (binding == null) {
             return;
         }
-        if (route.stops().size() < 2) {
+        if (route.size() < 2) {
             binding.tvRouteLength.setVisibility(View.GONE);
             return;
         }
@@ -253,19 +264,17 @@ public class StopOverviewFragment extends Fragment {
     }
 
     private void sortCurrentRoute() {
-        final int minStopsToSort = OPTIMIZATION_TYPE == OptimizationType.FIXED_DESTINATION ? 4 : 3;
-        if (isBusy() || route.stops().size() < minStopsToSort) {
+        if (isBusy() || !RouteOptimizer.canOptimize(route)) {
             return;
         }
         final Route routeToOptimize = route;
-        final boolean fixDestination = OPTIMIZATION_TYPE == OptimizationType.FIXED_DESTINATION;
         final int generation = ++optimizationGeneration;
         final AtomicBoolean canceled = new AtomicBoolean(false);
         activeOptimizationCanceled = canceled;
         isOptimizing = true;
         routeOptimizationPhaseStarted = false;
         updateActionButtonsState();
-        final int stopCount = routeToOptimize.stops().size();
+        final int stopCount = routeToOptimize.size();
         final int totalMatrixEntries = stopCount * (stopCount - 1);
         progressDialog.show(
                 requireContext(),
@@ -293,7 +302,6 @@ public class StopOverviewFragment extends Fragment {
             final Route optimizedRoute =
                     optimizeRouteSafely(
                             routeToOptimize,
-                            fixDestination,
                             progressListener,
                             canceled::get);
             mainHandler.post(
@@ -351,14 +359,12 @@ public class StopOverviewFragment extends Fragment {
 
     @Nullable
     private static Route optimizeRouteSafely(@NonNull final Route routeToOptimize,
-                                             final boolean fixDestination,
                                              @NonNull final RouteOptimizer.OptimizationProgressListener progressListener,
                                              @NonNull final BooleanSupplier isCanceled) {
         try {
             return RouteOptimizer
                     .optimizeByRoadDistance(
                             routeToOptimize,
-                            fixDestination,
                             progressListener,
                             isCanceled)
                     .orElse(null);
@@ -405,43 +411,16 @@ public class StopOverviewFragment extends Fragment {
                 });
     }
 
-    // FK-TODO: refactor, das ist zu chaotisch
-    private void onSearchResultSelected(final MapObject searchResult) {
-        final Stop newStop = new Stop(searchResult);
-        if (!route.stops().isEmpty() || searchResult.isMyPosition()) {
-            applyRoute(concat(route, newStop), true);
-            return;
-        }
-        addFirstStopFromCurrentLocation(newStop);
+    private void onStartLocationSelected(@NonNull final MapObject searchResult) {
+        applyRoute(route.withStart(new Stop(searchResult)), true);
     }
 
-    @SuppressLint("MissingPermission")
-    private void addFirstStopFromCurrentLocation(final Stop firstStop) {
-        LocationProvider
-                .of(requireContext().getApplicationContext())
-                .fetchCurrentLocation(
-                        locationOptional -> {
-                            if (!isAdded()) {
-                                return;
-                            }
-                            if (locationOptional.isEmpty()) {
-                                showLocationUnavailable();
-                                return;
-                            }
-                            final Stop startStop = createMyPositionStop(locationOptional.orElseThrow());
-                            applyRoute(buildRouteWithStart(startStop, firstStop), true);
-                        });
+    private void onDeliveryStopSelected(@NonNull final MapObject searchResult) {
+        applyRoute(route.withAddedDeliveryStop(new Stop(searchResult)), true);
     }
 
-    private Route buildRouteWithStart(final Stop startStop, final Stop newStop) {
-        if (!route.stops().isEmpty() && route.stops().get(0).mapObject().isMyPosition()) {
-            return concat(route, newStop);
-        }
-        final List<Stop> stops = new ArrayList<>();
-        stops.add(startStop);
-        stops.addAll(route.stops());
-        stops.add(newStop);
-        return new Route(stops);
+    private void onEndLocationSelected(@NonNull final MapObject searchResult) {
+        applyRoute(route.withEnd(new Stop(searchResult)), true);
     }
 
     private void applyRoute(@NonNull final Route updatedRoute, final boolean zoomToFit) {
@@ -451,36 +430,15 @@ public class StopOverviewFragment extends Fragment {
         routingViewModel.clearSingleStopNavigation();
         Routes.setRouteOnMap(route);
         routingViewModel.setCurrentRoute(route);
-        if (zoomToFit && !route.stops().isEmpty()) {
+        if (zoomToFit && !route.isEmpty()) {
             ZoomHelper.zoomToFitRoute(route);
         }
         if (stopsAdapter != null) {
-            stopsAdapter.setRoute(route, OPTIMIZATION_TYPE);
+            stopsAdapter.setRoute(route);
         }
         updateNavigationActionsVisibility(route);
         updateActionButtonsState();
         updateRouteLength();
-    }
-
-    private Stop createMyPositionStop(@NonNull final Location location) {
-        final MapObject myPosition =
-                MapObject.createMapObject(
-                        MapObject.MY_POSITION,
-                        getString(R.string.my_position),
-                        "",
-                        location.getLatitude(),
-                        location.getLongitude());
-        return new Stop(myPosition);
-    }
-
-    private void showLocationUnavailable() {
-        Toast
-                .makeText(requireContext(), R.string.navigation_location_unavailable, Toast.LENGTH_SHORT)
-                .show();
-    }
-
-    private static Route concat(final Route route, final Stop stop) {
-        return new Route(Lists.concat(route.stops(), stop));
     }
 
     private class StopItemTouchHelperCallback extends ItemTouchHelper.Callback {
@@ -507,7 +465,7 @@ public class StopOverviewFragment extends Fragment {
             if (!(viewHolder instanceof ViewHolder)
                     || isOptimizing
                     || stopsAdapter == null
-                    || stopsAdapter.getStopCount() < 2) {
+                    || !stopsAdapter.isDraggableDeliveryStop(viewHolder.getBindingAdapterPosition())) {
                 return 0;
             }
             return makeMovementFlags(ItemTouchHelper.UP | ItemTouchHelper.DOWN, 0);
@@ -520,8 +478,7 @@ public class StopOverviewFragment extends Fragment {
             if (!(target instanceof ViewHolder) || stopsAdapter == null) {
                 return false;
             }
-            final int pos = target.getBindingAdapterPosition();
-            return pos >= 0 && pos < stopsAdapter.getStopCount();
+            return stopsAdapter.isDraggableDeliveryStop(target.getBindingAdapterPosition());
         }
 
         @Override
@@ -531,7 +488,7 @@ public class StopOverviewFragment extends Fragment {
                     && stopsAdapter != null) {
                 ++dragGeneration;
                 if (!isReordering()) {
-                    dragStartStops = stopsAdapter.getStops();
+                    dragStartDeliveryStops = stopsAdapter.getDeliveryStops();
                     updateActionButtonsState();
                 }
                 viewHolder.itemView.setBackgroundColor(dragBackgroundColor);
@@ -576,22 +533,24 @@ public class StopOverviewFragment extends Fragment {
             if (!isReordering() || stopsAdapter == null) {
                 return;
             }
-            final List<Stop> currentStops = stopsAdapter.getStops();
-            final List<Stop> newOrder = !currentStops.equals(dragStartStops) ? currentStops : null;
+            final List<Stop> currentDeliveryStops = stopsAdapter.getDeliveryStops();
+            final List<Stop> newOrder = !currentDeliveryStops.equals(dragStartDeliveryStops)
+                    ? currentDeliveryStops
+                    : null;
             final int generation = dragGeneration;
             recyclerView.post(() -> {
                 if (generation != dragGeneration || !isReordering()) {
                     return;
                 }
-                dragStartStops = null;
+                dragStartDeliveryStops = null;
                 if (!isAdded() || binding == null || !recyclerView.isAttachedToWindow()) {
                     return;
                 }
                 if (newOrder != null) {
-                    applyRoute(new Route(newOrder), false);
+                    applyRoute(route.withDeliveryStops(newOrder), false);
                 } else {
                     if (stopsAdapter != null) {
-                        stopsAdapter.setRoute(route, OPTIMIZATION_TYPE);
+                        stopsAdapter.setRoute(route);
                     }
                     updateActionButtonsState();
                 }

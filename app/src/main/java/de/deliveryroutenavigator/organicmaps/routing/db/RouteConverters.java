@@ -5,6 +5,7 @@ import androidx.annotation.Nullable;
 import androidx.room.TypeConverter;
 
 import de.deliveryroutenavigator.organicmaps.routing.DeliveryStatus;
+import de.deliveryroutenavigator.organicmaps.routing.StopRole;
 
 public final class RouteConverters {
 
@@ -27,6 +28,25 @@ public final class RouteConverters {
             return DeliveryStatus.valueOf(value);
         } catch (final IllegalArgumentException e) {
             return DeliveryStatus.PENDING;
+        }
+    }
+
+    @TypeConverter
+    @NonNull
+    public static String fromStopRole(@Nullable final StopRole role) {
+        return (role != null ? role : StopRole.STOP).name();
+    }
+
+    @TypeConverter
+    @NonNull
+    public static StopRole toStopRole(@Nullable final String value) {
+        if (value == null || value.isEmpty()) {
+            return StopRole.STOP;
+        }
+        try {
+            return StopRole.valueOf(value);
+        } catch (final IllegalArgumentException e) {
+            return StopRole.STOP;
         }
     }
 }

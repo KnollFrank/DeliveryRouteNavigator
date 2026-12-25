@@ -76,7 +76,9 @@ class RoutePointsConnectorItemDecoration extends RecyclerView.ItemDecoration {
             final float x = upperRow.getLeft() + upperIcon.getLeft() + upperIcon.getWidth() / 2f;
             final float top = upperRow.getY() + upperIcon.getBottom() + iconGapPx;
             final float bottom = lowerRow.getY() + lowerIcon.getTop() - iconGapPx;
-            final boolean dotted = parent.getChildViewHolder(lowerRow) instanceof StopsAdapter.AddStopViewHolder;
+            final boolean dotted =
+                    !(parent.getChildViewHolder(upperRow) instanceof ViewHolder)
+                            || !(parent.getChildViewHolder(lowerRow) instanceof ViewHolder);
             drawConnector(canvas, x, top, bottom, dotted);
         }
 
@@ -90,7 +92,9 @@ class RoutePointsConnectorItemDecoration extends RecyclerView.ItemDecoration {
                 final float x = row.getLeft() + icon.getLeft() + icon.getWidth() / 2f;
                 final float top = row.getY() - row.getHeight() + icon.getBottom() + iconGapPx;
                 final float bottom = row.getY() + icon.getTop() - iconGapPx;
-                final boolean dotted = parent.getChildViewHolder(row) instanceof StopsAdapter.AddStopViewHolder;
+                final boolean dotted =
+                        adapter.getItemViewType(firstPosition) != StopsAdapter.TYPE_STOP
+                                || adapter.getItemViewType(firstPosition - 1) != StopsAdapter.TYPE_STOP;
                 drawConnector(canvas, x, top, bottom, dotted);
             }
         }
@@ -101,7 +105,9 @@ class RoutePointsConnectorItemDecoration extends RecyclerView.ItemDecoration {
                 final float x = row.getLeft() + icon.getLeft() + icon.getWidth() / 2f;
                 final float top = row.getY() + icon.getBottom() + iconGapPx;
                 final float bottom = row.getY() + row.getHeight() + icon.getTop() - iconGapPx;
-                final boolean dotted = adapter.getItemViewType(lastPosition + 1) == StopsAdapter.TYPE_ADD_STOP;
+                final boolean dotted =
+                        adapter.getItemViewType(lastPosition) != StopsAdapter.TYPE_STOP
+                                || adapter.getItemViewType(lastPosition + 1) != StopsAdapter.TYPE_STOP;
                 drawConnector(canvas, x, top, bottom, dotted);
             }
         }

@@ -19,9 +19,14 @@ class FragmentPlacesNavigator implements PlacesNavigator {
 
     @Override
     public void openSearchPlaces(final String requestKey) {
+        openSearchPlaces(requestKey, false);
+    }
+
+    @Override
+    public void openSearchPlaces(final String requestKey, final boolean allowCurrentLocation) {
         fragmentManager
                 .beginTransaction()
-                .replace(containerId, SearchPlacesFragment.newInstance(requestKey))
+                .replace(containerId, SearchPlacesFragment.newInstance(requestKey, allowCurrentLocation))
                 .addToBackStack(null)
                 .commit();
     }

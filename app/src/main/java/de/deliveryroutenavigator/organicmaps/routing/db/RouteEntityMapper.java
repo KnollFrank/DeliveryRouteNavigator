@@ -12,6 +12,7 @@ import app.organicmaps.sdk.bookmarks.data.MapObject;
 import app.organicmaps.sdk.bookmarks.data.RoadWarningMarkType;
 import de.deliveryroutenavigator.organicmaps.routing.Route;
 import de.deliveryroutenavigator.organicmaps.routing.Stop;
+import de.deliveryroutenavigator.organicmaps.routing.StopRole;
 
 public final class RouteEntityMapper {
 
@@ -21,22 +22,16 @@ public final class RouteEntityMapper {
     @NonNull
     public static List<RouteStopEntity> toEntities(@NonNull final Route route, final long routeId) {
         Objects.requireNonNull(route, "route");
-        final List<Stop> stops = route.stops();
-        final List<RouteStopEntity> entities = new ArrayList<>(stops.size());
-        for (int i = 0; i < stops.size(); i++) {
-            final Stop stop = stops.get(i);
-            final MapObject mapObject = stop.mapObject();
-            entities.add(
-                    new RouteStopEntity(
-                            routeId,
-                            i,
-                            mapObject.isMyPosition(),
-                            nullToEmpty(mapObject.getTitle()),
-                            nullToEmpty(mapObject.getSubtitle()),
-                            nullToEmpty(mapObject.getAddress()),
-                            mapObject.getLat(),
-                            mapObject.getLon(),
-                            stop.deliveryStatus()));
+        final List<RouteStopEntity> entities = new ArrayList<>(route.size());
+        int position = 0;
+        if (route.start() != null) {
+            entities.add(toEntity(route.start(), routeId, position++, StopRole.START));
+        }
+        for (final Stop stop : route.deliveryStops()) {
+            entities.add(toEntity(stop, routeId, position++, StopRole.STOP));
+        }
+        if (route.end() != null) {
+            entities.add(toEntity(route.end(), routeId, position, StopRole.END));
         }
         return entities;
     }
@@ -44,11 +39,13 @@ public final class RouteEntityMapper {
     @NonNull
     public static Route toRoute(@Nullable final List<RouteStopEntity> entities) {
         if (entities == null || entities.isEmpty()) {
-            return new Route(List.of());
+            return Route.empty();
         }
         final List<RouteStopEntity> sortedEntities = new ArrayList<>(entities);
         sortedEntities.sort(Comparator.comparingInt(entity -> entity.position));
-        final List<Stop> stops = new ArrayList<>(sortedEntities.size());
+        Stop start = null;
+        final List<Stop> deliveryStops = new ArrayList<>(sortedEntities.size());
+        Stop end = null;
         for (final RouteStopEntity entity : sortedEntities) {
             final MapObject mapObject =
                     new MapObject(
@@ -66,9 +63,45 @@ public final class RouteEntityMapper {
                             "",
                             RoadWarningMarkType.UNKNOWN.ordinal(),
                             new String[0]);
-            stops.add(new Stop(mapObject, entity.deliveryStatus));
+            final Stop stop = new Stop(mapObject, entity.deliveryStatus);
+            switch (entity.stopRole) {
+                case START -> {
+                    if (start == null) {
+                        start = stop;
+                    } else {
+                        deliveryStops.add(stop);
+                    }
+                }
+                case END -> {
+                    if (end == null) {
+                        end = stop;
+                    } else {
+                        deliveryStops.add(stop);
+                    }
+                }
+                case STOP -> deliveryStops.add(stop);
+            }
         }
-        return new Route(List.copyOf(stops));
+        return new Route(start, deliveryStops, end);
+    }
+
+    @NonNull
+    private static RouteStopEntity toEntity(@NonNull final Stop stop,
+                                            final long routeId,
+                                            final int position,
+                                            @NonNull final StopRole stopRole) {
+        final MapObject mapObject = stop.mapObject();
+        return new RouteStopEntity(
+                routeId,
+                position,
+                mapObject.isMyPosition(),
+                nullToEmpty(mapObject.getTitle()),
+                nullToEmpty(mapObject.getSubtitle()),
+                nullToEmpty(mapObject.getAddress()),
+                mapObject.getLat(),
+                mapObject.getLon(),
+                stop.deliveryStatus(),
+                stopRole);
     }
 
     @NonNull

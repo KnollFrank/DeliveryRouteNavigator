@@ -3,6 +3,7 @@ package de.deliveryroutenavigator.organicmaps.places.search;
 import android.annotation.SuppressLint;
 import android.app.Activity;
 import android.content.Intent;
+import android.location.Location;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
@@ -13,6 +14,7 @@ import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.inputmethod.EditorInfo;
+import android.widget.Toast;
 
 import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
@@ -30,12 +32,14 @@ import app.organicmaps.sdk.bookmarks.data.MapObject;
 import app.organicmaps.sdk.bookmarks.data.RoadWarningMarkType;
 import app.organicmaps.sdk.search.SearchResult;
 import de.deliveryroutenavigator.R;
+import de.deliveryroutenavigator.common.location.LocationProvider;
 import de.deliveryroutenavigator.databinding.FragmentSearchPlacesBinding;
 import de.deliveryroutenavigator.organicmaps.places.navigation.PlacesNavigatorProvider;
 
 public class SearchPlacesFragment extends Fragment {
 
     private static final String ARG_REQUEST_KEY = "arg_request_key";
+    private static final String ARG_ALLOW_CURRENT_LOCATION = "arg_allow_current_location";
     private static final long SEARCH_DEBOUNCE_MS = 250L;
 
     private FragmentSearchPlacesBinding binding;
@@ -43,6 +47,7 @@ public class SearchPlacesFragment extends Fragment {
     private Runnable searchRunnable;
     private final Handler searchHandler = new Handler(Looper.getMainLooper());
     private String activeQuery = "";
+    private boolean fetchingCurrentLocation;
 
     private final ActivityResultLauncher<Intent> scanAddressLauncher =
             registerForActivityResult(
@@ -58,8 +63,14 @@ public class SearchPlacesFragment extends Fragment {
                     });
 
     public static SearchPlacesFragment newInstance(final String requestKey) {
+        return newInstance(requestKey, false);
+    }
+
+    public static SearchPlacesFragment newInstance(final String requestKey,
+                                                   final boolean allowCurrentLocation) {
         final Bundle args = new Bundle();
         args.putString(ARG_REQUEST_KEY, requestKey);
+        args.putBoolean(ARG_ALLOW_CURRENT_LOCATION, allowCurrentLocation);
 
         final SearchPlacesFragment fragment = new SearchPlacesFragment();
         fragment.setArguments(args);
@@ -80,6 +91,7 @@ public class SearchPlacesFragment extends Fragment {
         super.onViewCreated(view, savedInstanceState);
         setupRecyclerView();
         setupSearchControls();
+        updateCurrentLocationVisibility("");
     }
 
     private void setupRecyclerView() {
@@ -93,12 +105,7 @@ public class SearchPlacesFragment extends Fragment {
         binding.recyclerViewSuggestions.addItemDecoration(divider);
 
         adapter = new PlacesSearchAdapter(
-                searchResult -> {
-                    getParentFragmentManager().setFragmentResult(
-                            getRequestKey(),
-                            SearchPlacesResultHelper.mapObjectToBundle(toMapObject(searchResult)));
-                    PlacesNavigatorProvider.getPlacesNavigator(this).goBack();
-                },
+                searchResult -> deliverResultAndGoBack(toMapObject(searchResult)),
                 this::applySuggestion);
         binding.recyclerViewSuggestions.setAdapter(adapter);
     }
@@ -109,10 +116,12 @@ public class SearchPlacesFragment extends Fragment {
         binding.btnClearSearch.setOnClickListener(v -> binding.editTextSearch.setText(""));
         binding.btnScanAddress.setOnClickListener(
                 v -> scanAddressLauncher.launch(AddressScannerActivity.createIntent(requireContext())));
+        binding.btnUseCurrentLocation.setOnClickListener(v -> selectCurrentLocation());
         binding.editTextSearch.setOnEditorActionListener((v, actionId, event) -> {
             if (actionId == EditorInfo.IME_ACTION_SEARCH) {
                 cancelPendingSearch();
                 final String query = v.getText().toString().trim();
+                updateCurrentLocationVisibility(query);
                 if (query.isEmpty()) {
                     clearResults();
                 } else {
@@ -134,6 +143,7 @@ public class SearchPlacesFragment extends Fragment {
                         cancelPendingSearch();
                         final String query = s.toString().trim();
                         binding.btnClearSearch.setVisibility(query.isEmpty() ? View.GONE : View.VISIBLE);
+                        updateCurrentLocationVisibility(query);
                         if (query.isEmpty()) {
                             clearResults();
                             return;
@@ -147,6 +157,57 @@ public class SearchPlacesFragment extends Fragment {
                     public void afterTextChanged(final Editable s) {
                     }
                 });
+    }
+
+    @SuppressLint("MissingPermission")
+    private void selectCurrentLocation() {
+        if (fetchingCurrentLocation || binding == null) {
+            return;
+        }
+        fetchingCurrentLocation = true;
+        binding.btnUseCurrentLocation.setEnabled(false);
+        binding.progressSearch.setVisibility(View.VISIBLE);
+        LocationProvider
+                .of(requireContext().getApplicationContext())
+                .fetchCurrentLocation(locationOptional -> {
+                    fetchingCurrentLocation = false;
+                    if (!isAdded() || binding == null) {
+                        return;
+                    }
+                    binding.btnUseCurrentLocation.setEnabled(true);
+                    binding.progressSearch.setVisibility(View.GONE);
+                    if (locationOptional.isEmpty()) {
+                        Toast.makeText(
+                                requireContext(),
+                                R.string.navigation_location_unavailable,
+                                Toast.LENGTH_SHORT).show();
+                        return;
+                    }
+                    final Location location = locationOptional.orElseThrow();
+                    final MapObject myPosition =
+                            MapObject.createMapObject(
+                                    MapObject.MY_POSITION,
+                                    getString(R.string.my_position),
+                                    "",
+                                    location.getLatitude(),
+                                    location.getLongitude());
+                    deliverResultAndGoBack(myPosition);
+                });
+    }
+
+    private void deliverResultAndGoBack(@NonNull final MapObject mapObject) {
+        getParentFragmentManager().setFragmentResult(
+                getRequestKey(),
+                SearchPlacesResultHelper.mapObjectToBundle(mapObject));
+        PlacesNavigatorProvider.getPlacesNavigator(this).goBack();
+    }
+
+    private void updateCurrentLocationVisibility(@NonNull final String query) {
+        if (binding == null) {
+            return;
+        }
+        final boolean show = isCurrentLocationAllowed() && query.isEmpty();
+        binding.btnUseCurrentLocation.setVisibility(show ? View.VISIBLE : View.GONE);
     }
 
     private void applyScannedAddress(final @NonNull String scannedAddress) {
@@ -199,12 +260,17 @@ public class SearchPlacesFragment extends Fragment {
     public void onDestroyView() {
         cancelPendingSearch();
         activeQuery = "";
+        fetchingCurrentLocation = false;
         super.onDestroyView();
         binding = null;
     }
 
     private String getRequestKey() {
         return requireArguments().getString(ARG_REQUEST_KEY);
+    }
+
+    private boolean isCurrentLocationAllowed() {
+        return requireArguments().getBoolean(ARG_ALLOW_CURRENT_LOCATION, false);
     }
 
     @SuppressLint("MissingPermission")

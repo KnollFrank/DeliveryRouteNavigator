@@ -11,6 +11,7 @@ import androidx.room.PrimaryKey;
 import java.util.Objects;
 
 import de.deliveryroutenavigator.organicmaps.routing.DeliveryStatus;
+import de.deliveryroutenavigator.organicmaps.routing.StopRole;
 
 @Entity(
         tableName = "route_stops",
@@ -59,6 +60,10 @@ public class RouteStopEntity {
     @ColumnInfo(name = "delivery_status")
     public DeliveryStatus deliveryStatus;
 
+    @NonNull
+    @ColumnInfo(name = "stop_role", defaultValue = "'STOP'")
+    public StopRole stopRole;
+
     public RouteStopEntity(final long id,
                            final long routeId,
                            final int position,
@@ -68,7 +73,8 @@ public class RouteStopEntity {
                            @NonNull final String address,
                            final double lat,
                            final double lon,
-                           @NonNull final DeliveryStatus deliveryStatus) {
+                           @NonNull final DeliveryStatus deliveryStatus,
+                           @NonNull final StopRole stopRole) {
         this.id = id;
         this.routeId = routeId;
         this.position = position;
@@ -79,6 +85,21 @@ public class RouteStopEntity {
         this.lat = lat;
         this.lon = lon;
         this.deliveryStatus = Objects.requireNonNull(deliveryStatus, "deliveryStatus");
+        this.stopRole = Objects.requireNonNull(stopRole, "stopRole");
+    }
+
+    @Ignore
+    public RouteStopEntity(final long routeId,
+                           final int position,
+                           final boolean isMyPosition,
+                           @NonNull final String title,
+                           @NonNull final String subtitle,
+                           @NonNull final String address,
+                           final double lat,
+                           final double lon,
+                           @NonNull final DeliveryStatus deliveryStatus,
+                           @NonNull final StopRole stopRole) {
+        this(0L, routeId, position, isMyPosition, title, subtitle, address, lat, lon, deliveryStatus, stopRole);
     }
 
     @Ignore
@@ -91,6 +112,6 @@ public class RouteStopEntity {
                            final double lat,
                            final double lon,
                            @NonNull final DeliveryStatus deliveryStatus) {
-        this(0L, routeId, position, isMyPosition, title, subtitle, address, lat, lon, deliveryStatus);
+        this(routeId, position, isMyPosition, title, subtitle, address, lat, lon, deliveryStatus, StopRole.STOP);
     }
 }

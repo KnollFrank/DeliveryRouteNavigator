@@ -1,6 +1,8 @@
 package de.deliveryroutenavigator.organicmaps.routing;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertTrue;
 
@@ -32,6 +34,7 @@ public class RouteTest {
         final Route updated = route.withoutStop(0);
 
         assertTrue(updated.stops().isEmpty());
+        assertTrue(updated.isEmpty());
     }
 
     @Test
@@ -40,6 +43,78 @@ public class RouteTest {
 
         assertSame(route, route.withoutStop(-1));
         assertSame(route, route.withoutStop(1));
+    }
+
+    @Test
+    public void routeRoles_tracksStartDeliveryStopsAndEnd() {
+        final Stop start = new Stop(createTestMapObject("Start"));
+        final Stop stopA = new Stop(createTestMapObject("Stop A"));
+        final Stop stopB = new Stop(createTestMapObject("Stop B"));
+        final Stop end = new Stop(createTestMapObject("End"));
+
+        final Route route = Route.empty()
+                .withStart(start)
+                .withAddedDeliveryStop(stopA)
+                .withAddedDeliveryStop(stopB)
+                .withEnd(end);
+
+        assertTrue(route.hasStart());
+        assertTrue(route.hasEnd());
+        assertEquals(4, route.size());
+        assertEquals(List.of(start, stopA, stopB, end), route.stops());
+        assertEquals(List.of(stopA, stopB), route.deliveryStops());
+        assertTrue(route.isStartIndex(0));
+        assertFalse(route.isStartIndex(1));
+        assertFalse(route.isEndIndex(2));
+        assertTrue(route.isEndIndex(3));
+        assertEquals(-1, route.deliveryStopIndexForRouteStopIndex(0));
+        assertEquals(0, route.deliveryStopIndexForRouteStopIndex(1));
+        assertEquals(1, route.deliveryStopIndexForRouteStopIndex(2));
+        assertEquals(-1, route.deliveryStopIndexForRouteStopIndex(3));
+    }
+
+    @Test
+    public void withoutStop_clearsStartOrEndWithoutAffectingOtherRoles() {
+        final Stop start = new Stop(createTestMapObject("Start"));
+        final Stop stopA = new Stop(createTestMapObject("Stop A"));
+        final Stop end = new Stop(createTestMapObject("End"));
+        final Route route = new Route(start, List.of(stopA), end);
+
+        final Route withoutStart = route.withoutStop(0);
+        assertFalse(withoutStart.hasStart());
+        assertNull(withoutStart.start());
+        assertTrue(withoutStart.hasEnd());
+        assertEquals(List.of(stopA), withoutStart.deliveryStops());
+        assertEquals(end, withoutStart.end());
+
+        final Route withoutEnd = route.withoutStop(2);
+        assertTrue(withoutEnd.hasStart());
+        assertFalse(withoutEnd.hasEnd());
+        assertNull(withoutEnd.end());
+        assertEquals(start, withoutEnd.start());
+        assertEquals(List.of(stopA), withoutEnd.deliveryStops());
+
+        final Route withoutMiddle = route.withoutStop(1);
+        assertEquals(start, withoutMiddle.start());
+        assertTrue(withoutMiddle.deliveryStops().isEmpty());
+        assertEquals(end, withoutMiddle.end());
+    }
+
+    @Test
+    public void withStopDeliveryStatus_updatesStartDeliveryOrEnd() {
+        final Stop start = new Stop(createTestMapObject("Start"));
+        final Stop stopA = new Stop(createTestMapObject("Stop A"));
+        final Stop end = new Stop(createTestMapObject("End"));
+        final Route route = new Route(start, List.of(stopA), end);
+
+        final Route updated = route
+                .withStopDeliveryStatus(0, DeliveryStatus.DELIVERED)
+                .withStopDeliveryStatus(1, DeliveryStatus.NOT_DELIVERED)
+                .withStopDeliveryStatus(2, DeliveryStatus.DELIVERED);
+
+        assertEquals(DeliveryStatus.DELIVERED, updated.start().deliveryStatus());
+        assertEquals(DeliveryStatus.NOT_DELIVERED, updated.deliveryStops().get(0).deliveryStatus());
+        assertEquals(DeliveryStatus.DELIVERED, updated.end().deliveryStatus());
     }
 
     private static MapObject createTestMapObject(final String title) {

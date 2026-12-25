@@ -46,51 +46,24 @@ public final class RouteOptimizer {
     }
 
     /**
-     * Optimizes the stop order of {@code route} by road distance using jsprit and
-     * {@link Framework#calculateRoadDistanceMatrix(LatLon[], app.organicmaps.sdk.routing.DistanceMatrixProgressListener)}.
-     * <p>
-     * Stop index 0 is kept fixed as the route origin. When {@code fixDestination} is {@code false},
-     * all subsequent stops are freely reordered (open route / any destination). When
-     * {@code fixDestination} is {@code true}, the last stop is also kept fixed as the destination.
-     *
-     * @param route                      the route to optimize
-     * @param fixDestination             whether the last stop should remain fixed as the destination
-     * @param progressPercentageListener receives route optimization progress values from 0 to 100
-     * @param isCanceled                 checked before and during optimization to abort early
-     * @return the optimized {@link Route}, or {@link Optional#empty()} if the road distance matrix
-     * could not be calculated completely or optimization was canceled.
+     * Returns {@code true} if {@code route} contains enough stops for optimization to reorder
+     * delivery stops meaningfully.
      */
-    @NonNull
-    public static Optional<Route> optimizeByRoadDistance(
-            @NonNull final Route route,
-            final boolean fixDestination,
-            @NonNull final Consumer<Integer> progressPercentageListener,
-            @NonNull final BooleanSupplier isCanceled) {
-        Objects.requireNonNull(progressPercentageListener, "progressPercentageListener");
-        return optimizeByRoadDistance(
-                route,
-                fixDestination,
-                new OptimizationProgressListener() {
-
-                    @Override
-                    public void onDistanceMatrixProgress(final int completedEntries, final int totalEntries) {
-                    }
-
-                    @Override
-                    public void onRouteOptimizationProgress(final int progressPercentage) {
-                        progressPercentageListener.accept(progressPercentage);
-                    }
-                },
-                isCanceled);
+    public static boolean canOptimize(@NonNull final Route route) {
+        Objects.requireNonNull(route, "route");
+        return route.deliveryStops().size() >= 2 && route.size() >= 3;
     }
 
     /**
-     * Optimizes the stop order of {@code route} by road distance using jsprit and
+     * Optimizes the delivery stop order of {@code route} by road distance using jsprit and
      * {@link Framework#calculateRoadDistanceMatrix(LatLon[], app.organicmaps.sdk.routing.DistanceMatrixProgressListener)},
      * reporting progress for both the road distance matrix calculation and the subsequent route sorting.
+     * <p>
+     * If {@link Route#hasStart()} is {@code true}, the start location stays fixed at the beginning.
+     * If {@link Route#hasEnd()} is {@code true}, the end location stays fixed at the end; otherwise
+     * the route is optimized with an open end.
      *
      * @param route            the route to optimize
-     * @param fixDestination   whether the last stop should remain fixed as the destination
      * @param progressListener receives distance matrix entry progress and route optimization progress
      * @param isCanceled       checked before and during optimization to abort early
      * @return the optimized {@link Route}, or {@link Optional#empty()} if the road distance matrix
@@ -99,16 +72,13 @@ public final class RouteOptimizer {
     @NonNull
     public static Optional<Route> optimizeByRoadDistance(
             @NonNull final Route route,
-            final boolean fixDestination,
             @NonNull final OptimizationProgressListener progressListener,
             @NonNull final BooleanSupplier isCanceled) {
         Objects.requireNonNull(route, "route");
         Objects.requireNonNull(progressListener, "progressListener");
         Objects.requireNonNull(isCanceled, "isCanceled");
 
-        final List<Stop> stops = route.stops();
-        final int minOptimizableStops = fixDestination ? 4 : 3;
-        if (stops.size() < minOptimizableStops) {
+        if (!canOptimize(route)) {
             progressListener.onRouteOptimizationProgress(100);
             return Optional.of(route);
         }
@@ -116,6 +86,7 @@ public final class RouteOptimizer {
             return Optional.empty();
         }
 
+        final List<Stop> stops = route.stops();
         final LatLon[] coordinates = toLatLonArray(stops);
         final DistanceMatrixResult matrixResult =
                 Framework.calculateRoadDistanceMatrix(
@@ -132,11 +103,35 @@ public final class RouteOptimizer {
             return Optional.empty();
         }
 
+        return optimizeRouteWithMatrix(
+                route,
+                matrixResult.distancesMeters,
+                progressListener::onRouteOptimizationProgress,
+                isCanceled);
+    }
+
+    @NonNull
+    static Optional<Route> optimizeRouteWithMatrix(
+            @NonNull final Route route,
+            @NonNull final double[][] distancesMeters,
+            @NonNull final Consumer<Integer> progressPercentageListener,
+            @NonNull final BooleanSupplier isCanceled) {
+        Objects.requireNonNull(route, "route");
+        Objects.requireNonNull(distancesMeters, "distancesMeters");
+        Objects.requireNonNull(progressPercentageListener, "progressPercentageListener");
+        Objects.requireNonNull(isCanceled, "isCanceled");
+
+        if (!canOptimize(route)) {
+            progressPercentageListener.accept(100);
+            return Optional.of(route);
+        }
+        final List<Stop> stops = route.stops();
         final List<Integer> optimizedOrder =
                 optimizeStopOrder(
-                        matrixResult.distancesMeters,
-                        fixDestination,
-                        progressListener::onRouteOptimizationProgress,
+                        distancesMeters,
+                        route.hasStart(),
+                        route.hasEnd(),
+                        progressPercentageListener,
                         isCanceled);
         if (isCanceled.getAsBoolean() || optimizedOrder.size() != stops.size()) {
             return Optional.empty();
@@ -146,7 +141,12 @@ public final class RouteOptimizer {
         for (final int stopIndex : optimizedOrder) {
             reorderedStops.add(stops.get(stopIndex));
         }
-        return Optional.of(new Route(List.copyOf(reorderedStops)));
+        final int deliveryStart = route.hasStart() ? 1 : 0;
+        final int deliveryEnd = route.hasEnd() ? reorderedStops.size() - 1 : reorderedStops.size();
+        final Stop start = route.hasStart() ? reorderedStops.get(0) : null;
+        final Stop end = route.hasEnd() ? reorderedStops.get(reorderedStops.size() - 1) : null;
+        final List<Stop> reorderedDeliveryStops = reorderedStops.subList(deliveryStart, deliveryEnd);
+        return Optional.of(new Route(start, reorderedDeliveryStops, end));
     }
 
     public static int calculateProgressPercentage(final int completedEntries, final int totalEntries) {
@@ -159,13 +159,28 @@ public final class RouteOptimizer {
     @NonNull
     static List<Integer> optimizeStopOrder(@NonNull final double[][] distancesMeters,
                                            final boolean fixDestination) {
-        return optimizeStopOrder(distancesMeters, fixDestination, progress -> {
+        return optimizeStopOrder(distancesMeters, true, fixDestination, progress -> {
         }, () -> false);
     }
 
     @NonNull
     static List<Integer> optimizeStopOrder(
             @NonNull final double[][] distancesMeters,
+            final boolean fixDestination,
+            @NonNull final Consumer<Integer> progressPercentageListener,
+            @NonNull final BooleanSupplier isCanceled) {
+        return optimizeStopOrder(
+                distancesMeters,
+                true,
+                fixDestination,
+                progressPercentageListener,
+                isCanceled);
+    }
+
+    @NonNull
+    static List<Integer> optimizeStopOrder(
+            @NonNull final double[][] distancesMeters,
+            final boolean fixStart,
             final boolean fixDestination,
             @NonNull final Consumer<Integer> progressPercentageListener,
             @NonNull final BooleanSupplier isCanceled) {
@@ -176,8 +191,8 @@ public final class RouteOptimizer {
         final int stopCount = distancesMeters.length;
         validateSquareMatrix(distancesMeters);
 
-        final int minOptimizableStops = fixDestination ? 4 : 3;
-        if (stopCount < minOptimizableStops) {
+        final int deliveryStopCount = stopCount - (fixStart ? 1 : 0) - (fixDestination ? 1 : 0);
+        if (deliveryStopCount < 2 || stopCount < 3) {
             final List<Integer> identity = new ArrayList<>(stopCount);
             for (int i = 0; i < stopCount; i++) {
                 identity.add(i);
@@ -190,7 +205,7 @@ public final class RouteOptimizer {
         }
 
         final FastVehicleRoutingTransportCostsMatrix costMatrix =
-                buildDistanceCostMatrix(distancesMeters);
+                buildDistanceCostMatrix(distancesMeters, !fixStart);
 
         final VehicleType vehicleType =
                 VehicleTypeImpl.Builder.newInstance(VEHICLE_TYPE_ID)
@@ -199,10 +214,11 @@ public final class RouteOptimizer {
                         .setFixedCost(0.0)
                         .build();
 
+        final int startLocationIndex = fixStart ? 0 : stopCount;
         final VehicleImpl.Builder vehicleBuilder =
                 VehicleImpl.Builder.newInstance(VEHICLE_ID)
                         .setType(vehicleType)
-                        .setStartLocation(locationFor(0));
+                        .setStartLocation(locationFor(startLocationIndex));
 
         if (fixDestination) {
             vehicleBuilder
@@ -218,8 +234,9 @@ public final class RouteOptimizer {
                         .setRoutingCost(costMatrix)
                         .addVehicle(vehicleBuilder.build());
 
+        final int firstJobIndex = fixStart ? 1 : 0;
         final int lastJobIndexExclusive = fixDestination ? stopCount - 1 : stopCount;
-        for (int i = 1; i < lastJobIndexExclusive; i++) {
+        for (int i = firstJobIndex; i < lastJobIndexExclusive; i++) {
             final Service service =
                     Service.Builder.newInstance(String.valueOf(i))
                             .setLocation(locationFor(i))
@@ -250,7 +267,9 @@ public final class RouteOptimizer {
 
         final VehicleRoute vehicleRoute = bestSolution.getRoutes().iterator().next();
         final List<Integer> orderedIndices = new ArrayList<>(stopCount);
-        orderedIndices.add(0);
+        if (fixStart) {
+            orderedIndices.add(0);
+        }
         for (final TourActivity activity : vehicleRoute.getActivities()) {
             orderedIndices.add(activity.getLocation().getIndex());
         }
@@ -289,15 +308,23 @@ public final class RouteOptimizer {
 
     @NonNull
     private static FastVehicleRoutingTransportCostsMatrix buildDistanceCostMatrix(
-            @NonNull final double[][] distancesMeters) {
+            @NonNull final double[][] distancesMeters,
+            final boolean includeVirtualStart) {
         final int n = distancesMeters.length;
+        final int matrixSize = includeVirtualStart ? n + 1 : n;
         final FastVehicleRoutingTransportCostsMatrix.Builder matrixBuilder =
-                FastVehicleRoutingTransportCostsMatrix.Builder.newInstance(n, false);
+                FastVehicleRoutingTransportCostsMatrix.Builder.newInstance(matrixSize, false);
         for (int from = 0; from < n; from++) {
             for (int to = 0; to < n; to++) {
                 if (from != to) {
                     matrixBuilder.addTransportDistance(from, to, distancesMeters[from][to]);
                 }
+            }
+        }
+        if (includeVirtualStart) {
+            for (int to = 0; to < n; to++) {
+                matrixBuilder.addTransportDistance(n, to, 0.0);
+                matrixBuilder.addTransportDistance(to, n, 0.0);
             }
         }
         return matrixBuilder.build();

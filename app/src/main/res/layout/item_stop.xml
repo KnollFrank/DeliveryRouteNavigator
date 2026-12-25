@@ -28,23 +28,25 @@
             tools:text="A"
             tools:visibility="visible" />
 
-        <View
-            android:id="@+id/viewOriginMarker"
-            android:layout_width="16dp"
-            android:layout_height="16dp"
+        <ImageView
+            android:id="@+id/ivOriginMarker"
+            android:layout_width="22dp"
+            android:layout_height="22dp"
             android:layout_gravity="center"
-            android:background="@drawable/bg_stop_origin"
-            android:visibility="gone" />
+            android:contentDescription="@null"
+            android:visibility="gone"
+            app:srcCompat="@drawable/ic_home"
+            app:tint="?attr/colorPrimary" />
 
         <ImageView
             android:id="@+id/ivDestinationMarker"
-            android:layout_width="24dp"
-            android:layout_height="24dp"
+            android:layout_width="22dp"
+            android:layout_height="22dp"
             android:layout_gravity="center"
             android:contentDescription="@null"
-            android:src="@android:drawable/ic_menu_mylocation"
             android:visibility="gone"
-            app:tint="@android:color/holo_red_dark" />
+            app:srcCompat="@drawable/ic_flag"
+            app:tint="?attr/colorPrimary" />
     </FrameLayout>
 
     <TextView

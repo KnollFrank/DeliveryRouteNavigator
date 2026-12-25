@@ -2,13 +2,17 @@ package de.deliveryroutenavigator.organicmaps.routing;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
 import org.junit.Test;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import java.util.concurrent.atomic.AtomicBoolean;
+
+import app.organicmaps.sdk.bookmarks.data.MapObject;
 
 public class RouteOptimizerTest {
 
@@ -62,6 +66,103 @@ public class RouteOptimizerTest {
         final List<Integer> order = RouteOptimizer.optimizeStopOrder(matrix, false);
 
         assertEquals(List.of(0, 4, 2, 6, 5, 1, 3), order);
+    }
+
+    @Test
+    public void optimizeStopOrder_noFixedStartWithFixedEnd_preservesEndAndMinimizesDistance() {
+        // 0: 200m, 1: 100m, 2: 300m (fixed end)
+        // Optimal path ending at 2: 1 (100m) -> 0 (200m) -> 2 (300m) = 200m
+        // Alternative: 0 (200m) -> 1 (100m) -> 2 (300m) = 300m
+        final double[] positions = {200.0, 100.0, 300.0};
+        final double[][] matrix = symmetricLineMatrix(positions);
+
+        final List<Integer> order =
+                RouteOptimizer.optimizeStopOrder(matrix, false, true, p -> {
+                }, () -> false);
+
+        assertEquals(List.of(1, 0, 2), order);
+    }
+
+    @Test
+    public void optimizeStopOrder_noFixedStartAndOpenEnd_findsShortestOpenPath() {
+        // Asymmetric distances where only 2 -> 0 -> 1 costs 20:
+        final double[][] matrix = {
+                {0.0, 10.0, 100.0},
+                {100.0, 0.0, 100.0},
+                {10.0, 100.0, 0.0}
+        };
+
+        final List<Integer> order =
+                RouteOptimizer.optimizeStopOrder(matrix, false, false, p -> {
+                }, () -> false);
+
+        assertEquals(List.of(2, 0, 1), order);
+    }
+
+    @Test
+    public void optimizeRouteWithMatrix_withoutEnd_sortsOpenEndedAndKeepsEndNull() {
+        final Stop start = createStop("Start");
+        final Stop stopFar = createStop("Far");
+        final Stop stopNear = createStop("Near");
+        final Stop stopMid = createStop("Mid");
+        final Route route = new Route(start, List.of(stopFar, stopNear, stopMid), null);
+        final double[][] matrix = symmetricLineMatrix(new double[]{0.0, 300.0, 100.0, 200.0});
+
+        final Optional<Route> optimizedOpt =
+                RouteOptimizer.optimizeRouteWithMatrix(route, matrix, p -> {
+                }, () -> false);
+
+        assertTrue(optimizedOpt.isPresent());
+        final Route optimized = optimizedOpt.orElseThrow();
+        assertEquals(start, optimized.start());
+        assertNull(optimized.end());
+        assertEquals(List.of(stopNear, stopMid, stopFar), optimized.deliveryStops());
+    }
+
+    @Test
+    public void optimizeRouteWithMatrix_withEnd_preservesStartAndEndWhileSortingStops() {
+        final Stop start = createStop("Start");
+        final Stop stop2 = createStop("Stop 2");
+        final Stop stop1 = createStop("Stop 1");
+        final Stop end = createStop("End");
+        final Route route = new Route(start, List.of(stop2, stop1), end);
+        // start=0m, stop2=200m, stop1=100m, end=300m -> optimal: start -> stop1 -> stop2 -> end
+        // Even if end were closer to start than stop2, end MUST stay at the end:
+        // start=0m, stop2=300m, stop1=200m, end=50m -> 0->1(200)->2(300)->3(50) = 550m vs 0->2(300)->1(200)->3(50) = 550m
+        // Use clear asymmetric-cost case: start=0m, stop2=200m, stop1=100m, end=120m
+        // 0 -> stop2(200) -> stop1(100) -> end(120) = 200 + 100 + 20 = 320m
+        // 0 -> stop1(100) -> stop2(200) -> end(120) = 100 + 100 + 80 = 280m
+        final double[][] matrix = symmetricLineMatrix(new double[]{0.0, 200.0, 100.0, 120.0});
+
+        final Optional<Route> optimizedOpt =
+                RouteOptimizer.optimizeRouteWithMatrix(route, matrix, p -> {
+                }, () -> false);
+
+        assertTrue(optimizedOpt.isPresent());
+        final Route optimized = optimizedOpt.orElseThrow();
+        assertEquals(start, optimized.start());
+        assertEquals(end, optimized.end());
+        assertEquals(List.of(stop1, stop2), optimized.deliveryStops());
+    }
+
+    @Test
+    public void canOptimize_checksAllStartAndEndCombinations() {
+        final Stop s = createStop("Start");
+        final Stop a = createStop("A");
+        final Stop b = createStop("B");
+        final Stop c = createStop("C");
+        final Stop e = createStop("End");
+
+        assertFalse(RouteOptimizer.canOptimize(Route.empty()));
+        assertFalse(RouteOptimizer.canOptimize(new Route(s, List.of(a), null)));
+        assertFalse(RouteOptimizer.canOptimize(new Route(s, List.of(a), e)));
+        assertFalse(RouteOptimizer.canOptimize(new Route(s, List.of(), e)));
+        assertFalse(RouteOptimizer.canOptimize(new Route(null, List.of(a, b), null)));
+
+        assertTrue(RouteOptimizer.canOptimize(new Route(s, List.of(a, b), null)));
+        assertTrue(RouteOptimizer.canOptimize(new Route(s, List.of(a, b), e)));
+        assertTrue(RouteOptimizer.canOptimize(new Route(null, List.of(a, b), e)));
+        assertTrue(RouteOptimizer.canOptimize(new Route(null, List.of(a, b, c), null)));
     }
 
     @Test
@@ -122,6 +223,10 @@ public class RouteOptimizerTest {
         assertEquals(100, RouteOptimizer.calculateProgressPercentage(90, 90));
         assertEquals(100, RouteOptimizer.calculateProgressPercentage(120, 90));
         assertEquals(0, RouteOptimizer.calculateProgressPercentage(-5, 90));
+    }
+
+    private static Stop createStop(final String title) {
+        return new Stop(MapObject.createMapObject(MapObject.SEARCH, title, "", 48.477, 8.934));
     }
 
     private static double[][] symmetricLineMatrix(final double[] positions) {

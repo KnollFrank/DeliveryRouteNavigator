@@ -184,7 +184,7 @@ public class StopDetailFragment extends Fragment {
 
     private void bindStop(@NonNull final Route route, final int stopIndex) {
         final Stop stop = route.stops().get(stopIndex);
-        bindHeader(stopIndex, route.stops().size());
+        bindHeader(route, stopIndex);
         bindAddress(stop.mapObject());
         bindDeliveryStatus(stop.deliveryStatus());
         updateNavigationActions(stopIndex);
@@ -232,22 +232,28 @@ public class StopDetailFragment extends Fragment {
                         : R.string.start_simulation);
     }
 
-    private void bindHeader(final int stopIndex, final int totalStops) {
-        if (stopIndex == 0) {
-            binding.viewOriginMarker.setVisibility(View.VISIBLE);
-            binding.tvIndexLetter.setVisibility(View.GONE);
+    private void bindHeader(@NonNull final Route route, final int stopIndex) {
+        binding.ivOriginMarker.setVisibility(View.GONE);
+        binding.ivDestinationMarker.setVisibility(View.GONE);
+        binding.tvIndexLetter.setVisibility(View.GONE);
+        if (route.isStartIndex(stopIndex)) {
+            binding.ivOriginMarker.setVisibility(View.VISIBLE);
             binding.tvHeaderTitle.setText(R.string.stop_detail_title_start);
+            binding.btnRemoveStop.setText(R.string.stop_detail_remove_start);
             return;
         }
-        final String letter = StopIndexFormatter.getIndexLetter(stopIndex - 1);
-        binding.viewOriginMarker.setVisibility(View.GONE);
+        if (route.isEndIndex(stopIndex)) {
+            binding.ivDestinationMarker.setVisibility(View.VISIBLE);
+            binding.tvHeaderTitle.setText(R.string.stop_detail_title_end);
+            binding.btnRemoveStop.setText(R.string.stop_detail_remove_end);
+            return;
+        }
+        final int deliveryIndex = route.deliveryStopIndexForRouteStopIndex(stopIndex);
+        final String letter = StopIndexFormatter.getIndexLetter(Math.max(0, deliveryIndex));
         binding.tvIndexLetter.setVisibility(View.VISIBLE);
         binding.tvIndexLetter.setText(letter);
-        final boolean isDestination = stopIndex == totalStops - 1;
-        binding.tvHeaderTitle.setText(
-                isDestination
-                        ? getString(R.string.stop_detail_title_destination, letter)
-                        : getString(R.string.stop_detail_title_stop, letter));
+        binding.tvHeaderTitle.setText(getString(R.string.stop_detail_title_stop, letter));
+        binding.btnRemoveStop.setText(R.string.stop_detail_remove_stop);
     }
 
     private void bindAddress(@NonNull final MapObject mapObject) {
