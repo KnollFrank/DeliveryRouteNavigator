@@ -28,9 +28,12 @@ import androidx.core.view.WindowInsetsCompat;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 
+import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 
+import app.organicmaps.sdk.Framework;
 import app.organicmaps.sdk.Map;
 import app.organicmaps.sdk.OrganicMaps;
 import app.organicmaps.sdk.downloader.CountryItem;
@@ -58,6 +61,14 @@ public class MapDownloaderActivity extends AppCompatActivity implements MapDownl
     private boolean searchRunning;
     private boolean engineReady;
     private int subscriberSlot;
+
+    private final ServerMapCatalogLoader serverCatalogLoader = new ServerMapCatalogLoader();
+    @NonNull
+    private MapDownloaderAdapter.CatalogState catalogState = MapDownloaderAdapter.CatalogState.NOT_FILTERED;
+    @Nullable
+    private ServerMapCatalog serverCatalog;
+    @Nullable
+    private String activeCustomServerUrl;
 
     private final Runnable updateRunnable = this::updateUi;
 
@@ -157,9 +168,9 @@ public class MapDownloaderActivity extends AppCompatActivity implements MapDownl
         adapter = new MapDownloaderAdapter(this, binding.recyclerMaps, organicMaps.getLocationHelper(), this);
         binding.recyclerMaps.setAdapter(adapter);
         getOnBackPressedDispatcher().addCallback(this, adapter.getBackPressedCallback());
-        adapter.refreshData();
         if (getLifecycle().getCurrentState().isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED)) {
             subscribe();
+            refreshServerCatalog();
         }
         updateUi();
     }
@@ -169,17 +180,67 @@ public class MapDownloaderActivity extends AppCompatActivity implements MapDownl
         super.onStart();
         if (engineReady) {
             subscribe();
-            if (adapter != null) {
-                adapter.refreshData();
-            }
+            refreshServerCatalog();
             updateUi();
         }
     }
 
     @Override
     protected void onStop() {
+        serverCatalogLoader.cancel();
         unsubscribe();
         super.onStop();
+    }
+
+    @Override
+    protected void onDestroy() {
+        serverCatalogLoader.shutdown();
+        super.onDestroy();
+    }
+
+    private void refreshServerCatalog() {
+        if (adapter == null) {
+            return;
+        }
+        final String downloadServer = MapManager.getDownloadServer();
+        activeCustomServerUrl = downloadServer;
+        if (downloadServer == null) {
+            serverCatalogLoader.cancel();
+            catalogState = MapDownloaderAdapter.CatalogState.NOT_FILTERED;
+            serverCatalog = null;
+            adapter.setServerCatalogState(catalogState, null);
+            updateProgressVisibility();
+            updateUi();
+            return;
+        }
+
+        catalogState = MapDownloaderAdapter.CatalogState.LOADING;
+        serverCatalog = null;
+        adapter.setServerCatalogState(catalogState, null);
+        updateProgressVisibility();
+        updateUi();
+
+        final String dataVersion = new SimpleDateFormat("yyMMdd", Locale.US).format(Framework.getDataVersion());
+        serverCatalogLoader.load(downloadServer, dataVersion, result -> {
+            if (isFinishing() || isDestroyed() || adapter == null) {
+                return;
+            }
+            if (result.isSuccess()) {
+                catalogState = MapDownloaderAdapter.CatalogState.LOADED;
+                serverCatalog = result.catalog();
+            } else {
+                catalogState = MapDownloaderAdapter.CatalogState.FAILED;
+                serverCatalog = null;
+            }
+            adapter.setServerCatalogState(catalogState, serverCatalog);
+            updateProgressVisibility();
+            updateUi();
+        });
+    }
+
+    private void updateProgressVisibility() {
+        final boolean showProgress = searchRunning || catalogState == MapDownloaderAdapter.CatalogState.LOADING;
+        binding.searchProgress.setVisibility(showProgress ? View.VISIBLE : View.GONE);
     }
 
     private void subscribe() {
@@ -271,7 +332,7 @@ public class MapDownloaderActivity extends AppCompatActivity implements MapDownl
         searchRunning = true;
         currentSearchTimestamp = System.nanoTime();
         SearchEngine.searchMaps(this, trimmed, currentSearchTimestamp);
-        binding.searchProgress.setVisibility(View.VISIBLE);
+        updateProgressVisibility();
     }
 
     private void cancelSearch() {
@@ -283,7 +344,7 @@ public class MapDownloaderActivity extends AppCompatActivity implements MapDownl
 
     private void endSearch() {
         searchRunning = false;
-        binding.searchProgress.setVisibility(View.GONE);
+        updateProgressVisibility();
         updateUi();
     }
 
@@ -313,7 +374,9 @@ public class MapDownloaderActivity extends AppCompatActivity implements MapDownl
         if (!adapter.isSearchResultsMode()) {
             final boolean myMapsMode = adapter.isMyMapsMode();
             showButton = myMapsMode || !CountryItem.isRoot(rootId);
-            if (showButton) {
+            if (showButton && !myMapsMode && catalogState != MapDownloaderAdapter.CatalogState.NOT_FILTERED) {
+                showButton = configureHostedGroupBottomAction(rootId);
+            } else if (showButton) {
                 final int status = MapManager.nativeGetStatus(rootId);
                 // Hide FAB when all maps are already downloaded.
                 showFab = myMapsMode && status != STATUS_DONE;
@@ -366,6 +429,69 @@ public class MapDownloaderActivity extends AppCompatActivity implements MapDownl
         binding.bottomActionContainer.setVisibility(showButton ? View.VISIBLE : View.GONE);
     }
 
+    private boolean configureHostedGroupBottomAction(@NonNull final String rootId) {
+        if (catalogState != MapDownloaderAdapter.CatalogState.LOADED || serverCatalog == null || adapter == null) {
+            return false;
+        }
+        final List<String> hostedLeaves = serverCatalog.getHostedLeafIds(rootId);
+        final MapDownloaderAdapter.GroupSummary summary =
+                MapDownloaderAdapter.computeHostedGroupSummary(serverCatalog, rootId);
+        if (hostedLeaves.isEmpty() || summary == null) {
+            return false;
+        }
+
+        final String[] leafArray = hostedLeaves.toArray(new String[0]);
+        switch (summary.status()) {
+            case STATUS_UPDATABLE -> {
+                final String label = summary.displaySizeBytes() > 0
+                        ? StringUtils.formatUsingUsLocale(
+                                "%s (%s)",
+                                getString(R.string.downloader_update_all_button),
+                                StringUtils.getFileSizeString(this, summary.displaySizeBytes()))
+                        : getString(R.string.downloader_update_all_button);
+                binding.btnBottomAction.setText(label);
+                binding.btnBottomAction.setOnClickListener(v ->
+                        MapDownloadHelper.warnOn3g(
+                                this,
+                                summary.displaySizeBytes(),
+                                () -> MapDownloadHelper.startDownloads(leafArray, false)));
+                return true;
+            }
+            case STATUS_PROGRESS, STATUS_APPLYING, STATUS_ENQUEUED -> {
+                binding.btnBottomAction.setText(R.string.downloader_cancel_all);
+                binding.btnBottomAction.setOnClickListener(v -> {
+                    for (final String leafId : hostedLeaves) {
+                        MapManager.cancel(leafId);
+                    }
+                    adapter.refreshData();
+                    updateUi();
+                });
+                return true;
+            }
+            case STATUS_FAILED -> {
+                binding.btnBottomAction.setText(R.string.downloader_retry);
+                binding.btnBottomAction.setOnClickListener(v ->
+                        MapDownloadHelper.warnOn3g(
+                                this,
+                                summary.displaySizeBytes(),
+                                () -> MapDownloadHelper.startDownloads(leafArray, false)));
+                return true;
+            }
+            case STATUS_DONE -> {
+                return false;
+            }
+            default -> {
+                binding.btnBottomAction.setText(R.string.downloader_download_all_button);
+                binding.btnBottomAction.setOnClickListener(v ->
+                        MapDownloadHelper.warnOn3g(
+                                this,
+                                summary.displaySizeBytes(),
+                                () -> MapDownloadHelper.startDownloads(leafArray, false)));
+                return true;
+            }
+        }
+    }
+
     private void setDownloadAllAction(@NonNull final String rootId) {
         binding.btnBottomAction.setText(R.string.downloader_download_all_button);
         binding.btnBottomAction.setOnClickListener(v ->
@@ -397,6 +523,24 @@ public class MapDownloaderActivity extends AppCompatActivity implements MapDownl
         if (isSearchMode) {
             binding.tvPlaceholderTitle.setText(R.string.downloader_search_not_found);
             binding.tvPlaceholderMessage.setText(R.string.downloader_search_not_found_query);
+        } else if (adapter != null && !adapter.isMyMapsMode()
+                && catalogState != MapDownloaderAdapter.CatalogState.NOT_FILTERED) {
+            final String serverLabel = activeCustomServerUrl != null ? activeCustomServerUrl : "";
+            switch (catalogState) {
+                case LOADING -> {
+                    binding.tvPlaceholderTitle.setText(R.string.downloader_loading_server_catalog_title);
+                    binding.tvPlaceholderMessage.setText(serverLabel);
+                }
+                case FAILED -> {
+                    binding.tvPlaceholderTitle.setText(R.string.downloader_server_unavailable_title);
+                    binding.tvPlaceholderMessage.setText(
+                            getString(R.string.downloader_server_unavailable_message, serverLabel));
+                }
+                default -> {
+                    binding.tvPlaceholderTitle.setText(R.string.downloader_server_empty_title);
+                    binding.tvPlaceholderMessage.setText(serverLabel);
+                }
+            }
         } else {
             binding.tvPlaceholderTitle.setText(R.string.downloader_no_downloaded_maps_title);
             binding.tvPlaceholderMessage.setText(R.string.downloader_no_downloaded_maps_message);

@@ -44,6 +44,16 @@ import de.deliveryroutenavigator.R;
 
 class MapDownloaderAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
 
+    enum CatalogState {
+        NOT_FILTERED,
+        LOADING,
+        LOADED,
+        FAILED
+    }
+
+    record GroupSummary(int downloadedCount, int totalCount, long displaySizeBytes, int status) {
+    }
+
     interface Host {
         void onHierarchyChanged();
 
@@ -64,6 +74,12 @@ class MapDownloaderAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder>
     private boolean searchResultsMode;
     @Nullable
     private String searchQuery;
+    @NonNull
+    private CatalogState catalogState = CatalogState.NOT_FILTERED;
+    @Nullable
+    private ServerMapCatalog serverCatalog;
+    @Nullable
+    private List<CountryItem> unfilteredSearchResults;
 
     private final List<GenericItem> itemsAndHeaders = new ArrayList<>();
     private final List<CountryItem> items = new ArrayList<>();
@@ -181,9 +197,23 @@ class MapDownloaderAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder>
         host.onHierarchyChanged();
     }
 
+    void setServerCatalogState(@NonNull final CatalogState state, @Nullable final ServerMapCatalog catalog) {
+        catalogState = state;
+        serverCatalog = catalog;
+        if (searchResultsMode && unfilteredSearchResults != null) {
+            applyFilteredSearchResults(unfilteredSearchResults);
+        } else {
+            refreshData();
+        }
+    }
+
     void refreshData() {
         items.clear();
         final String parent = getCurrentRootId();
+        if (!myMapsMode && (catalogState == CatalogState.LOADING || catalogState == CatalogState.FAILED)) {
+            processData();
+            return;
+        }
         boolean hasLocation = false;
         double lat = 0.0;
         double lon = 0.0;
@@ -198,20 +228,45 @@ class MapDownloaderAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder>
         }
 
         MapManager.nativeListItems(parent, lat, lon, hasLocation, myMapsMode, items);
+        if (!myMapsMode && catalogState == CatalogState.LOADED && serverCatalog != null) {
+            items.removeIf(item -> !serverCatalog.isVisibleNode(item.id));
+        }
         processData();
     }
 
     void setSearchResultsMode(@NonNull final Collection<CountryItem> results, @NonNull final String query) {
         searchResultsMode = true;
         searchQuery = StringUtils.toLowerCase(query);
+        unfilteredSearchResults = new ArrayList<>(results);
+        applyFilteredSearchResults(unfilteredSearchResults);
+    }
+
+    private void applyFilteredSearchResults(@NonNull final Collection<CountryItem> results) {
         items.clear();
-        items.addAll(results);
+        for (final CountryItem item : results) {
+            if (isVisibleInSearch(item)) {
+                items.add(item);
+            }
+        }
         processData();
+    }
+
+    private boolean isVisibleInSearch(@NonNull final CountryItem item) {
+        if (catalogState == CatalogState.NOT_FILTERED) {
+            return true;
+        }
+        if (item.present) {
+            return true;
+        }
+        return catalogState == CatalogState.LOADED
+                && serverCatalog != null
+                && serverCatalog.isVisibleNode(item.id);
     }
 
     void resetSearchResultsMode() {
         searchResultsMode = false;
         searchQuery = null;
+        unfilteredSearchResults = null;
         refreshData();
     }
 
@@ -376,15 +431,127 @@ class MapDownloaderAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder>
         return itemsAndHeaders.size();
     }
 
+    @Nullable
+    private GroupSummary getHostedGroupSummaryIfApplicable(@NonNull final CountryItem item) {
+        if (myMapsMode || !item.isExpandable() || catalogState != CatalogState.LOADED || serverCatalog == null) {
+            return null;
+        }
+        return computeHostedGroupSummary(serverCatalog, item.id);
+    }
+
+    @Nullable
+    static GroupSummary computeHostedGroupSummary(@NonNull final ServerMapCatalog catalog,
+                                                  @NonNull final String groupId) {
+        final List<String> leafIds = catalog.getHostedLeafIds(groupId);
+        if (leafIds.isEmpty()) {
+            return null;
+        }
+        int downloadedCount = 0;
+        boolean hasInProgress = false;
+        boolean hasFailed = false;
+        boolean hasUpdatable = false;
+        long downloadedSizeBytes = 0L;
+        long downloadSizeBytes = 0L;
+
+        for (final String leafId : leafIds) {
+            final CountryItem leaf = CountryItem.fill(leafId);
+            if (leaf.status == CountryItem.STATUS_DONE) {
+                downloadedCount++;
+                downloadedSizeBytes += leaf.size;
+            } else {
+                final long leafSize = leaf.downloadSize > 0
+                        ? leaf.downloadSize
+                        : Math.max(0L, catalog.getSizeForNode(leafId));
+                downloadSizeBytes += leafSize;
+                if (leaf.status == CountryItem.STATUS_PROGRESS
+                        || leaf.status == CountryItem.STATUS_APPLYING
+                        || leaf.status == CountryItem.STATUS_ENQUEUED) {
+                    hasInProgress = true;
+                } else if (leaf.status == CountryItem.STATUS_FAILED) {
+                    hasFailed = true;
+                } else if (leaf.status == CountryItem.STATUS_UPDATABLE) {
+                    hasUpdatable = true;
+                    if (leaf.present) {
+                        downloadedCount++;
+                    }
+                }
+            }
+        }
+
+        final int status;
+        if (hasInProgress) {
+            status = CountryItem.STATUS_PROGRESS;
+        } else if (hasFailed) {
+            status = CountryItem.STATUS_FAILED;
+        } else if (hasUpdatable) {
+            status = CountryItem.STATUS_UPDATABLE;
+        } else if (downloadedCount == leafIds.size()) {
+            status = CountryItem.STATUS_DONE;
+        } else if (downloadedCount > 0) {
+            status = CountryItem.STATUS_PARTLY;
+        } else {
+            status = CountryItem.STATUS_DOWNLOADABLE;
+        }
+        final long displaySize = status == CountryItem.STATUS_DONE ? downloadedSizeBytes : downloadSizeBytes;
+        return new GroupSummary(downloadedCount, leafIds.size(), displaySize, status);
+    }
+
+    private void startDownloadForNode(@NonNull final CountryItem item) {
+        if (!myMapsMode && item.isExpandable() && catalogState == CatalogState.LOADED && serverCatalog != null) {
+            final List<String> leafIds = serverCatalog.getHostedLeafIds(item.id);
+            if (leafIds.isEmpty()) {
+                return;
+            }
+            final GroupSummary summary = computeHostedGroupSummary(serverCatalog, item.id);
+            final long requiredSize = summary != null ? summary.displaySizeBytes() : 0L;
+            MapDownloadHelper.warnOn3g(
+                    activity,
+                    requiredSize,
+                    () -> MapDownloadHelper.startDownloads(leafIds.toArray(new String[0]), false));
+            return;
+        }
+        MapDownloadHelper.warnOn3g(activity, item.id, () -> MapManager.startDownload(item.id));
+    }
+
+    private void retryDownloadForNode(@NonNull final CountryItem item) {
+        if (!myMapsMode && item.isExpandable() && catalogState == CatalogState.LOADED && serverCatalog != null) {
+            final List<String> leafIds = serverCatalog.getHostedLeafIds(item.id);
+            if (leafIds.isEmpty()) {
+                return;
+            }
+            final GroupSummary summary = computeHostedGroupSummary(serverCatalog, item.id);
+            final long requiredSize = summary != null ? summary.displaySizeBytes() : 0L;
+            MapDownloadHelper.warnOn3g(
+                    activity,
+                    requiredSize,
+                    () -> MapDownloadHelper.startDownloads(leafIds.toArray(new String[0]), false));
+            return;
+        }
+        MapDownloadHelper.warnOn3g(activity, item.id, () -> MapManager.retryDownload(item.id));
+    }
+
+    private void cancelForNode(@NonNull final CountryItem item) {
+        if (!myMapsMode && item.isExpandable() && catalogState == CatalogState.LOADED && serverCatalog != null) {
+            for (final String leafId : serverCatalog.getHostedLeafIds(item.id)) {
+                MapManager.cancel(leafId);
+            }
+        } else {
+            MapManager.cancel(item.id);
+        }
+        refreshData();
+        host.onHierarchyChanged();
+    }
+
     private void showItemActions(@NonNull final CountryItem item) {
         final List<String> labels = new ArrayList<>();
         final List<Runnable> actions = new ArrayList<>();
+        final GroupSummary hostedGroup = getHostedGroupSummaryIfApplicable(item);
+        final int effectiveStatus = hostedGroup != null ? hostedGroup.status() : item.status;
 
-        switch (item.status) {
+        switch (effectiveStatus) {
             case CountryItem.STATUS_DOWNLOADABLE -> {
                 labels.add(activity.getString(R.string.downloader_download_map));
-                actions.add(() -> MapDownloadHelper.warnOn3g(
-                        activity, item.id, () -> MapManager.startDownload(item.id)));
+                actions.add(() -> startDownloadForNode(item));
             }
             case CountryItem.STATUS_UPDATABLE -> {
                 labels.add(activity.getString(R.string.downloader_update_map));
@@ -402,14 +569,9 @@ class MapDownloaderAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder>
             }
             case CountryItem.STATUS_FAILED -> {
                 labels.add(activity.getString(R.string.downloader_retry));
-                actions.add(() -> MapDownloadHelper.warnOn3g(
-                        activity, item.id, () -> MapManager.retryDownload(item.id)));
+                actions.add(() -> retryDownloadForNode(item));
                 labels.add(activity.getString(android.R.string.cancel));
-                actions.add(() -> {
-                    MapManager.cancel(item.id);
-                    refreshData();
-                    host.onHierarchyChanged();
-                });
+                actions.add(() -> cancelForNode(item));
                 if (item.present && !item.id.startsWith("World")) {
                     labels.add(activity.getString(R.string.delete));
                     actions.add(() -> onDeleteAction(item));
@@ -417,16 +579,11 @@ class MapDownloaderAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder>
             }
             case CountryItem.STATUS_PROGRESS, CountryItem.STATUS_APPLYING, CountryItem.STATUS_ENQUEUED -> {
                 labels.add(activity.getString(android.R.string.cancel));
-                actions.add(() -> {
-                    MapManager.cancel(item.id);
-                    refreshData();
-                    host.onHierarchyChanged();
-                });
+                actions.add(() -> cancelForNode(item));
             }
             case CountryItem.STATUS_PARTLY -> {
                 labels.add(activity.getString(R.string.downloader_download_map));
-                actions.add(() -> MapDownloadHelper.warnOn3g(
-                        activity, item.id, () -> MapManager.startDownload(item.id)));
+                actions.add(() -> startDownloadForNode(item));
                 if (!item.id.startsWith("World")) {
                     labels.add(activity.getString(R.string.delete));
                     actions.add(() -> onDeleteAction(item));
@@ -448,6 +605,18 @@ class MapDownloaderAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder>
     }
 
     private void onUpdateAction(@NonNull final CountryItem item) {
+        if (!myMapsMode && item.isExpandable() && catalogState == CatalogState.LOADED && serverCatalog != null) {
+            final List<String> leafIds = serverCatalog.getHostedLeafIds(item.id);
+            final GroupSummary summary = computeHostedGroupSummary(serverCatalog, item.id);
+            if (leafIds.isEmpty() || summary == null || summary.status() != CountryItem.STATUS_UPDATABLE) {
+                return;
+            }
+            MapDownloadHelper.warnOn3g(
+                    activity,
+                    summary.displaySizeBytes(),
+                    () -> MapDownloadHelper.startDownloads(leafIds.toArray(new String[0]), false));
+            return;
+        }
         item.update();
         if (item.status != CountryItem.STATUS_UPDATABLE) {
             return;
@@ -540,13 +709,13 @@ class MapDownloaderAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder>
         }
 
         private void handleClick(@NonNull final CountryItem item, final boolean clickOnStatus) {
-            switch (item.status) {
+            final GroupSummary hostedGroup = getHostedGroupSummaryIfApplicable(item);
+            final int effectiveStatus = hostedGroup != null ? hostedGroup.status() : item.status;
+            switch (effectiveStatus) {
                 case CountryItem.STATUS_DONE -> showItemActions(item);
                 case CountryItem.STATUS_PROGRESS, CountryItem.STATUS_APPLYING, CountryItem.STATUS_ENQUEUED -> {
                     if (clickOnStatus) {
-                        MapManager.cancel(item.id);
-                        refreshData();
-                        host.onHierarchyChanged();
+                        cancelForNode(item);
                     } else {
                         showItemActions(item);
                     }
@@ -557,12 +726,10 @@ class MapDownloaderAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder>
                     } else if (item.isExpandable()) {
                         goDeeper(item, true);
                     } else {
-                        MapDownloadHelper.warnOn3g(
-                                activity, item.id, () -> MapManager.startDownload(item.id));
+                        startDownloadForNode(item);
                     }
                 }
-                case CountryItem.STATUS_FAILED -> MapDownloadHelper.warnOn3g(
-                        activity, item.id, () -> MapManager.retryDownload(item.id));
+                case CountryItem.STATUS_FAILED -> retryDownloadForNode(item);
                 case CountryItem.STATUS_UPDATABLE -> onUpdateAction(item);
                 default -> {
                     // Nothing to do.
@@ -573,6 +740,8 @@ class MapDownloaderAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder>
         void bind(@NonNull final CountryItem item) {
             currentItem = item;
             name.setText(item.name);
+            final GroupSummary hostedGroup = getHostedGroupSummaryIfApplicable(item);
+            final int effectiveStatus = hostedGroup != null ? hostedGroup.status() : item.status;
 
             String subtitleText = null;
             if (searchResultsMode && !TextUtils.isEmpty(item.searchResultName)) {
@@ -601,9 +770,11 @@ class MapDownloaderAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder>
             }
 
             if (item.isExpandable()) {
+                final int shownCount = hostedGroup != null ? hostedGroup.downloadedCount() : item.childCount;
+                final int totalCount = hostedGroup != null ? hostedGroup.totalCount() : item.totalChildCount;
                 subtitleText = activity.getString(R.string.downloader_status_maps)
                         + ": "
-                        + activity.getString(R.string.downloader_of, item.childCount, item.totalChildCount);
+                        + activity.getString(R.string.downloader_of, shownCount, totalCount);
             }
 
             if (TextUtils.isEmpty(subtitleText)) {
@@ -613,16 +784,16 @@ class MapDownloaderAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder>
                 subtitle.setVisibility(View.VISIBLE);
             }
 
-            final boolean isInProgress = item.status == CountryItem.STATUS_ENQUEUED
-                    || item.status == CountryItem.STATUS_PROGRESS
-                    || item.status == CountryItem.STATUS_APPLYING;
+            final boolean isInProgress = effectiveStatus == CountryItem.STATUS_ENQUEUED
+                    || effectiveStatus == CountryItem.STATUS_PROGRESS
+                    || effectiveStatus == CountryItem.STATUS_APPLYING;
 
             if (isInProgress) {
                 final int progress = Math.round(item.progress);
                 statusIcon.setVisibility(View.GONE);
                 progressIndicator.setVisibility(View.VISIBLE);
                 cancelIcon.setVisibility(View.VISIBLE);
-                if (item.status == CountryItem.STATUS_ENQUEUED || item.bytesToDownload == 0 || item.downloadedBytes == 0) {
+                if (effectiveStatus == CountryItem.STATUS_ENQUEUED || item.bytesToDownload == 0 || item.downloadedBytes == 0) {
                     if (!progressIndicator.isIndeterminate()) {
                         progressIndicator.setVisibility(View.INVISIBLE);
                         progressIndicator.setIndeterminate(true);
@@ -640,7 +811,7 @@ class MapDownloaderAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder>
 
                 final int iconRes;
                 final int tintAttr;
-                switch (item.status) {
+                switch (effectiveStatus) {
                     case CountryItem.STATUS_DONE -> {
                         iconRes = item.isExpandable() ? R.drawable.ic_folder : R.drawable.ic_check_circle;
                         tintAttr = androidx.appcompat.R.attr.colorPrimary;
@@ -663,7 +834,9 @@ class MapDownloaderAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder>
                 statusIcon.setImageResource(iconRes);
                 statusIcon.setImageTintList(ColorStateList.valueOf(resolveThemeColor(activity, tintAttr)));
 
-                final long displaySize = item.getDisplaySize(!searchResultsMode && myMapsMode);
+                final long displaySize = hostedGroup != null
+                        ? hostedGroup.displaySizeBytes()
+                        : item.getDisplaySize(!searchResultsMode && myMapsMode);
                 size.setText(StringUtils.getFileSizeString(activity, displaySize));
             }
         }

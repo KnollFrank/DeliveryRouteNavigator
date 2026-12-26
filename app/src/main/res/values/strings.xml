@@ -130,6 +130,10 @@
     <string name="downloader_delete_map_while_routing_dialog">Zum Löschen der Karte bitte die Navigation unterbrechen.</string>
     <string name="downloader_no_downloaded_maps_title">Keine Karten heruntergeladen</string>
     <string name="downloader_no_downloaded_maps_message">Lade Karten für die Offline-Suche und Navigation herunter.</string>
+    <string name="downloader_loading_server_catalog_title">Kartenliste wird geladen…</string>
+    <string name="downloader_server_unavailable_title">Kartenserver nicht erreichbar</string>
+    <string name="downloader_server_unavailable_message">Kartenliste konnte nicht von %1$s geladen werden. Prüfe, ob der Server läuft und erreichbar ist.</string>
+    <string name="downloader_server_empty_title">Keine Karten auf diesem Server</string>
     <string name="downloader_search_not_found">Leider wurde nichts gefunden.</string>
     <string name="downloader_search_not_found_query">Versuche es mit einem anderen Namen.</string>
     <string name="downloader_navigate_up">Zurück</string>
