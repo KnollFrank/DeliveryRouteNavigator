@@ -13,6 +13,7 @@ public class SettingsPreferences {
     private static final String KEY_SINGLE_STOP_NAV_APP_PACKAGE = "single_stop_navigation_app_package";
     private static final String KEY_SINGLE_STOP_NAV_APP_LABEL = "single_stop_navigation_app_label";
     private static final String KEY_ADDRESS_SCANNER_LANGUAGE = "address_scanner_language";
+    private static final String KEY_DOWNLOAD_SERVER_INITIALIZED = "map_download_server_initialized";
 
     private final SharedPreferences sharedPreferences;
 
@@ -58,5 +59,13 @@ public class SettingsPreferences {
 
     public void setAddressScannerLanguage(@NonNull final String modelId) {
         sharedPreferences.edit().putString(KEY_ADDRESS_SCANNER_LANGUAGE, modelId).apply();
+    }
+
+    public boolean isDownloadServerInitialized() {
+        return sharedPreferences.getBoolean(KEY_DOWNLOAD_SERVER_INITIALIZED, false);
+    }
+
+    public void markDownloadServerInitialized() {
+        sharedPreferences.edit().putBoolean(KEY_DOWNLOAD_SERVER_INITIALIZED, true).apply();
     }
 }

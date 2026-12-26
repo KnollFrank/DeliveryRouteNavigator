@@ -145,7 +145,7 @@ public class MapDownloaderActivity extends AppCompatActivity implements MapDownl
         if (Map.isEngineCreated()) {
             onEngineReady(organicMaps);
         } else {
-            OrganicMapsInitializer.initializeOrganicMapsAndThen(organicMaps, this::onEngineReady);
+            OrganicMapsInitializer.initializeOrganicMapsAndThen(this, organicMaps, this::onEngineReady);
         }
     }
 

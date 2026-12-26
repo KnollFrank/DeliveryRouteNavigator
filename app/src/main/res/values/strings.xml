@@ -168,4 +168,11 @@
     <string name="settings_navigation_app">Navigations-App</string>
     <string name="settings_navigation_app_internal">DeliveryRouteNavigator-Navigation</string>
     <string name="navigation_external_app_unavailable">Navigations-App „%1$s“ konnte nicht gestartet werden.</string>
+    <string name="settings_download_server">Karten-Download-Server</string>
+    <string name="settings_download_server_default">Standard (Organic Maps)</string>
+    <string name="settings_download_server_hint">Basis-URL (z. B. http://localhost:8080/)</string>
+    <string name="settings_download_server_save">Speichern</string>
+    <string name="settings_download_server_reset">Standard</string>
+    <string name="settings_download_server_invalid">Ungültige URL. Bitte mit http:// oder https:// angeben.</string>
+    <string name="settings_download_server_active_download">Aktive Karten-Downloads müssen zuerst abgebrochen werden.</string>
 </resources>

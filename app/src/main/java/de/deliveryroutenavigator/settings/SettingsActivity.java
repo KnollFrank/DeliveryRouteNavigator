@@ -3,9 +3,13 @@ package de.deliveryroutenavigator.settings;
 import android.content.Context;
 import android.content.Intent;
 import android.os.Bundle;
+import android.text.InputType;
+import android.widget.FrameLayout;
+import android.widget.Toast;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
+import androidx.appcompat.app.AlertDialog;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.core.graphics.Insets;
 import androidx.core.view.ViewCompat;
@@ -13,12 +17,19 @@ import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsCompat;
 
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
+import com.google.android.material.textfield.TextInputEditText;
+import com.google.android.material.textfield.TextInputLayout;
 
 import java.util.List;
 import java.util.Objects;
 
+import app.organicmaps.sdk.Map;
+import app.organicmaps.sdk.OrganicMaps;
+import app.organicmaps.sdk.downloader.MapManager;
+import de.deliveryroutenavigator.DeliveryRouteNavigatorApplication;
 import de.deliveryroutenavigator.R;
 import de.deliveryroutenavigator.databinding.ActivitySettingsBinding;
+import de.deliveryroutenavigator.organicmaps.OrganicMapsInitializer;
 
 public class SettingsActivity extends AppCompatActivity {
 
@@ -26,6 +37,7 @@ public class SettingsActivity extends AppCompatActivity {
 
     private ActivitySettingsBinding binding;
     private SettingsPreferences settingsPreferences;
+    private boolean engineReady;
 
     public static void start(@NonNull final Context context) {
         context.startActivity(new Intent(context, SettingsActivity.class));
@@ -43,13 +55,34 @@ public class SettingsActivity extends AppCompatActivity {
         setupToolbar();
 
         binding.itemNavigationApp.setOnClickListener(view -> showNavigationAppDialog());
+        binding.itemDownloadServer.setOnClickListener(view -> showDownloadServerDialog());
+        binding.itemDownloadServer.setEnabled(false);
         updateNavigationAppSummary();
+
+        final OrganicMaps organicMaps = DeliveryRouteNavigatorApplication.getInstance(this).getOrganicMaps();
+        if (Map.isEngineCreated()) {
+            onEngineReady();
+        } else {
+            OrganicMapsInitializer.initializeOrganicMapsAndThen(this, organicMaps, ignored -> onEngineReady());
+        }
     }
 
     @Override
     protected void onResume() {
         super.onResume();
         updateNavigationAppSummary();
+        if (engineReady) {
+            updateDownloadServerSummary();
+        }
+    }
+
+    private void onEngineReady() {
+        if (isFinishing() || isDestroyed()) {
+            return;
+        }
+        engineReady = true;
+        binding.itemDownloadServer.setEnabled(true);
+        updateDownloadServerSummary();
     }
 
     private void applyInsets() {
@@ -70,6 +103,12 @@ public class SettingsActivity extends AppCompatActivity {
         final NavigationAppSelection selection = settingsPreferences.getSingleStopNavigationApp();
         binding.tvNavigationAppSummary.setText(
                 InstalledNavigationAppsResolver.resolveDisplayLabel(this, selection));
+    }
+
+    private void updateDownloadServerSummary() {
+        final String currentServer = MapManager.getDownloadServer();
+        binding.tvDownloadServerSummary.setText(
+                currentServer != null ? currentServer : getString(R.string.settings_download_server_default));
     }
 
     private void showNavigationAppDialog() {
@@ -105,5 +144,71 @@ public class SettingsActivity extends AppCompatActivity {
                 })
                 .setNegativeButton(R.string.cancel, null)
                 .show();
+    }
+
+    private void showDownloadServerDialog() {
+        if (!engineReady) {
+            return;
+        }
+
+        final String currentServer = MapManager.getDownloadServer();
+        final TextInputLayout inputLayout = new TextInputLayout(this);
+        inputLayout.setHint(getString(R.string.settings_download_server_hint));
+
+        final TextInputEditText editText = new TextInputEditText(inputLayout.getContext());
+        editText.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
+        editText.setSingleLine(true);
+        editText.setText(currentServer != null ? currentServer : OrganicMapsInitializer.DEFAULT_LOCAL_DOWNLOAD_SERVER);
+        inputLayout.addView(editText);
+
+        final int horizontalPadding = Math.round(24 * getResources().getDisplayMetrics().density);
+        final int topPadding = Math.round(12 * getResources().getDisplayMetrics().density);
+        final FrameLayout container = new FrameLayout(this);
+        container.setPadding(horizontalPadding, topPadding, horizontalPadding, 0);
+        container.addView(inputLayout);
+
+        final AlertDialog dialog = new MaterialAlertDialogBuilder(this)
+                .setTitle(R.string.settings_download_server)
+                .setView(container)
+                .setPositiveButton(R.string.settings_download_server_save, null)
+                .setNeutralButton(R.string.settings_download_server_reset, null)
+                .setNegativeButton(R.string.cancel, null)
+                .create();
+
+        dialog.setOnShowListener(ignored -> {
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
+                final String url = editText.getText() != null ? editText.getText().toString().trim() : "";
+                if (url.isEmpty()) {
+                    resetDownloadServer(dialog);
+                    return;
+                }
+                try {
+                    if (MapManager.setDownloadServer(url)) {
+                        settingsPreferences.markDownloadServerInitialized();
+                        updateDownloadServerSummary();
+                        dialog.dismiss();
+                    } else {
+                        inputLayout.setError(getString(R.string.settings_download_server_invalid));
+                    }
+                } catch (final IllegalStateException exception) {
+                    Toast.makeText(this, R.string.settings_download_server_active_download, Toast.LENGTH_LONG).show();
+                }
+            });
+
+            dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener(v -> resetDownloadServer(dialog));
+        });
+
+        dialog.show();
+    }
+
+    private void resetDownloadServer(@NonNull final AlertDialog dialog) {
+        try {
+            MapManager.resetDownloadServer();
+            settingsPreferences.markDownloadServerInitialized();
+            updateDownloadServerSummary();
+            dialog.dismiss();
+        } catch (final IllegalStateException exception) {
+            Toast.makeText(this, R.string.settings_download_server_active_download, Toast.LENGTH_LONG).show();
+        }
     }
 }

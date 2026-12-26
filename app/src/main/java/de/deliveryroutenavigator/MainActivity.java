@@ -88,6 +88,7 @@ public class MainActivity extends AppCompatActivity implements NavigationHost, B
                     @Override
                     public void onLocationPermissionGranted() {
                         OrganicMapsInitializer.initializeOrganicMapsAndThen(
+                                MainActivity.this,
                                 getOrganicMaps(),
                                 organicMaps -> {
                                     if (isFinishing() || isDestroyed()) {

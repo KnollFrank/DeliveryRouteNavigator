@@ -3,3 +3,20 @@
 Speicherorte für MWM-Dateien:
 /storage/emulated/0/Android/data/de.deliveryroutenavigator/files (== Config.getStoragePath())
 /data/data/de.deliveryroutenavigator
+
+// Für Emulator + Gerät per USB (mit: adb reverse tcp:8080 tcp:80)
+val ok = MapManager.setDownloadServer("http://localhost:8080/")
+
+// Aktuell gesetzten Server abfragen (oder null für Standard)
+val currentServer = MapManager.getDownloadServer()
+
+// Zurück auf die Standard-Server
+MapManager.resetDownloadServer()
+
+sudo cp /home/frankknoll/AndroidStudioProjects/maps_server/apache/organicmaps-maps.conf /etc/apache2/sites-available/organicmaps-maps.conf
+sudo a2ensite organicmaps-maps.conf
+sudo apache2ctl configtest && sudo systemctl reload apache2
+
+adb reverse tcp:8080 tcp:80
+
+python3 /home/frankknoll/AndroidStudioProjects/maps_server/publish_map_build.py /pfad/zu/maps_build/<run>/<version>
