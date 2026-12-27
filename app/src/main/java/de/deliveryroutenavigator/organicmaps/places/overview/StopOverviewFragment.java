@@ -39,6 +39,7 @@ import de.deliveryroutenavigator.organicmaps.routing.MapZoomHost;
 import de.deliveryroutenavigator.organicmaps.routing.NavigationHost;
 import de.deliveryroutenavigator.organicmaps.routing.Route;
 import de.deliveryroutenavigator.organicmaps.routing.RouteDistanceFormatter;
+import de.deliveryroutenavigator.organicmaps.routing.RouteMapDownloadHost;
 import de.deliveryroutenavigator.organicmaps.routing.RouteOptimizer;
 import de.deliveryroutenavigator.organicmaps.routing.RoutingStateViewModel;
 import de.deliveryroutenavigator.organicmaps.routing.SingleStopNavigationSession;
@@ -309,6 +310,10 @@ public class StopOverviewFragment extends Fragment {
         if (isBusy() || !RouteOptimizer.canOptimize(route)) {
             return;
         }
+        if (requireActivity() instanceof final RouteMapDownloadHost host
+                && host.promptMissingMapsForRouteIfNeeded(route, false)) {
+            return;
+        }
         final Route routeToOptimize = route;
         final int generation = ++optimizationGeneration;
         final AtomicBoolean canceled = new AtomicBoolean(false);
@@ -434,7 +439,12 @@ public class StopOverviewFragment extends Fragment {
             applyRoute(optimizedRoute, true);
         } else {
             updateActionButtonsState();
-            Toast.makeText(requireContext(), R.string.route_sort_failed, Toast.LENGTH_SHORT).show();
+            final boolean promptedMissingMaps =
+                    requireActivity() instanceof final RouteMapDownloadHost host
+                            && host.promptMissingMapsForRouteIfNeeded(originalRoute, true);
+            if (!promptedMissingMaps) {
+                Toast.makeText(requireContext(), R.string.route_sort_failed, Toast.LENGTH_SHORT).show();
+            }
         }
     }
 
@@ -455,14 +465,23 @@ public class StopOverviewFragment extends Fragment {
 
     private void onStartLocationSelected(@NonNull final MapObject searchResult) {
         applyRoute(route.withStart(new Stop(searchResult)), true);
+        notifyStopAddedForMapDownload(searchResult);
     }
 
     private void onDeliveryStopSelected(@NonNull final MapObject searchResult) {
         applyRoute(route.withAddedDeliveryStop(new Stop(searchResult)), true);
+        notifyStopAddedForMapDownload(searchResult);
     }
 
     private void onEndLocationSelected(@NonNull final MapObject searchResult) {
         applyRoute(route.withEnd(new Stop(searchResult)), true);
+        notifyStopAddedForMapDownload(searchResult);
+    }
+
+    private void notifyStopAddedForMapDownload(@NonNull final MapObject addedStop) {
+        if (requireActivity() instanceof final RouteMapDownloadHost host) {
+            host.onStopAddedToRoute(route, addedStop);
+        }
     }
 
     private void applyRoute(@NonNull final Route updatedRoute, final boolean zoomToFit) {

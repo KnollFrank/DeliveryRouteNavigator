@@ -88,6 +88,7 @@
     <string name="routing_failed_cross_mwm_building">Es können nur Routen erstellt werden, die vollständig in einer einzigen Karte enthalten sind.</string>
     <string name="routing_download_maps_along">Karten entlang der Route herunterladen</string>
     <string name="routing_requires_all_map">Zum Erstellen einer Route müssen alle Karten von deinem Standort bis zum Ziel heruntergeladen und aktualisiert worden sein.</string>
+    <string name="route_missing_maps_message">Zum Berechnen, Optimieren und Navigieren der Route müssen alle benötigten Karten heruntergeladen sein.</string>
     <string name="dialog_routing_check_gps">GPS-Signal prüfen</string>
     <string name="dialog_routing_error_location_not_found">Route kann nicht erstellt werden. Aktuelle GPS-Koordinaten konnten nicht ermittelt werden.</string>
     <string name="dialog_routing_location_turn_wifi">Bitte prüfe dein GPS-Signal. Das Aktivieren von WLAN verbessert die Genauigkeit deiner Standortbestimmung.</string>

@@ -27,6 +27,7 @@ import app.organicmaps.sdk.Map;
 import app.organicmaps.sdk.MapController;
 import app.organicmaps.sdk.MapRenderingListener;
 import app.organicmaps.sdk.OrganicMaps;
+import app.organicmaps.sdk.bookmarks.data.MapObject;
 import app.organicmaps.sdk.downloader.CountryItem;
 import app.organicmaps.sdk.downloader.MapManager;
 import app.organicmaps.sdk.downloader.UpdateInfo;
@@ -52,6 +53,8 @@ import de.deliveryroutenavigator.organicmaps.routing.MapZoomHost;
 import de.deliveryroutenavigator.organicmaps.routing.NavigationHost;
 import de.deliveryroutenavigator.organicmaps.routing.NavigationUiController;
 import de.deliveryroutenavigator.organicmaps.routing.Route;
+import de.deliveryroutenavigator.organicmaps.routing.RouteMapDownloadHost;
+import de.deliveryroutenavigator.organicmaps.routing.RouteMissingMapsResolver;
 import de.deliveryroutenavigator.organicmaps.routing.Routes;
 import de.deliveryroutenavigator.organicmaps.routing.RoutingStateViewModel;
 import de.deliveryroutenavigator.organicmaps.routing.Stop;
@@ -60,7 +63,8 @@ import de.deliveryroutenavigator.organicmaps.routing.StopArrivalListener;
 import de.deliveryroutenavigator.organicmaps.routing.ZoomHelper;
 import de.deliveryroutenavigator.settings.SettingsActivity;
 
-public class MainActivity extends AppCompatActivity implements NavigationHost, BottomSheetHost, MapZoomHost {
+public class MainActivity extends AppCompatActivity
+        implements NavigationHost, BottomSheetHost, MapZoomHost, RouteMapDownloadHost {
 
     private static final String TAG = MainActivity.class.getSimpleName();
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
@@ -72,6 +76,7 @@ public class MainActivity extends AppCompatActivity implements NavigationHost, B
     private boolean initialRouteMapSyncDone;
     private boolean initialZoomToFitPending;
     private boolean renderingReady;
+    private int lastHandledRoadPathFailureGeneration = -1;
 
     @SuppressLint("MissingPermission")
     @Override
@@ -79,6 +84,7 @@ public class MainActivity extends AppCompatActivity implements NavigationHost, B
         super.onCreate(savedInstanceState);
         WindowCompat.enableEdgeToEdge(getWindow());
         registerDeliveryConfirmationResultListener();
+        registerMapDownloadResultListeners();
         final RoutingStateViewModel routingStateViewModel = RoutingStateViewModel.of(this);
         final boolean isFreshStart = savedInstanceState == null;
         LocationPermissionRequester.requestLocationPermission(
@@ -170,6 +176,30 @@ public class MainActivity extends AppCompatActivity implements NavigationHost, B
         routingStateViewModel
                 .getRouteLegPolylines()
                 .observe(this, _legPolylines -> syncRoutePathOnMapIfReady());
+        routingStateViewModel
+                .getRoadPathFailure()
+                .observe(
+                        this,
+                        failure -> {
+                            if (failure == null
+                                    || failure.generation() == lastHandledRoadPathFailureGeneration) {
+                                return;
+                            }
+                            lastHandledRoadPathFailureGeneration = failure.generation();
+                            if (!Map.isEngineCreated()) {
+                                return;
+                            }
+                            final RoutingController routingController = RoutingController.get();
+                            if (routingController.isNavigating() || routingController.isPlanning()) {
+                                return;
+                            }
+                            promptMissingMapsIfNeeded(
+                                    failure.route(),
+                                    failure.legPolylines(),
+                                    true,
+                                    false,
+                                    false);
+                        });
     }
 
     private MapRenderingListener createMapRenderingListener(
@@ -207,11 +237,16 @@ public class MainActivity extends AppCompatActivity implements NavigationHost, B
         final Route activeRoute = routingStateViewModel.getCurrentRoute();
         Routes.showRouteStopsOnMap(this, activeRoute);
         routingStateViewModel.recalculateRouteDistanceIfNeeded();
-        if (renderingReady && initialZoomToFitPending && activeRoute != null && !activeRoute.isEmpty()) {
-            initialZoomToFitPending = false;
+        if (activeRoute != null && !activeRoute.isEmpty()) {
             final RoutingController routingController = RoutingController.get();
             if (!routingController.isNavigating() && !routingController.isPlanning()) {
-                zoomToFitRoute(activeRoute);
+                if (renderingReady && initialZoomToFitPending) {
+                    initialZoomToFitPending = false;
+                    zoomToFitRoute(activeRoute);
+                }
+                promptMissingMapsIfNeeded(activeRoute, List.of(), false, false, false);
+            } else if (renderingReady && initialZoomToFitPending) {
+                initialZoomToFitPending = false;
             }
         }
     }
@@ -352,8 +387,7 @@ public class MainActivity extends AppCompatActivity implements NavigationHost, B
                     if (fragmentManager.isStateSaved() || fragmentManager.isDestroyed()) {
                         return;
                     }
-                    if (fragmentManager.findFragmentByTag(MapDownloadPromptDialogFragment.TAG) != null
-                            || fragmentManager.findFragmentByTag(MapDownloadProgressDialogFragment.TAG) != null) {
+                    if (isMapDownloadDialogVisible(fragmentManager)) {
                         return;
                     }
                     final CountryItem countryItem = CountryItem.fill(countryId);
@@ -457,6 +491,144 @@ public class MainActivity extends AppCompatActivity implements NavigationHost, B
                                             .updateStopDeliveryStatus(stopIndex, status));
                     mainHandler.post(this::showNextPendingDeliveryDialog);
                 });
+    }
+
+    private void registerMapDownloadResultListeners() {
+        final FragmentManager fragmentManager = getSupportFragmentManager();
+        fragmentManager.setFragmentResultListener(
+                MapDownloadPromptDialogFragment.REQUEST_KEY_DOWNLOAD_DISMISSED,
+                this,
+                (requestKey, result) -> {
+                    fragmentManager.clearFragmentResult(requestKey);
+                    RoutingStateViewModel
+                            .of(this)
+                            .markMissingMapsDismissed(
+                                    MapDownloadPromptDialogFragment.extractMissingMaps(result));
+                });
+        fragmentManager.setFragmentResultListener(
+                MapDownloadProgressDialogFragment.REQUEST_KEY_DOWNLOAD_CANCELLED,
+                this,
+                (requestKey, result) -> {
+                    fragmentManager.clearFragmentResult(requestKey);
+                    RoutingStateViewModel
+                            .of(this)
+                            .markMissingMapsDismissed(
+                                    MapDownloadProgressDialogFragment.extractMissingMaps(result));
+                });
+        fragmentManager.setFragmentResultListener(
+                MapDownloadProgressDialogFragment.REQUEST_KEY_DOWNLOAD_COMPLETED,
+                this,
+                (requestKey, result) -> {
+                    fragmentManager.clearFragmentResult(requestKey);
+                    updateDownloadMapsBadge();
+                    final RoutingStateViewModel routingStateViewModel = RoutingStateViewModel.of(this);
+                    routingStateViewModel.recalculateRouteDistanceIfNeeded();
+                    mainHandler.post(() -> {
+                        final Route activeRoute = routingStateViewModel.getCurrentRoute();
+                        if (activeRoute != null && !activeRoute.isEmpty() && Map.isEngineCreated()) {
+                            final RoutingController routingController = RoutingController.get();
+                            if (!routingController.isNavigating() && !routingController.isPlanning()) {
+                                promptMissingMapsIfNeeded(activeRoute, List.of(), false, false, false);
+                            }
+                        }
+                    });
+                });
+    }
+
+    private static boolean isMapDownloadDialogVisible(@NonNull final FragmentManager fragmentManager) {
+        return fragmentManager.findFragmentByTag(MapDownloadPromptDialogFragment.TAG) != null
+                || fragmentManager.findFragmentByTag(MapDownloadProgressDialogFragment.TAG) != null;
+    }
+
+    @Override
+    public void onStopAddedToRoute(@NonNull final Route route, @NonNull final MapObject addedStop) {
+        if (!Map.isEngineCreated()) {
+            return;
+        }
+        final String addedStopCountryId = RouteMissingMapsResolver.findCountryIdForMapObject(addedStop);
+        if (addedStopCountryId == null) {
+            return;
+        }
+        final RouteMissingMapsResolver.MapAvailability availability =
+                RouteMissingMapsResolver.getMapAvailability(addedStopCountryId);
+        if (availability == RouteMissingMapsResolver.MapAvailability.AVAILABLE) {
+            return;
+        }
+        RoutingStateViewModel.of(this).clearDismissedMissingMap(addedStopCountryId);
+        promptMissingMapsIfNeeded(route, List.of(), false, false, true);
+    }
+
+    @Override
+    public boolean promptMissingMapsForRouteIfNeeded(@NonNull final Route route,
+                                                     final boolean includeCorridor) {
+        return promptMissingMapsIfNeeded(route, List.of(), includeCorridor, true, true);
+    }
+
+    private boolean promptMissingMapsIfNeeded(@NonNull final Route route,
+                                              @NonNull final List<List<LatLon>> legPolylines,
+                                              final boolean includeCorridor,
+                                              final boolean ignoreDismissed,
+                                              final boolean showProgressIfDownloading) {
+        if (isFinishing() || isDestroyed() || !Map.isEngineCreated() || route.isEmpty()) {
+            return false;
+        }
+        final RouteMissingMapsResolver.MissingMapsResult missingMaps =
+                RouteMissingMapsResolver.findMissingMaps(route, legPolylines, includeCorridor);
+        if (missingMaps.isEmpty()) {
+            return false;
+        }
+        final RoutingStateViewModel routingStateViewModel = RoutingStateViewModel.of(this);
+        if (missingMaps.hasDownloadableMaps()) {
+            if (!ignoreDismissed
+                    && !routingStateViewModel.hasUndismissedMissingMap(missingMaps.downloadableCountryIds())) {
+                return false;
+            }
+            showRouteMissingMapsPromptDialog(missingMaps.allMissingCountryIds());
+            return true;
+        }
+        if (showProgressIfDownloading && missingMaps.hasDownloadingMaps()) {
+            showMapDownloadProgressDialog(missingMaps.downloadingCountryIds());
+            return true;
+        }
+        return false;
+    }
+
+    private void showRouteMissingMapsPromptDialog(@NonNull final List<String> missingMapIds) {
+        if (missingMapIds.isEmpty()) {
+            return;
+        }
+        final FragmentManager fragmentManager = getSupportFragmentManager();
+        if (fragmentManager.isStateSaved()
+                || fragmentManager.isDestroyed()
+                || isMapDownloadDialogVisible(fragmentManager)) {
+            return;
+        }
+        final MapDownloadPromptDialogFragment promptDialog =
+                MapDownloadPromptDialogFragment.forRouteMissingMaps(
+                        fragmentManager.getFragmentFactory(),
+                        getApplicationContext(),
+                        missingMapIds.toArray(new String[0]));
+        promptDialog.show(fragmentManager, MapDownloadPromptDialogFragment.TAG);
+    }
+
+    private void showMapDownloadProgressDialog(@NonNull final List<String> downloadingMapIds) {
+        if (downloadingMapIds.isEmpty()) {
+            return;
+        }
+        final FragmentManager fragmentManager = getSupportFragmentManager();
+        if (fragmentManager.isStateSaved()
+                || fragmentManager.isDestroyed()
+                || isMapDownloadDialogVisible(fragmentManager)) {
+            return;
+        }
+        final MapDownloadProgressDialogFragment progressDialog =
+                MapDownloadProgressDialogFragment.create(
+                        fragmentManager.getFragmentFactory(),
+                        getApplicationContext(),
+                        downloadingMapIds.toArray(new String[0]),
+                        false,
+                        false);
+        progressDialog.show(fragmentManager, MapDownloadProgressDialogFragment.TAG);
     }
 
     private void showOrEnqueueDeliveryDialog(@NonNull final StopArrivalEvent stopArrivalEvent) {

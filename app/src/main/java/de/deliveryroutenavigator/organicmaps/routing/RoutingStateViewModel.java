@@ -14,6 +14,7 @@ import androidx.lifecycle.ViewModelProvider;
 
 import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Deque;
 import java.util.HashSet;
 import java.util.List;
@@ -36,15 +37,23 @@ public class RoutingStateViewModel extends AndroidViewModel {
 
     private static final double METERS_PER_KILOMETER = 1000.0;
 
+    public record RoadPathFailure(
+            int generation,
+            @NonNull Route route,
+            @NonNull List<List<LatLon>> legPolylines) {
+    }
+
     private final RouteRepository routeRepository;
     private final ExecutorService distanceCalculationExecutor = Executors.newSingleThreadExecutor();
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
     private final MutableLiveData<Boolean> routeBuilding = new MutableLiveData<>(false);
     private final MutableLiveData<Double> routeDistanceKm = new MutableLiveData<>(null);
     private final MutableLiveData<List<List<LatLon>>> routeLegPolylines = new MutableLiveData<>(List.of());
+    private final MutableLiveData<RoadPathFailure> roadPathFailure = new MutableLiveData<>(null);
     private final MutableLiveData<Route> currentRoute = new MutableLiveData<>();
     private final MutableLiveData<SingleStopNavigationSession> singleStopNavigationSession = new MutableLiveData<>(null);
     private final Set<Integer> notifiedPassedStopIndices = new HashSet<>();
+    private final Set<String> dismissedMissingMapIds = new HashSet<>();
     private final Deque<StopArrivalEvent> pendingArrivalConfirmations = new ArrayDeque<>();
     private boolean routeEditedBeforeInitialLoad;
     private boolean simulating;
@@ -104,6 +113,10 @@ public class RoutingStateViewModel extends AndroidViewModel {
         return routeLegPolylines;
     }
 
+    public LiveData<RoadPathFailure> getRoadPathFailure() {
+        return roadPathFailure;
+    }
+
     private void setRouteLegPolylines(@NonNull final List<List<LatLon>> polylines) {
         if (!Objects.equals(routeLegPolylines.getValue(), polylines)) {
             routeLegPolylines.setValue(polylines);
@@ -119,6 +132,7 @@ public class RoutingStateViewModel extends AndroidViewModel {
             setRouteBuilding(false);
             setRouteDistanceKm(null);
             setRouteLegPolylines(List.of());
+            roadPathFailure.setValue(null);
             return;
         }
         if (!Map.isEngineCreated()) {
@@ -141,6 +155,7 @@ public class RoutingStateViewModel extends AndroidViewModel {
         setRouteBuilding(true);
         setRouteDistanceKm(null);
         setRouteLegPolylines(List.of());
+        roadPathFailure.setValue(null);
 
         final LatLon[] coordinateArray = coordinates.toArray(new LatLon[0]);
         distanceCalculationExecutor.execute(() -> {
@@ -157,10 +172,14 @@ public class RoutingStateViewModel extends AndroidViewModel {
                     lastCalculationSucceeded = true;
                     setRouteDistanceKm(result.totalDistanceMeters / METERS_PER_KILOMETER);
                     setRouteLegPolylines(result.legPolylines);
+                    roadPathFailure.setValue(null);
                 } else {
                     lastCalculationSucceeded = false;
                     setRouteDistanceKm(null);
                     setRouteLegPolylines(List.of());
+                    final List<List<LatLon>> partialLegs =
+                            result != null ? result.legPolylines : List.of();
+                    roadPathFailure.setValue(new RoadPathFailure(generation, route, partialLegs));
                 }
             });
         });
@@ -204,9 +223,33 @@ public class RoutingStateViewModel extends AndroidViewModel {
     public void setCurrentRoute(@Nullable final Route route) {
         routeEditedBeforeInitialLoad = true;
         final Route safeRoute = route != null ? route : new Route(List.of());
+        if (safeRoute.isEmpty()) {
+            dismissedMissingMapIds.clear();
+        }
         currentRoute.setValue(safeRoute);
         routeRepository.saveActiveRoute(safeRoute);
         recalculateRouteDistanceIfNeeded();
+    }
+
+    public void markMissingMapsDismissed(@NonNull final String[] countryIds) {
+        for (final String countryId : countryIds) {
+            if (countryId != null && !countryId.isEmpty()) {
+                dismissedMissingMapIds.add(countryId);
+            }
+        }
+    }
+
+    public void clearDismissedMissingMap(@NonNull final String countryId) {
+        dismissedMissingMapIds.remove(countryId);
+    }
+
+    public boolean hasUndismissedMissingMap(@NonNull final Collection<String> countryIds) {
+        for (final String countryId : countryIds) {
+            if (!dismissedMissingMapIds.contains(countryId)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     @Nullable

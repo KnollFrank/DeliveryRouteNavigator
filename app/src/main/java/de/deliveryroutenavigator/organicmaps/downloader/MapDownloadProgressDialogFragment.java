@@ -26,6 +26,8 @@ import de.deliveryroutenavigator.R;
 public class MapDownloadProgressDialogFragment extends BaseMapDownloadDialogFragment {
 
     public static final String TAG = MapDownloadProgressDialogFragment.class.getSimpleName();
+    public static final String REQUEST_KEY_DOWNLOAD_COMPLETED = "request_key_map_download_completed";
+    public static final String REQUEST_KEY_DOWNLOAD_CANCELLED = "request_key_map_download_cancelled";
 
     private final Set<String> maps = new HashSet<>();
     private int subscribeSlot;
@@ -120,6 +122,11 @@ public class MapDownloadProgressDialogFragment extends BaseMapDownloadDialogFrag
             for (final String item : maps) {
                 MapManager.cancel(item, withTerrain);
             }
+            if (isAdded() && mapsArray.length > 0) {
+                final Bundle result = new Bundle();
+                result.putStringArray(EXTRA_MISSING_MAPS, mapsArray);
+                getParentFragmentManager().setFragmentResult(REQUEST_KEY_DOWNLOAD_CANCELLED, result);
+            }
         }
         super.onDismiss(dialog);
     }
@@ -183,6 +190,9 @@ public class MapDownloadProgressDialogFragment extends BaseMapDownloadDialogFrag
         if (forRouting) {
             RoutingController.get().checkAndBuildRoute();
         }
+        if (isAdded()) {
+            getParentFragmentManager().setFragmentResult(REQUEST_KEY_DOWNLOAD_COMPLETED, new Bundle());
+        }
         dismissAllowingStateLoss();
         return true;
     }
@@ -210,5 +220,11 @@ public class MapDownloadProgressDialogFragment extends BaseMapDownloadDialogFrag
                 context.getClassLoader(), MapDownloadProgressDialogFragment.class.getName());
         fragment.setArguments(args);
         return fragment;
+    }
+
+    @NonNull
+    public static String[] extractMissingMaps(@NonNull final Bundle result) {
+        final String[] maps = result.getStringArray(EXTRA_MISSING_MAPS);
+        return maps != null ? maps : new String[0];
     }
 }

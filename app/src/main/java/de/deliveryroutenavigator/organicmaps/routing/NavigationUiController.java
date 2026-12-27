@@ -40,7 +40,9 @@ import de.deliveryroutenavigator.R;
 import de.deliveryroutenavigator.common.location.LocationProvider;
 import de.deliveryroutenavigator.common.ui.WindowUtils;
 import de.deliveryroutenavigator.databinding.ActivityMainBinding;
+import de.deliveryroutenavigator.organicmaps.downloader.MapDownloadProgressDialogFragment;
 import de.deliveryroutenavigator.organicmaps.downloader.MapDownloadPromptDialogFragment;
+import de.deliveryroutenavigator.organicmaps.downloader.RoutingResultCodesHelper;
 import de.deliveryroutenavigator.settings.ExternalNavigationLauncher;
 import de.deliveryroutenavigator.settings.NavigationAppSelection;
 import de.deliveryroutenavigator.settings.SettingsPreferences;
@@ -160,17 +162,27 @@ public class NavigationUiController implements DefaultLifecycleObserver {
 
                 @Override
                 public void onCommonBuildError(final int lastResultCode, @NonNull final String[] lastMissingMaps) {
+                    final FragmentManager fragmentManager = activity.getSupportFragmentManager();
+                    final boolean canShowDialog = !fragmentManager.isStateSaved()
+                            && !fragmentManager.isDestroyed()
+                            && fragmentManager.findFragmentByTag(MapDownloadPromptDialogFragment.TAG) == null
+                            && fragmentManager.findFragmentByTag(MapDownloadProgressDialogFragment.TAG) == null;
+                    final boolean willOfferDownloadAndRebuild = canShowDialog
+                            && RoutingResultCodesHelper.isDownloadable(lastResultCode, lastMissingMaps.length)
+                            && !RoutingResultCodesHelper.isMoreMapsNeeded(lastResultCode);
                     final SingleStopNavigationSession session =
                             routingStateViewModel.getSingleStopNavigationSession();
-                    if (session != null && session.isAwaitingBuild() && !RoutingController.get().isBuilt()) {
+                    if (!willOfferDownloadAndRebuild
+                            && session != null
+                            && session.isAwaitingBuild()
+                            && !RoutingController.get().isBuilt()) {
                         routingStateViewModel.clearSingleStopNavigation();
+                        if (RoutingController.get().isPlanning()) {
+                            RoutingController.get().cancel();
+                        }
                         clearTemporarySdkRoutePoints();
                     }
-                    final FragmentManager fragmentManager = activity.getSupportFragmentManager();
-                    if (fragmentManager.isStateSaved() || fragmentManager.isDestroyed()) {
-                        return;
-                    }
-                    if (fragmentManager.findFragmentByTag(MapDownloadPromptDialogFragment.TAG) != null) {
+                    if (!canShowDialog) {
                         return;
                     }
                     final MapDownloadPromptDialogFragment fragment =
@@ -229,8 +241,18 @@ public class NavigationUiController implements DefaultLifecycleObserver {
         keepScreen(RoutingController.get().isNavigating() ? WindowUtils.ScreenState.ON : WindowUtils.ScreenState.OFF);
         updateRecenterButtonVisibility();
         final SingleStopNavigationSession session = routingStateViewModel.getSingleStopNavigationSession();
-        if (session != null && session.isAwaitingBuild() && RoutingController.get().isErrorEncountered()) {
+        final FragmentManager fragmentManager = activity.getSupportFragmentManager();
+        final boolean hasActiveDownloadDialog =
+                fragmentManager.findFragmentByTag(MapDownloadPromptDialogFragment.TAG) != null
+                        || fragmentManager.findFragmentByTag(MapDownloadProgressDialogFragment.TAG) != null;
+        if (session != null
+                && session.isAwaitingBuild()
+                && RoutingController.get().isErrorEncountered()
+                && !hasActiveDownloadDialog) {
             routingStateViewModel.clearSingleStopNavigation();
+            if (RoutingController.get().isPlanning()) {
+                RoutingController.get().cancel();
+            }
             clearTemporarySdkRoutePoints();
         } else {
             maybeStartPendingSingleStopNavigation();

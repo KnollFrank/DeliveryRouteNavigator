@@ -23,6 +23,7 @@ import de.deliveryroutenavigator.R;
 public class MapDownloadPromptDialogFragment extends BaseMapDownloadDialogFragment {
 
     public static final String TAG = MapDownloadPromptDialogFragment.class.getSimpleName();
+    public static final String REQUEST_KEY_DOWNLOAD_DISMISSED = "request_key_map_download_prompt_dismissed";
 
     private static final String EXTRA_RESULT_CODE = "RouterResultCode";
     private static final String EXTRA_LOCATION_ACTIVE = "LocationActive";
@@ -95,6 +96,11 @@ public class MapDownloadPromptDialogFragment extends BaseMapDownloadDialogFragme
 
     @Override
     public void onDismiss(@NonNull final DialogInterface dialog) {
+        if (cancelled && mapsArray.length > 0 && isAdded()) {
+            final Bundle result = new Bundle();
+            result.putStringArray(EXTRA_MISSING_MAPS, mapsArray);
+            getParentFragmentManager().setFragmentResult(REQUEST_KEY_DOWNLOAD_DISMISSED, result);
+        }
         // Dismissing a missing-maps prompt keeps planning; only a found route can be started.
         if (needMoreMaps && cancelled) {
             cancelled = false;
@@ -204,5 +210,27 @@ public class MapDownloadPromptDialogFragment extends BaseMapDownloadDialogFragme
                 context.getClassLoader(), MapDownloadPromptDialogFragment.class.getName());
         fragment.setArguments(args);
         return fragment;
+    }
+
+    @NonNull
+    public static MapDownloadPromptDialogFragment forRouteMissingMaps(@NonNull final FragmentFactory factory,
+                                                                      @NonNull final Context context,
+                                                                      @NonNull final String[] missingMaps) {
+        final Bundle args = new Bundle();
+        args.putStringArray(EXTRA_MISSING_MAPS, missingMaps);
+        args.putBoolean(EXTRA_WITH_TERRAIN, false);
+        args.putBoolean(EXTRA_FOR_ROUTING, false);
+        args.putString(EXTRA_CUSTOM_TITLE, context.getString(R.string.routing_download_maps_along));
+        args.putString(EXTRA_CUSTOM_MESSAGE, context.getString(R.string.route_missing_maps_message));
+        final MapDownloadPromptDialogFragment fragment = (MapDownloadPromptDialogFragment) factory.instantiate(
+                context.getClassLoader(), MapDownloadPromptDialogFragment.class.getName());
+        fragment.setArguments(args);
+        return fragment;
+    }
+
+    @NonNull
+    public static String[] extractMissingMaps(@NonNull final Bundle result) {
+        final String[] maps = result.getStringArray(EXTRA_MISSING_MAPS);
+        return maps != null ? maps : new String[0];
     }
 }
