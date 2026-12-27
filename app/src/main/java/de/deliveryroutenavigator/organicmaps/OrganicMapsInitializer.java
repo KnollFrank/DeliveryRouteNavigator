@@ -14,7 +14,7 @@ import de.deliveryroutenavigator.settings.SettingsPreferences;
 
 public class OrganicMapsInitializer {
 
-    public static final String DEFAULT_LOCAL_DOWNLOAD_SERVER = "http://localhost:8080/";
+    public static final String DEFAULT_LOCAL_DOWNLOAD_SERVER = "https://github.com/KnollFrank/DeliveryRouteNavigator-Maps/releases/download/";
 
     private static final String TAG = OrganicMapsInitializer.class.getSimpleName();
 
