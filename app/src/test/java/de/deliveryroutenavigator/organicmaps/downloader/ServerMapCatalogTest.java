@@ -224,4 +224,24 @@ public class ServerMapCatalogTest {
                 "http://localhost:8080/maps/available_maps.json",
                 ServerMapCatalog.buildFallbackCatalogUrl("http://localhost:8080"));
     }
+
+    @Test
+    public void buildsGitHubReleasesCatalogUrls() {
+        assertEquals(
+                "https://github.com/myuser/my-maps/releases/download/maps-261226/available_maps.json",
+                ServerMapCatalog.buildVersionCatalogUrl(
+                        "https://github.com/myuser/my-maps/releases/download/", "261226"));
+        assertEquals(
+                "https://github.com/myuser/my-maps/releases/latest/download/available_maps.json",
+                ServerMapCatalog.buildFallbackCatalogUrl(
+                        "https://github.com/myuser/my-maps/releases/download/"));
+        assertEquals(
+                "https://github.com/myuser/my-maps/releases/download/maps-261226/available_maps.json",
+                ServerMapCatalog.buildVersionCatalogUrl(
+                        "https://github.com/myuser/my-maps/releases/download/maps-261226/", "261226"));
+        assertEquals(
+                "https://github.com/myuser/my-maps/releases/download/maps-261226/available_maps.json",
+                ServerMapCatalog.buildFallbackCatalogUrl(
+                        "https://github.com/myuser/my-maps/releases/download/maps-261226"));
+    }
 }

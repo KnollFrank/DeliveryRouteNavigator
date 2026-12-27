@@ -3,11 +3,13 @@ package de.deliveryroutenavigator.organicmaps.downloader;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 
+import java.net.URI;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 
@@ -41,12 +43,64 @@ public final class ServerMapCatalog {
     @NonNull
     public static String buildVersionCatalogUrl(@NonNull final String serverBaseUrl,
                                                 @NonNull final String dataVersion) {
+        final GitHubReleasesTarget ghTarget = parseGitHubReleasesTarget(serverBaseUrl);
+        if (ghTarget != null) {
+            if (ghTarget.pinnedTag() != null) {
+                return ensureTrailingSlash(serverBaseUrl) + "available_maps.json";
+            }
+            return ensureTrailingSlash(serverBaseUrl) + "maps-" + dataVersion + "/available_maps.json";
+        }
         return ensureTrailingSlash(serverBaseUrl) + "maps/" + dataVersion + "/available_maps.json";
     }
 
     @NonNull
     public static String buildFallbackCatalogUrl(@NonNull final String serverBaseUrl) {
+        final GitHubReleasesTarget ghTarget = parseGitHubReleasesTarget(serverBaseUrl);
+        if (ghTarget != null) {
+            if (ghTarget.pinnedTag() != null) {
+                return ensureTrailingSlash(serverBaseUrl) + "available_maps.json";
+            }
+            return ghTarget.scheme() + "://github.com/" + ghTarget.owner() + "/" + ghTarget.repo()
+                    + "/releases/latest/download/available_maps.json";
+        }
         return ensureTrailingSlash(serverBaseUrl) + "maps/available_maps.json";
+    }
+
+    @Nullable
+    private static GitHubReleasesTarget parseGitHubReleasesTarget(@NonNull final String serverBaseUrl) {
+        try {
+            final URI uri = URI.create(serverBaseUrl.trim());
+            final String host = uri.getHost();
+            final String scheme = uri.getScheme();
+            if (host == null || scheme == null || !"github.com".equals(host.toLowerCase(Locale.US))) {
+                return null;
+            }
+            final String path = uri.getPath();
+            if (path == null) {
+                return null;
+            }
+            final List<String> segments = new ArrayList<>();
+            for (final String segment : path.split("/")) {
+                if (!segment.isEmpty()) {
+                    segments.add(segment);
+                }
+            }
+            if ((segments.size() != 4 && segments.size() != 5)
+                    || !"releases".equals(segments.get(2))
+                    || !"download".equals(segments.get(3))) {
+                return null;
+            }
+            final String pinnedTag = segments.size() == 5 ? segments.get(4) : null;
+            return new GitHubReleasesTarget(scheme.toLowerCase(Locale.US), segments.get(0), segments.get(1), pinnedTag);
+        } catch (final IllegalArgumentException ignored) {
+            return null;
+        }
+    }
+
+    private record GitHubReleasesTarget(@NonNull String scheme,
+                                        @NonNull String owner,
+                                        @NonNull String repo,
+                                        @Nullable String pinnedTag) {
     }
 
     @NonNull

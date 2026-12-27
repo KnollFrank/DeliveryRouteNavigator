@@ -25,8 +25,8 @@ import java.util.function.Consumer;
 final class ServerMapCatalogLoader {
 
     private static final String TAG = ServerMapCatalogLoader.class.getSimpleName();
-    private static final int CONNECT_TIMEOUT_MS = 3_000;
-    private static final int READ_TIMEOUT_MS = 5_000;
+    private static final int CONNECT_TIMEOUT_MS = 8_000;
+    private static final int READ_TIMEOUT_MS = 10_000;
     private static final int MAX_CATALOG_BYTES = 2 * 1024 * 1024;
 
     record Result(@Nullable ServerMapCatalog catalog, @Nullable String errorMessage) {
@@ -77,7 +77,7 @@ final class ServerMapCatalogLoader {
 
         try {
             HttpFetchResponse response = httpGet(versionedUrl);
-            if (response.statusCode == HttpURLConnection.HTTP_NOT_FOUND) {
+            if (response.statusCode == HttpURLConnection.HTTP_NOT_FOUND && !fallbackUrl.equals(versionedUrl)) {
                 response = httpGet(fallbackUrl);
             }
             if (response.statusCode != HttpURLConnection.HTTP_OK) {
@@ -97,6 +97,7 @@ final class ServerMapCatalogLoader {
     private HttpFetchResponse httpGet(@NonNull final String urlString) throws IOException {
         final HttpURLConnection connection = (HttpURLConnection) new URL(urlString).openConnection();
         connection.setRequestMethod("GET");
+        connection.setInstanceFollowRedirects(true);
         connection.setConnectTimeout(CONNECT_TIMEOUT_MS);
         connection.setReadTimeout(READ_TIMEOUT_MS);
         connection.setUseCaches(false);
