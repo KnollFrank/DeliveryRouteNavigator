@@ -10,6 +10,7 @@ import android.util.Log;
 import android.view.View;
 
 import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
 import androidx.annotation.RequiresPermission;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.core.view.WindowCompat;
@@ -45,6 +46,7 @@ import de.deliveryroutenavigator.organicmaps.OrganicMapsInitializer;
 import de.deliveryroutenavigator.organicmaps.downloader.MapDownloadProgressDialogFragment;
 import de.deliveryroutenavigator.organicmaps.downloader.MapDownloadPromptDialogFragment;
 import de.deliveryroutenavigator.organicmaps.downloader.MapDownloaderActivity;
+import de.deliveryroutenavigator.organicmaps.downloader.ServerMapCatalogLoader;
 import de.deliveryroutenavigator.organicmaps.places.SearchResultViewModel;
 import de.deliveryroutenavigator.organicmaps.places.navigation.PlacesNavigatorProvider;
 import de.deliveryroutenavigator.organicmaps.places.search.SearchPlacesFragment;
@@ -69,6 +71,7 @@ public class MainActivity extends AppCompatActivity
     private static final String TAG = MainActivity.class.getSimpleName();
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
     private final CustomPinClickListener customPinClickListener = this::onCustomPinClicked;
+    private final ServerMapCatalogLoader serverCatalogLoader = new ServerMapCatalogLoader();
     private ActivityMainBinding binding;
     private UiHelper uiHelper;
     private NavigationUiController navigationUiController;
@@ -77,6 +80,10 @@ public class MainActivity extends AppCompatActivity
     private boolean initialZoomToFitPending;
     private boolean renderingReady;
     private int lastHandledRoadPathFailureGeneration = -1;
+    @Nullable
+    private String lastCheckedDownloadServer;
+    private boolean mapUpdateCheckInFlight;
+    private boolean initialMapDownloadPromptPending;
 
     @SuppressLint("MissingPermission")
     @Override
@@ -129,14 +136,12 @@ public class MainActivity extends AppCompatActivity
                                                     false);
                                     getLifecycle().addObserver(mapController);
                                     getLifecycle().addObserver(locationAndCompassTracker);
+                                    initialMapDownloadPromptPending = isFreshStart;
                                     configureUI(binding, mapController, organicMaps, locationAndCompassTracker);
                                     observeRouteMapSync(
                                             routingStateViewModel,
                                             locationAndCompassTracker,
                                             isFreshStart);
-                                    if (isFreshStart) {
-                                        promptInitialMapDownloadIfNeeded();
-                                    }
                                 });
                     }
 
@@ -465,9 +470,11 @@ public class MainActivity extends AppCompatActivity
             @Override
             public void onDrawerOpened(@NonNull final View drawerView) {
                 updateDownloadMapsBadge();
+                checkForMapUpdatesOnServerIfNeeded();
             }
         });
         updateDownloadMapsBadge();
+        checkForMapUpdatesOnServerIfNeeded();
         SearchResultViewModel
                 .of(this)
                 .getSelectedSearchResult()
@@ -680,6 +687,56 @@ public class MainActivity extends AppCompatActivity
         }
     }
 
+    @SuppressLint("MissingPermission")
+    private void consumeInitialMapDownloadPromptIfPending() {
+        if (!initialMapDownloadPromptPending) {
+            return;
+        }
+        initialMapDownloadPromptPending = false;
+        promptInitialMapDownloadIfNeeded();
+    }
+
+    private void checkForMapUpdatesOnServerIfNeeded() {
+        if (!organicMapsInitialized || !Map.isEngineCreated() || isFinishing() || isDestroyed()) {
+            return;
+        }
+        final String downloadServer = MapManager.getDownloadServer();
+        if (downloadServer == null) {
+            lastCheckedDownloadServer = null;
+            consumeInitialMapDownloadPromptIfPending();
+            return;
+        }
+        if (downloadServer.equals(lastCheckedDownloadServer)) {
+            if (!mapUpdateCheckInFlight) {
+                consumeInitialMapDownloadPromptIfPending();
+            }
+            return;
+        }
+        lastCheckedDownloadServer = downloadServer;
+        mapUpdateCheckInFlight = true;
+        final long localDataVersion = ServerMapCatalogLoader.getLocalDataVersion();
+        serverCatalogLoader.load(downloadServer, localDataVersion, result -> {
+            mapUpdateCheckInFlight = false;
+            if (isFinishing() || isDestroyed() || !Map.isEngineCreated()) {
+                lastCheckedDownloadServer = null;
+                return;
+            }
+            if (!result.isSuccess()) {
+                lastCheckedDownloadServer = null;
+                return;
+            }
+            if (result.hasUpdatedCountries()) {
+                if (ServerMapCatalogLoader.applyUpdatedCountriesIfPossible(result)) {
+                    updateDownloadMapsBadge();
+                } else {
+                    lastCheckedDownloadServer = null;
+                    return;
+                }
+            }
+            consumeInitialMapDownloadPromptIfPending();
+        });
+    }
+
     @Override
     protected void onStart() {
         super.onStart();
@@ -690,6 +747,11 @@ public class MainActivity extends AppCompatActivity
 
     @Override
     protected void onStop() {
+        if (mapUpdateCheckInFlight) {
+            serverCatalogLoader.cancel();
+            mapUpdateCheckInFlight = false;
+            lastCheckedDownloadServer = null;
+        }
         if (organicMapsInitialized) {
             Framework.setCustomPinClickListener(null);
         }
@@ -700,6 +762,7 @@ public class MainActivity extends AppCompatActivity
     protected void onResume() {
         super.onResume();
         updateDownloadMapsBadge();
+        checkForMapUpdatesOnServerIfNeeded();
         showNextPendingDeliveryDialog();
         RoutingStateViewModel.of(this).recalculateRouteDistanceIfNeeded();
     }
@@ -767,6 +830,7 @@ public class MainActivity extends AppCompatActivity
 
     @Override
     protected void onDestroy() {
+        serverCatalogLoader.shutdown();
         mainHandler.removeCallbacksAndMessages(null);
         if (organicMapsInitialized) {
             Framework.setCustomPinClickListener(null);

@@ -244,4 +244,63 @@ public class ServerMapCatalogTest {
                 ServerMapCatalog.buildFallbackCatalogUrl(
                         "https://github.com/myuser/my-maps/releases/download/maps-261226"));
     }
+
+    @Test
+    public void buildsCountriesAndDataVersionUrls() {
+        assertEquals(
+                "http://localhost:8080/maps/261228/countries.json",
+                ServerMapCatalog.buildVersionCountriesUrl("http://localhost:8080", "261228"));
+        assertEquals(
+                "http://localhost:8080/maps/countries.json",
+                ServerMapCatalog.buildLatestCountriesUrl("http://localhost:8080/"));
+        assertEquals(
+                "http://localhost:8080/data_version.json",
+                ServerMapCatalog.buildDataVersionUrl("http://localhost:8080"));
+
+        assertEquals(
+                "https://github.com/myuser/my-maps/releases/download/maps-261228/countries.json",
+                ServerMapCatalog.buildVersionCountriesUrl(
+                        "https://github.com/myuser/my-maps/releases/download/", "261228"));
+        assertEquals(
+                "https://github.com/myuser/my-maps/releases/latest/download/countries.json",
+                ServerMapCatalog.buildLatestCountriesUrl(
+                        "https://github.com/myuser/my-maps/releases/download/"));
+        assertEquals(
+                "https://github.com/myuser/my-maps/releases/latest/download/data_version.json",
+                ServerMapCatalog.buildDataVersionUrl(
+                        "https://github.com/myuser/my-maps/releases/download/"));
+
+        assertEquals(
+                "https://github.com/myuser/my-maps/releases/download/maps-261228/countries.json",
+                ServerMapCatalog.buildVersionCountriesUrl(
+                        "https://github.com/myuser/my-maps/releases/download/maps-261228/", "261228"));
+        assertEquals(
+                "https://github.com/myuser/my-maps/releases/download/maps-261228/countries.json",
+                ServerMapCatalog.buildLatestCountriesUrl(
+                        "https://github.com/myuser/my-maps/releases/download/maps-261228"));
+        assertEquals(
+                "https://github.com/myuser/my-maps/releases/download/maps-261228/data_version.json",
+                ServerMapCatalog.buildDataVersionUrl(
+                        "https://github.com/myuser/my-maps/releases/download/maps-261228"));
+    }
+
+    @Test
+    public void parsesDataVersionJson() {
+        assertEquals(261227L, ServerMapCatalog.parseDataVersion("[{\"0\": 261227}]"));
+        assertEquals(261229L, ServerMapCatalog.parseDataVersion("[{\"0\": 261227}, {\"21041001\": 261229}]"));
+        assertEquals(0L, ServerMapCatalog.parseDataVersion("[]"));
+        assertEquals(0L, ServerMapCatalog.parseDataVersion("[{\"not_a_number\": 261227}]"));
+        assertEquals(0L, ServerMapCatalog.parseDataVersion("{invalid}"));
+    }
+
+    @Test
+    public void parsesCountriesVersion() {
+        assertEquals(
+                261228L,
+                ServerMapCatalog.parseCountriesVersion(
+                        "{\"v\": 261228, \"id\": \"Countries\", \"g\": [{\"id\": \"Germany\", \"s\": 123}]}"));
+        assertEquals(0L, ServerMapCatalog.parseCountriesVersion("{\"v\": 261228, \"id\": \"Countries\", \"g\": []}"));
+        assertEquals(0L, ServerMapCatalog.parseCountriesVersion("{\"version\": 261228, \"maps\": []}"));
+        assertEquals(0L, ServerMapCatalog.parseCountriesVersion("{invalid}"));
+    }
 }

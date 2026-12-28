@@ -28,12 +28,9 @@ import androidx.core.view.WindowInsetsCompat;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 
-import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Locale;
 
-import app.organicmaps.sdk.Framework;
 import app.organicmaps.sdk.Map;
 import app.organicmaps.sdk.OrganicMaps;
 import app.organicmaps.sdk.downloader.CountryItem;
@@ -220,12 +217,13 @@ public class MapDownloaderActivity extends AppCompatActivity implements MapDownl
         updateProgressVisibility();
         updateUi();
 
-        final String dataVersion = new SimpleDateFormat("yyMMdd", Locale.US).format(Framework.getDataVersion());
-        serverCatalogLoader.load(downloadServer, dataVersion, result -> {
+        final long localDataVersion = ServerMapCatalogLoader.getLocalDataVersion();
+        serverCatalogLoader.load(downloadServer, localDataVersion, result -> {
             if (isFinishing() || isDestroyed() || adapter == null) {
                 return;
             }
             if (result.isSuccess()) {
+                ServerMapCatalogLoader.applyUpdatedCountriesIfPossible(result);
                 catalogState = MapDownloaderAdapter.CatalogState.LOADED;
                 serverCatalog = result.catalog();
             } else {

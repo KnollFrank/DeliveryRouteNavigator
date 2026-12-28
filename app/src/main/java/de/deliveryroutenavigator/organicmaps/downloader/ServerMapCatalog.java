@@ -43,27 +43,62 @@ public final class ServerMapCatalog {
     @NonNull
     public static String buildVersionCatalogUrl(@NonNull final String serverBaseUrl,
                                                 @NonNull final String dataVersion) {
-        final GitHubReleasesTarget ghTarget = parseGitHubReleasesTarget(serverBaseUrl);
-        if (ghTarget != null) {
-            if (ghTarget.pinnedTag() != null) {
-                return ensureTrailingSlash(serverBaseUrl) + "available_maps.json";
-            }
-            return ensureTrailingSlash(serverBaseUrl) + "maps-" + dataVersion + "/available_maps.json";
-        }
-        return ensureTrailingSlash(serverBaseUrl) + "maps/" + dataVersion + "/available_maps.json";
+        return buildVersionAssetUrl(serverBaseUrl, dataVersion, "available_maps.json");
     }
 
     @NonNull
     public static String buildFallbackCatalogUrl(@NonNull final String serverBaseUrl) {
+        return buildLatestCatalogUrl(serverBaseUrl);
+    }
+
+    @NonNull
+    public static String buildLatestCatalogUrl(@NonNull final String serverBaseUrl) {
+        return buildLatestAssetUrl(serverBaseUrl, "available_maps.json", "maps/available_maps.json");
+    }
+
+    @NonNull
+    public static String buildVersionCountriesUrl(@NonNull final String serverBaseUrl,
+                                                  @NonNull final String dataVersion) {
+        return buildVersionAssetUrl(serverBaseUrl, dataVersion, "countries.json");
+    }
+
+    @NonNull
+    public static String buildLatestCountriesUrl(@NonNull final String serverBaseUrl) {
+        return buildLatestAssetUrl(serverBaseUrl, "countries.json", "maps/countries.json");
+    }
+
+    @NonNull
+    public static String buildDataVersionUrl(@NonNull final String serverBaseUrl) {
+        return buildLatestAssetUrl(serverBaseUrl, "data_version.json", "data_version.json");
+    }
+
+    @NonNull
+    private static String buildVersionAssetUrl(@NonNull final String serverBaseUrl,
+                                               @NonNull final String dataVersion,
+                                               @NonNull final String fileName) {
         final GitHubReleasesTarget ghTarget = parseGitHubReleasesTarget(serverBaseUrl);
         if (ghTarget != null) {
             if (ghTarget.pinnedTag() != null) {
-                return ensureTrailingSlash(serverBaseUrl) + "available_maps.json";
+                return ensureTrailingSlash(serverBaseUrl) + fileName;
+            }
+            return ensureTrailingSlash(serverBaseUrl) + "maps-" + dataVersion + "/" + fileName;
+        }
+        return ensureTrailingSlash(serverBaseUrl) + "maps/" + dataVersion + "/" + fileName;
+    }
+
+    @NonNull
+    private static String buildLatestAssetUrl(@NonNull final String serverBaseUrl,
+                                              @NonNull final String ghAssetName,
+                                              @NonNull final String genericRelativePath) {
+        final GitHubReleasesTarget ghTarget = parseGitHubReleasesTarget(serverBaseUrl);
+        if (ghTarget != null) {
+            if (ghTarget.pinnedTag() != null) {
+                return ensureTrailingSlash(serverBaseUrl) + ghAssetName;
             }
             return ghTarget.scheme() + "://github.com/" + ghTarget.owner() + "/" + ghTarget.repo()
-                    + "/releases/latest/download/available_maps.json";
+                    + "/releases/latest/download/" + ghAssetName;
         }
-        return ensureTrailingSlash(serverBaseUrl) + "maps/available_maps.json";
+        return ensureTrailingSlash(serverBaseUrl) + genericRelativePath;
     }
 
     @Nullable
@@ -122,6 +157,66 @@ public final class ServerMapCatalog {
             return parseCountriesTreeCatalog(root);
         }
         throw new IllegalArgumentException("Unsupported map catalog format");
+    }
+
+    /**
+     * Parses OrganicMaps {@code data_version.json} (e.g. {@code [{"0": 261227}]})
+     * and returns the highest positive data version, or {@code 0} if invalid.
+     */
+    public static long parseDataVersion(@NonNull final String json) {
+        try {
+            final Object parsed = new JsonParser(json).parse();
+            if (!(parsed instanceof List<?> items)) {
+                return 0L;
+            }
+            long maxVersion = 0L;
+            for (final Object item : items) {
+                if (!(item instanceof Map<?, ?> entry)) {
+                    continue;
+                }
+                for (final Map.Entry<?, ?> pair : entry.entrySet()) {
+                    if (!(pair.getKey() instanceof String key)) {
+                        continue;
+                    }
+                    try {
+                        Long.parseLong(key);
+                    } catch (final NumberFormatException ignored) {
+                        continue;
+                    }
+                    final long version = asLong(pair.getValue(), 0L);
+                    if (version > maxVersion) {
+                        maxVersion = version;
+                    }
+                }
+            }
+            return maxVersion;
+        } catch (final IllegalArgumentException ignored) {
+            return 0L;
+        }
+    }
+
+    /**
+     * Extracts and validates the positive data version {@code "v"} from a {@code countries.json} payload.
+     * Returns {@code 0} if the payload is not a valid {@code countries.json} tree.
+     */
+    public static long parseCountriesVersion(@NonNull final String json) {
+        try {
+            final Object parsed = new JsonParser(json).parse();
+            if (!(parsed instanceof Map<?, ?> root)) {
+                return 0L;
+            }
+            final long version = asLong(root.get("v"), 0L);
+            if (version <= 0L) {
+                return 0L;
+            }
+            final Object rawChildren = root.get("g");
+            if (!(rawChildren instanceof List<?> children) || children.isEmpty()) {
+                return 0L;
+            }
+            return version;
+        } catch (final IllegalArgumentException ignored) {
+            return 0L;
+        }
     }
 
     @NonNull
