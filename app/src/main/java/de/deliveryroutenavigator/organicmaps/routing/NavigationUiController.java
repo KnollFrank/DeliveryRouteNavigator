@@ -654,7 +654,14 @@ public class NavigationUiController implements DefaultLifecycleObserver {
         return results[0] <= ARRIVAL_RADIUS_METERS;
     }
 
-    private void stopNavigation() {
+    public boolean isNavigatingOrPlanning() {
+        final RoutingController routingController = RoutingController.get();
+        return routingController.isNavigating()
+                || routingController.isPlanning()
+                || routingStateViewModel.getSingleStopNavigationSession() != null;
+    }
+
+    public void stopNavigation() {
         stopNavigation(true);
     }
 

@@ -23,6 +23,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.function.Consumer;
 
 import app.organicmaps.sdk.Framework;
 import app.organicmaps.sdk.Map;
@@ -31,6 +32,7 @@ import app.organicmaps.sdk.location.LatLon;
 import app.organicmaps.sdk.routing.RoadPathResult;
 import app.organicmaps.sdk.routing.RoutingController;
 import de.deliveryroutenavigator.DeliveryRouteNavigatorApplication;
+import de.deliveryroutenavigator.organicmaps.routing.db.RouteEntity;
 import de.deliveryroutenavigator.organicmaps.routing.db.RouteRepository;
 
 public class RoutingStateViewModel extends AndroidViewModel {
@@ -222,13 +224,107 @@ public class RoutingStateViewModel extends AndroidViewModel {
 
     public void setCurrentRoute(@Nullable final Route route) {
         routeEditedBeforeInitialLoad = true;
-        final Route safeRoute = route != null ? route : new Route(List.of());
+        final Route safeRoute = route != null ? route : Route.empty();
         if (safeRoute.isEmpty()) {
             dismissedMissingMapIds.clear();
         }
         currentRoute.setValue(safeRoute);
-        routeRepository.saveActiveRoute(safeRoute);
+        routeRepository.saveActiveRoute(
+                safeRoute,
+                RouteNameFormatter.defaultRouteName(System.currentTimeMillis()));
         recalculateRouteDistanceIfNeeded();
+    }
+
+    @NonNull
+    public LiveData<List<RouteSummary>> getSavedRoutesLiveData() {
+        return routeRepository.observeRouteSummaries();
+    }
+
+    @NonNull
+    public LiveData<RouteEntity> getActiveRouteMetaLiveData() {
+        return routeRepository.observeActiveRoute();
+    }
+
+    public void createNewRoute(@NonNull final String name, @Nullable final Runnable onCreated) {
+        final String normalizedName = normalizeRouteName(name);
+        routeRepository.createRoute(
+                normalizedName,
+                createdRoute -> {
+                    applySwitchedRoute(createdRoute);
+                    if (onCreated != null) {
+                        onCreated.run();
+                    }
+                });
+    }
+
+    public void switchRoute(final long routeId, @Nullable final Consumer<Route> onSwitched) {
+        routeRepository.switchActiveRoute(
+                routeId,
+                switchedRoute -> {
+                    applySwitchedRoute(switchedRoute);
+                    if (onSwitched != null) {
+                        onSwitched.accept(switchedRoute);
+                    }
+                });
+    }
+
+    public void renameRoute(final long routeId, @NonNull final String newName) {
+        routeRepository.renameRoute(routeId, normalizeRouteName(newName));
+    }
+
+    public void duplicateRoute(final long sourceRouteId,
+                               @NonNull final String newName,
+                               final boolean onlyOpenStops,
+                               @Nullable final Consumer<Route> onDuplicated) {
+        final String normalizedName = normalizeRouteName(newName);
+        routeRepository.duplicateRoute(
+                sourceRouteId,
+                normalizedName,
+                onlyOpenStops,
+                duplicatedRoute -> {
+                    applySwitchedRoute(duplicatedRoute);
+                    if (onDuplicated != null) {
+                        onDuplicated.accept(duplicatedRoute);
+                    }
+                });
+    }
+
+    public void deleteRoute(final long routeId,
+                            @Nullable final Consumer<RouteRepository.DeleteRouteResult> onDeleted) {
+        routeRepository.deleteRoute(
+                routeId,
+                result -> {
+                    if (result.activeRouteChanged()) {
+                        applySwitchedRoute(result.activeRoute());
+                    }
+                    if (onDeleted != null) {
+                        onDeleted.accept(result);
+                    }
+                });
+    }
+
+    private void applySwitchedRoute(@NonNull final Route route) {
+        routeEditedBeforeInitialLoad = true;
+        dismissedMissingMapIds.clear();
+        notifiedPassedStopIndices.clear();
+        pendingArrivalConfirmations.clear();
+        clearSingleStopNavigation();
+        ++distanceCalculationGeneration;
+        lastCalculatedCoordinates = null;
+        lastCalculationSucceeded = false;
+        currentRoute.setValue(route);
+        recalculateRouteDistanceIfNeeded();
+    }
+
+    @NonNull
+    private static String normalizeRouteName(@Nullable final String rawName) {
+        if (rawName != null) {
+            final String trimmed = rawName.trim();
+            if (!trimmed.isEmpty()) {
+                return trimmed;
+            }
+        }
+        return RouteNameFormatter.defaultRouteName(System.currentTimeMillis());
     }
 
     public void markMissingMapsDismissed(@NonNull final String[] countryIds) {

@@ -40,11 +40,13 @@ import de.deliveryroutenavigator.organicmaps.routing.NavigationHost;
 import de.deliveryroutenavigator.organicmaps.routing.Route;
 import de.deliveryroutenavigator.organicmaps.routing.RouteDistanceFormatter;
 import de.deliveryroutenavigator.organicmaps.routing.RouteMapDownloadHost;
+import de.deliveryroutenavigator.organicmaps.routing.RouteNameFormatter;
 import de.deliveryroutenavigator.organicmaps.routing.RouteOptimizer;
 import de.deliveryroutenavigator.organicmaps.routing.RoutingStateViewModel;
 import de.deliveryroutenavigator.organicmaps.routing.SingleStopNavigationSession;
 import de.deliveryroutenavigator.organicmaps.routing.Stop;
 import de.deliveryroutenavigator.organicmaps.routing.ZoomHelper;
+import de.deliveryroutenavigator.organicmaps.routing.management.RouteManagementHost;
 import de.deliveryroutenavigator.settings.SettingsPreferences;
 
 public class StopOverviewFragment extends Fragment {
@@ -142,6 +144,25 @@ public class StopOverviewFragment extends Fragment {
         binding.recyclerViewStops.addItemDecoration(new RoutePointsConnectorItemDecoration(context));
 
         final RoutingStateViewModel routingViewModel = RoutingStateViewModel.of(requireActivity());
+        binding.layoutRouteHeader.setOnClickListener(_view -> {
+            if (!isBusy() && requireActivity() instanceof final RouteManagementHost host) {
+                host.openRouteManagement();
+            }
+        });
+        routingViewModel
+                .getActiveRouteMetaLiveData()
+                .observe(
+                        getViewLifecycleOwner(),
+                        activeRouteEntity -> {
+                            if (activeRouteEntity != null) {
+                                binding.tvActiveRouteName.setText(
+                                        RouteNameFormatter.displayName(
+                                                activeRouteEntity.name,
+                                                activeRouteEntity.createdAt));
+                            } else {
+                                binding.tvActiveRouteName.setText(R.string.routes_overview_default_title);
+                            }
+                        });
         routingViewModel
                 .getCurrentRouteLiveData()
                 .observe(

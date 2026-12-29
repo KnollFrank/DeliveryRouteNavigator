@@ -64,10 +64,12 @@ import de.deliveryroutenavigator.organicmaps.routing.Stop;
 import de.deliveryroutenavigator.organicmaps.routing.StopArrivalEvent;
 import de.deliveryroutenavigator.organicmaps.routing.StopArrivalListener;
 import de.deliveryroutenavigator.organicmaps.routing.ZoomHelper;
+import de.deliveryroutenavigator.organicmaps.routing.management.RouteManagementFragment;
+import de.deliveryroutenavigator.organicmaps.routing.management.RouteManagementHost;
 import de.deliveryroutenavigator.settings.SettingsActivity;
 
 public class MainActivity extends AppCompatActivity
-        implements NavigationHost, BottomSheetHost, MapZoomHost, RouteMapDownloadHost {
+        implements NavigationHost, BottomSheetHost, MapZoomHost, RouteMapDownloadHost, RouteManagementHost {
 
     private static final String TAG = MainActivity.class.getSimpleName();
     private static final String STATE_INITIAL_MAP_DOWNLOAD_PROMPT_PENDING =
@@ -83,6 +85,7 @@ public class MainActivity extends AppCompatActivity
     private boolean initialRouteMapSyncDone;
     private boolean initialZoomToFitPending;
     private boolean renderingReady;
+    private boolean clearPlacesBackStackOnManagementClose;
     private int lastHandledRoadPathFailureGeneration = -1;
     @Nullable
     private String lastCheckedDownloadServer;
@@ -99,6 +102,7 @@ public class MainActivity extends AppCompatActivity
     protected void onCreate(final Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         WindowCompat.enableEdgeToEdge(getWindow());
+        getSupportFragmentManager().addOnBackStackChangedListener(this::syncOverlayFragmentState);
         registerDeliveryConfirmationResultListener();
         registerMapDownloadResultListeners();
         final RoutingStateViewModel routingStateViewModel = RoutingStateViewModel.of(this);
@@ -339,7 +343,8 @@ public class MainActivity extends AppCompatActivity
         if (fragmentManager.isStateSaved() || fragmentManager.isDestroyed()) {
             return;
         }
-        if (fragmentManager.findFragmentById(R.id.search_fragment_container) instanceof SearchPlacesFragment) {
+        if (isRouteManagementVisible()
+                || fragmentManager.findFragmentById(R.id.search_fragment_container) instanceof SearchPlacesFragment) {
             return;
         }
         final Route activeRoute = RoutingStateViewModel.of(this).getCurrentRoute();
@@ -519,6 +524,10 @@ public class MainActivity extends AppCompatActivity
             binding.drawerLayout.close();
             SettingsActivity.start(this);
         });
+        binding.drawerContent.drawerItemRoutes.setOnClickListener(view -> {
+            binding.drawerLayout.close();
+            openRouteManagement();
+        });
         binding.drawerContent.drawerItemDownloadMaps.setOnClickListener(view -> {
             binding.drawerLayout.close();
             MapDownloaderActivity.start(this);
@@ -530,6 +539,7 @@ public class MainActivity extends AppCompatActivity
                 checkForMapUpdatesOnServerIfNeeded();
             }
         });
+        syncOverlayFragmentState();
         updateDownloadMapsBadge();
         checkForMapUpdatesOnServerIfNeeded();
         SearchResultViewModel
@@ -902,5 +912,71 @@ public class MainActivity extends AppCompatActivity
             navigationUiController.cleanupOnFinish();
         }
         super.onDestroy();
+    }
+
+    private boolean isRouteManagementVisible() {
+        return getSupportFragmentManager().findFragmentById(R.id.overlay_fragment_container)
+                instanceof RouteManagementFragment;
+    }
+
+    private void syncOverlayFragmentState() {
+        if (binding == null) {
+            return;
+        }
+        final boolean managementVisible = isRouteManagementVisible();
+        binding.drawerLayout.setDrawerLockMode(
+                managementVisible
+                        ? DrawerLayout.LOCK_MODE_LOCKED_CLOSED
+                        : DrawerLayout.LOCK_MODE_UNLOCKED);
+        if (!managementVisible && clearPlacesBackStackOnManagementClose) {
+            clearPlacesBackStackOnManagementClose = false;
+            final FragmentManager fragmentManager = getSupportFragmentManager();
+            if (!fragmentManager.isStateSaved() && fragmentManager.getBackStackEntryCount() > 0) {
+                fragmentManager.popBackStack(null, FragmentManager.POP_BACK_STACK_INCLUSIVE);
+            }
+        }
+    }
+
+    @Override
+    public void openRouteManagement() {
+        if (isFinishing() || isDestroyed() || binding == null) {
+            return;
+        }
+        final FragmentManager fragmentManager = getSupportFragmentManager();
+        if (fragmentManager.isStateSaved() || fragmentManager.isDestroyed() || isRouteManagementVisible()) {
+            return;
+        }
+        fragmentManager
+                .beginTransaction()
+                .replace(
+                        R.id.overlay_fragment_container,
+                        RouteManagementFragment.newInstance(),
+                        RouteManagementFragment.TAG)
+                .addToBackStack(RouteManagementFragment.TAG)
+                .commit();
+    }
+
+    @Override
+    public boolean isNavigationActive() {
+        return navigationUiController != null && navigationUiController.isNavigatingOrPlanning();
+    }
+
+    @Override
+    public void stopNavigationForRouteChange() {
+        if (navigationUiController != null) {
+            navigationUiController.stopNavigation();
+        }
+    }
+
+    @Override
+    public void onActiveRouteChangedFromManagement(@NonNull final Route route, final boolean zoomToRoute) {
+        clearPlacesBackStackOnManagementClose = true;
+        if (zoomToRoute && !route.isEmpty()) {
+            if (renderingReady && Map.isEngineCreated()) {
+                zoomToFitRoute(route);
+            } else {
+                initialZoomToFitPending = true;
+            }
+        }
     }
 }
