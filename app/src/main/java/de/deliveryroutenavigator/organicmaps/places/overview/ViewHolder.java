@@ -32,7 +32,7 @@ class ViewHolder extends RecyclerView.ViewHolder {
             case PENDING -> binding.ivDeliveryStatus.setVisibility(View.GONE);
             case DELIVERED -> {
                 binding.ivDeliveryStatus.setVisibility(View.VISIBLE);
-                binding.ivDeliveryStatus.setImageResource(R.drawable.ic_check_circle);
+                binding.ivDeliveryStatus.setImageResource(R.drawable.ic_overlay_package_delivered);
                 ImageViewCompat.setImageTintList(
                         binding.ivDeliveryStatus,
                         ContextCompat.getColorStateList(context, R.color.delivery_status_delivered));
@@ -41,7 +41,7 @@ class ViewHolder extends RecyclerView.ViewHolder {
             }
             case NOT_DELIVERED -> {
                 binding.ivDeliveryStatus.setVisibility(View.VISIBLE);
-                binding.ivDeliveryStatus.setImageResource(R.drawable.ic_close_rounded);
+                binding.ivDeliveryStatus.setImageResource(R.drawable.ic_overlay_package_failed);
                 ImageViewCompat.setImageTintList(
                         binding.ivDeliveryStatus,
                         ContextCompat.getColorStateList(context, R.color.delivery_status_not_delivered));

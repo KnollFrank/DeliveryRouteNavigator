@@ -46,11 +46,9 @@
     <string name="delivery_dialog_title_stop">Stopp %1$d erreicht</string>
     <string name="delivery_dialog_title_destination">Ziel erreicht</string>
     <string name="delivery_dialog_question">Konnte die Lieferung zugestellt werden?</string>
-    <string name="delivery_dialog_delivered">Geliefert</string>
-    <string name="delivery_dialog_not_delivered">Nicht geliefert</string>
     <string name="delivery_status_pending">Ausstehend</string>
-    <string name="delivery_status_delivered">Geliefert</string>
-    <string name="delivery_status_not_delivered">Nicht geliefert</string>
+    <string name="delivery_status_delivered">Zugestellt</string>
+    <string name="delivery_status_not_delivered">Fehlgeschlagen</string>
     <string name="stop_detail_title_start">Startstandort</string>
     <string name="stop_detail_title_stop">Stopp %1$s</string>
     <string name="stop_detail_title_end">Endstandort</string>

@@ -79,7 +79,7 @@
         app:layout_constraintEnd_toStartOf="@+id/ivDrag"
         app:layout_constraintTop_toTopOf="parent"
         app:layout_goneMarginEnd="16dp"
-        tools:src="@drawable/ic_check_circle"
+        tools:src="@drawable/ic_overlay_package_delivered"
         tools:tint="@color/delivery_status_delivered"
         tools:visibility="visible" />
 

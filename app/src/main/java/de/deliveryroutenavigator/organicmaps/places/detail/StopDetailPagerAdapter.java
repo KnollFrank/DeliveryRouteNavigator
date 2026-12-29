@@ -301,7 +301,7 @@ class StopDetailPagerAdapter extends RecyclerView.Adapter<StopDetailPagerAdapter
                     final ColorStateList color =
                             ContextCompat.getColorStateList(context, R.color.delivery_status_delivered);
                     binding.ivDeliveryStatus.setVisibility(View.VISIBLE);
-                    binding.ivDeliveryStatus.setImageResource(R.drawable.ic_check_circle);
+                    binding.ivDeliveryStatus.setImageResource(R.drawable.ic_overlay_package_delivered);
                     ImageViewCompat.setImageTintList(binding.ivDeliveryStatus, color);
                     binding.ivDeliveryStatus.setContentDescription(
                             context.getString(R.string.delivery_status_delivered));
@@ -313,7 +313,7 @@ class StopDetailPagerAdapter extends RecyclerView.Adapter<StopDetailPagerAdapter
                     final ColorStateList color =
                             ContextCompat.getColorStateList(context, R.color.delivery_status_not_delivered);
                     binding.ivDeliveryStatus.setVisibility(View.VISIBLE);
-                    binding.ivDeliveryStatus.setImageResource(R.drawable.ic_close_rounded);
+                    binding.ivDeliveryStatus.setImageResource(R.drawable.ic_overlay_package_failed);
                     ImageViewCompat.setImageTintList(binding.ivDeliveryStatus, color);
                     binding.ivDeliveryStatus.setContentDescription(
                             context.getString(R.string.delivery_status_not_delivered));

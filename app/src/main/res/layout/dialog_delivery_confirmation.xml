@@ -46,10 +46,10 @@
         android:layout_height="wrap_content"
         android:layout_marginTop="16dp"
         android:minHeight="48dp"
-        android:text="@string/delivery_dialog_delivered"
+        android:text="@string/delivery_status_delivered"
         android:textColor="@color/white"
         app:backgroundTint="@color/delivery_button_delivered"
-        app:icon="@drawable/ic_check_circle"
+        app:icon="@drawable/ic_overlay_package_delivered"
         app:iconGravity="textStart"
         app:iconTint="@color/white" />
 
@@ -59,10 +59,10 @@
         android:layout_height="wrap_content"
         android:layout_marginTop="8dp"
         android:minHeight="48dp"
-        android:text="@string/delivery_dialog_not_delivered"
+        android:text="@string/delivery_status_not_delivered"
         android:textColor="@color/white"
         app:backgroundTint="@color/delivery_button_not_delivered"
-        app:icon="@drawable/ic_close_rounded"
+        app:icon="@drawable/ic_overlay_package_failed"
         app:iconGravity="textStart"
         app:iconTint="@color/white" />
 </LinearLayout>
