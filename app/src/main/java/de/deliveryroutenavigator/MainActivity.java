@@ -34,6 +34,7 @@ import app.organicmaps.sdk.downloader.MapManager;
 import app.organicmaps.sdk.downloader.UpdateInfo;
 import app.organicmaps.sdk.location.LatLon;
 import app.organicmaps.sdk.location.LocationHelper;
+import app.organicmaps.sdk.location.LocationListener;
 import app.organicmaps.sdk.location.LocationState;
 import app.organicmaps.sdk.routing.RoutingController;
 import de.deliveryroutenavigator.common.PixelConverter;
@@ -69,9 +70,12 @@ public class MainActivity extends AppCompatActivity
         implements NavigationHost, BottomSheetHost, MapZoomHost, RouteMapDownloadHost {
 
     private static final String TAG = MainActivity.class.getSimpleName();
+    private static final String STATE_INITIAL_MAP_DOWNLOAD_PROMPT_PENDING =
+            "state_initial_map_download_prompt_pending";
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
     private final CustomPinClickListener customPinClickListener = this::onCustomPinClicked;
     private final ServerMapCatalogLoader serverCatalogLoader = new ServerMapCatalogLoader();
+    private final LocationListener initialMapLocationListener = this::handleInitialMapPromptLocation;
     private ActivityMainBinding binding;
     private UiHelper uiHelper;
     private NavigationUiController navigationUiController;
@@ -84,6 +88,11 @@ public class MainActivity extends AppCompatActivity
     private String lastCheckedDownloadServer;
     private boolean mapUpdateCheckInFlight;
     private boolean initialMapDownloadPromptPending;
+    private boolean initialLocationLookupInFlight;
+    @Nullable
+    private Location pendingInitialMapPromptLocation;
+    @Nullable
+    private LocationHelper initialPromptLocationHelper;
 
     @SuppressLint("MissingPermission")
     @Override
@@ -94,6 +103,9 @@ public class MainActivity extends AppCompatActivity
         registerMapDownloadResultListeners();
         final RoutingStateViewModel routingStateViewModel = RoutingStateViewModel.of(this);
         final boolean isFreshStart = savedInstanceState == null;
+        initialMapDownloadPromptPending =
+                savedInstanceState == null
+                        || savedInstanceState.getBoolean(STATE_INITIAL_MAP_DOWNLOAD_PROMPT_PENDING, false);
         LocationPermissionRequester.requestLocationPermission(
                 new LocationPermissionRequester.LocationPermissionCallback() {
 
@@ -136,7 +148,6 @@ public class MainActivity extends AppCompatActivity
                                                     false);
                                     getLifecycle().addObserver(mapController);
                                     getLifecycle().addObserver(locationAndCompassTracker);
-                                    initialMapDownloadPromptPending = isFreshStart;
                                     configureUI(binding, mapController, organicMaps, locationAndCompassTracker);
                                     observeRouteMapSync(
                                             routingStateViewModel,
@@ -368,55 +379,101 @@ public class MainActivity extends AppCompatActivity
 
     @RequiresPermission(allOf = {Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION})
     private void promptInitialMapDownloadIfNeeded() {
+        if (!initialMapDownloadPromptPending || !organicMapsInitialized || isFinishing() || isDestroyed()) {
+            return;
+        }
+        if (pendingInitialMapPromptLocation != null) {
+            handleInitialMapPromptLocation(pendingInitialMapPromptLocation);
+            return;
+        }
+        final LocationHelper locationHelper = getOrganicMaps().getLocationHelper();
+        final Location savedLocation = locationHelper.getSavedLocation();
+        if (savedLocation != null) {
+            handleInitialMapPromptLocation(savedLocation);
+            return;
+        }
+        if (initialLocationLookupInFlight) {
+            return;
+        }
+        initialLocationLookupInFlight = true;
+        initialPromptLocationHelper = locationHelper;
+        locationHelper.addListener(initialMapLocationListener);
         LocationProvider
                 .of(getApplicationContext())
                 .fetchCurrentLocation(locationOptional -> {
-                    if (isFinishing() || isDestroyed()) {
+                    if (!initialMapDownloadPromptPending || isFinishing() || isDestroyed()) {
                         return;
                     }
                     if (locationOptional.isEmpty()) {
-                        Log.w(TAG, "Current location unavailable; skipping initial map download prompt");
+                        Log.i(TAG, "Current location not immediately available; waiting for GPS fix for initial map download prompt");
                         return;
                     }
-                    final Location location = locationOptional.orElseThrow();
-                    final String countryId = MapManager.nativeFindCountry(
-                            location.getLatitude(), location.getLongitude());
-                    if (countryId == null) {
-                        Log.w(TAG, "Could not resolve country ID for current location");
-                        return;
-                    }
-                    if (MapManager.nativeHasLatestVersion(countryId)) {
-                        return;
-                    }
-                    final FragmentManager fragmentManager = getSupportFragmentManager();
-                    if (fragmentManager.isStateSaved() || fragmentManager.isDestroyed()) {
-                        return;
-                    }
-                    if (isMapDownloadDialogVisible(fragmentManager)) {
-                        return;
-                    }
-                    final CountryItem countryItem = CountryItem.fill(countryId);
-                    final boolean alreadyDownloading = countryItem.status == CountryItem.STATUS_ENQUEUED
-                            || countryItem.status == CountryItem.STATUS_PROGRESS
-                            || countryItem.status == CountryItem.STATUS_APPLYING;
-                    if (alreadyDownloading) {
-                        final MapDownloadProgressDialogFragment progressDialog =
-                                MapDownloadProgressDialogFragment.create(
-                                        fragmentManager.getFragmentFactory(),
-                                        getApplicationContext(),
-                                        new String[]{countryId},
-                                        true,
-                                        false);
-                        progressDialog.show(fragmentManager, MapDownloadProgressDialogFragment.TAG);
-                    } else if (!countryItem.present) {
-                        final MapDownloadPromptDialogFragment promptDialog =
-                                MapDownloadPromptDialogFragment.forInitialMap(
-                                        fragmentManager.getFragmentFactory(),
-                                        getApplicationContext(),
-                                        countryId);
-                        promptDialog.show(fragmentManager, MapDownloadPromptDialogFragment.TAG);
-                    }
+                    handleInitialMapPromptLocation(locationOptional.orElseThrow());
                 });
+    }
+
+    private void handleInitialMapPromptLocation(@NonNull final Location location) {
+        if (!initialMapDownloadPromptPending || !organicMapsInitialized || isFinishing() || isDestroyed()) {
+            clearInitialMapLocationListener();
+            return;
+        }
+        clearInitialMapLocationListener();
+        initialLocationLookupInFlight = false;
+        pendingInitialMapPromptLocation = location;
+
+        final FragmentManager fragmentManager = getSupportFragmentManager();
+        if (fragmentManager.isDestroyed()) {
+            initialMapDownloadPromptPending = false;
+            pendingInitialMapPromptLocation = null;
+            return;
+        }
+        if (fragmentManager.isStateSaved()) {
+            return;
+        }
+        initialMapDownloadPromptPending = false;
+        pendingInitialMapPromptLocation = null;
+
+        final String rawCountryId = MapManager.nativeFindCountry(
+                location.getLatitude(), location.getLongitude());
+        final String countryId = rawCountryId != null ? rawCountryId.trim() : null;
+        if (countryId == null || countryId.isEmpty()) {
+            Log.w(TAG, "Could not resolve country ID for current location");
+            return;
+        }
+        if (MapManager.nativeHasLatestVersion(countryId)) {
+            return;
+        }
+        if (isMapDownloadDialogVisible(fragmentManager)) {
+            return;
+        }
+        final CountryItem countryItem = CountryItem.fill(countryId);
+        final boolean alreadyDownloading = countryItem.status == CountryItem.STATUS_ENQUEUED
+                || countryItem.status == CountryItem.STATUS_PROGRESS
+                || countryItem.status == CountryItem.STATUS_APPLYING;
+        if (alreadyDownloading) {
+            final MapDownloadProgressDialogFragment progressDialog =
+                    MapDownloadProgressDialogFragment.create(
+                            fragmentManager.getFragmentFactory(),
+                            getApplicationContext(),
+                            new String[]{countryId},
+                            true,
+                            false);
+            progressDialog.show(fragmentManager, MapDownloadProgressDialogFragment.TAG);
+        } else if (!countryItem.present) {
+            final MapDownloadPromptDialogFragment promptDialog =
+                    MapDownloadPromptDialogFragment.forInitialMap(
+                            fragmentManager.getFragmentFactory(),
+                            getApplicationContext(),
+                            countryId);
+            promptDialog.show(fragmentManager, MapDownloadPromptDialogFragment.TAG);
+        }
+    }
+
+    private void clearInitialMapLocationListener() {
+        if (initialPromptLocationHelper != null) {
+            initialPromptLocationHelper.removeListener(initialMapLocationListener);
+            initialPromptLocationHelper = null;
+        }
     }
 
     private void configureUI(final ActivityMainBinding binding,
@@ -674,7 +731,7 @@ public class MainActivity extends AppCompatActivity
     }
 
     private void updateDownloadMapsBadge() {
-        if (binding == null || !Map.isEngineCreated()) {
+        if (binding == null || !organicMapsInitialized) {
             return;
         }
         final UpdateInfo info = MapManager.nativeGetUpdateInfo(null);
@@ -692,12 +749,11 @@ public class MainActivity extends AppCompatActivity
         if (!initialMapDownloadPromptPending) {
             return;
         }
-        initialMapDownloadPromptPending = false;
         promptInitialMapDownloadIfNeeded();
     }
 
     private void checkForMapUpdatesOnServerIfNeeded() {
-        if (!organicMapsInitialized || !Map.isEngineCreated() || isFinishing() || isDestroyed()) {
+        if (!organicMapsInitialized || isFinishing() || isDestroyed()) {
             return;
         }
         final String downloadServer = MapManager.getDownloadServer();
@@ -717,7 +773,7 @@ public class MainActivity extends AppCompatActivity
         final long localDataVersion = ServerMapCatalogLoader.getLocalDataVersion();
         serverCatalogLoader.load(downloadServer, localDataVersion, result -> {
             mapUpdateCheckInFlight = false;
-            if (isFinishing() || isDestroyed() || !Map.isEngineCreated()) {
+            if (isFinishing() || isDestroyed() || !organicMapsInitialized) {
                 lastCheckedDownloadServer = null;
                 return;
             }
@@ -735,6 +791,12 @@ public class MainActivity extends AppCompatActivity
             }
             consumeInitialMapDownloadPromptIfPending();
         });
+    }
+
+    @Override
+    protected void onSaveInstanceState(@NonNull final Bundle outState) {
+        super.onSaveInstanceState(outState);
+        outState.putBoolean(STATE_INITIAL_MAP_DOWNLOAD_PROMPT_PENDING, initialMapDownloadPromptPending);
     }
 
     @Override
@@ -830,6 +892,7 @@ public class MainActivity extends AppCompatActivity
 
     @Override
     protected void onDestroy() {
+        clearInitialMapLocationListener();
         serverCatalogLoader.shutdown();
         mainHandler.removeCallbacksAndMessages(null);
         if (organicMapsInitialized) {
