@@ -225,6 +225,38 @@ public class RouteOptimizerTest {
         assertEquals(0, RouteOptimizer.calculateProgressPercentage(-5, 90));
     }
 
+    @Test
+    public void activeMatrixEntryForCompletedCount_mapsAllOffDiagonalPairsInRowMajorOrder() {
+        final List<RouteOptimizer.DistanceMatrixEntry> expected = List.of(
+                new RouteOptimizer.DistanceMatrixEntry(0, 1),
+                new RouteOptimizer.DistanceMatrixEntry(0, 2),
+                new RouteOptimizer.DistanceMatrixEntry(0, 3),
+                new RouteOptimizer.DistanceMatrixEntry(1, 0),
+                new RouteOptimizer.DistanceMatrixEntry(1, 2),
+                new RouteOptimizer.DistanceMatrixEntry(1, 3),
+                new RouteOptimizer.DistanceMatrixEntry(2, 0),
+                new RouteOptimizer.DistanceMatrixEntry(2, 1),
+                new RouteOptimizer.DistanceMatrixEntry(2, 3),
+                new RouteOptimizer.DistanceMatrixEntry(3, 0),
+                new RouteOptimizer.DistanceMatrixEntry(3, 1),
+                new RouteOptimizer.DistanceMatrixEntry(3, 2));
+
+        for (int completed = 0; completed < expected.size(); completed++) {
+            assertEquals(
+                    expected.get(completed),
+                    RouteOptimizer.activeMatrixEntryForCompletedCount(4, completed));
+        }
+    }
+
+    @Test
+    public void activeMatrixEntryForCompletedCount_returnsNullWhenOutOfBoundsOrTooFewStops() {
+        assertNull(RouteOptimizer.activeMatrixEntryForCompletedCount(0, 0));
+        assertNull(RouteOptimizer.activeMatrixEntryForCompletedCount(1, 0));
+        assertNull(RouteOptimizer.activeMatrixEntryForCompletedCount(4, -1));
+        assertNull(RouteOptimizer.activeMatrixEntryForCompletedCount(4, 12));
+        assertNull(RouteOptimizer.activeMatrixEntryForCompletedCount(4, 99));
+    }
+
     private static Stop createStop(final String title) {
         return new Stop(MapObject.createMapObject(MapObject.SEARCH, title, "", 48.477, 8.934));
     }

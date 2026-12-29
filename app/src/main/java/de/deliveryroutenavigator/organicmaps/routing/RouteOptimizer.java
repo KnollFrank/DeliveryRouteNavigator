@@ -1,6 +1,7 @@
 package de.deliveryroutenavigator.organicmaps.routing;
 
 import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
 
 import com.graphhopper.jsprit.core.algorithm.VehicleRoutingAlgorithm;
 import com.graphhopper.jsprit.core.algorithm.box.Jsprit;
@@ -35,9 +36,15 @@ public final class RouteOptimizer {
     private static final String VEHICLE_TYPE_ID = "delivery_vehicle_type";
     private static final String VEHICLE_ID = "delivery_vehicle";
 
+    public record DistanceMatrixEntry(int fromStopIndex, int toStopIndex) {
+    }
+
     public interface OptimizationProgressListener {
 
-        void onDistanceMatrixProgress(int completedEntries, int totalEntries);
+        void onDistanceMatrixProgress(
+                int completedEntries,
+                int totalEntries,
+                @Nullable DistanceMatrixEntry currentEntry);
 
         void onRouteOptimizationProgress(int progressPercentage);
     }
@@ -87,13 +94,17 @@ public final class RouteOptimizer {
         }
 
         final List<Stop> stops = route.stops();
+        final int stopCount = stops.size();
         final LatLon[] coordinates = toLatLonArray(stops);
         final DistanceMatrixResult matrixResult =
                 Framework.calculateRoadDistanceMatrix(
                         coordinates,
                         (completedEntries, totalEntries) -> {
                             if (!isCanceled.getAsBoolean()) {
-                                progressListener.onDistanceMatrixProgress(completedEntries, totalEntries);
+                                progressListener.onDistanceMatrixProgress(
+                                        completedEntries,
+                                        totalEntries,
+                                        activeMatrixEntryForCompletedCount(stopCount, completedEntries));
                             }
                         });
         if (isCanceled.getAsBoolean()
@@ -154,6 +165,32 @@ public final class RouteOptimizer {
             return 100;
         }
         return Math.max(0, Math.min(100, (int) (((long) completedEntries * 100L) / totalEntries)));
+    }
+
+    /**
+     * Maps the number of already completed off-diagonal entries to the next matrix entry currently
+     * being calculated by {@link Framework#calculateRoadDistanceMatrix}, which iterates strictly in
+     * row-major order over all pairs {@code (from, to)} with {@code from != to}.
+     *
+     * @return the currently active {@link DistanceMatrixEntry}, or {@code null} if {@code stopCount < 2}
+     * or all entries have been completed.
+     */
+    @Nullable
+    public static DistanceMatrixEntry activeMatrixEntryForCompletedCount(
+            final int stopCount,
+            final int completedEntries) {
+        if (stopCount < 2) {
+            return null;
+        }
+        final int rowEntries = stopCount - 1;
+        final int totalEntries = stopCount * rowEntries;
+        if (completedEntries < 0 || completedEntries >= totalEntries) {
+            return null;
+        }
+        final int fromStopIndex = completedEntries / rowEntries;
+        final int rawTo = completedEntries % rowEntries;
+        final int toStopIndex = rawTo >= fromStopIndex ? rawTo + 1 : rawTo;
+        return new DistanceMatrixEntry(fromStopIndex, toStopIndex);
     }
 
     @NonNull

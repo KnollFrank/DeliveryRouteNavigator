@@ -323,18 +323,30 @@ public class StopOverviewFragment extends Fragment {
         updateActionButtonsState();
         final int stopCount = routeToOptimize.size();
         final int totalMatrixEntries = stopCount * (stopCount - 1);
+        final RouteOptimizer.DistanceMatrixEntry initialEntry =
+                RouteOptimizer.activeMatrixEntryForCompletedCount(stopCount, 0);
         progressDialog.show(
                 requireContext(),
                 getString(R.string.route_sort_distance_matrix_progress, 0, totalMatrixEntries),
+                formatStopLabel(routeToOptimize, initialEntry != null ? initialEntry.fromStopIndex() : -1),
+                formatStopLabel(routeToOptimize, initialEntry != null ? initialEntry.toStopIndex() : -1),
                 () -> cancelCurrentOptimization(true));
 
         final RouteOptimizer.OptimizationProgressListener progressListener =
                 new RouteOptimizer.OptimizationProgressListener() {
 
                     @Override
-                    public void onDistanceMatrixProgress(final int completedEntries, final int totalEntries) {
+                    public void onDistanceMatrixProgress(
+                            final int completedEntries,
+                            final int totalEntries,
+                            @Nullable final RouteOptimizer.DistanceMatrixEntry currentEntry) {
                         mainHandler.post(
-                                () -> onDistanceMatrixEntryProgress(generation, completedEntries, totalEntries));
+                                () -> onDistanceMatrixEntryProgress(
+                                        generation,
+                                        routeToOptimize,
+                                        completedEntries,
+                                        totalEntries,
+                                        currentEntry));
                     }
 
                     @Override
@@ -375,9 +387,12 @@ public class StopOverviewFragment extends Fragment {
         }
     }
 
-    private void onDistanceMatrixEntryProgress(final int generation,
-                                               final int completedEntries,
-                                               final int totalEntries) {
+    private void onDistanceMatrixEntryProgress(
+            final int generation,
+            @NonNull final Route routeToOptimize,
+            final int completedEntries,
+            final int totalEntries,
+            @Nullable final RouteOptimizer.DistanceMatrixEntry currentEntry) {
         if (generation != optimizationGeneration
                 || !isOptimizing
                 || routeOptimizationPhaseStarted
@@ -387,10 +402,23 @@ public class StopOverviewFragment extends Fragment {
         }
         final int progressPercentage =
                 RouteOptimizer.calculateProgressPercentage(completedEntries, totalEntries);
+        final String fromStopLabel = currentEntry != null
+                ? formatStopLabel(routeToOptimize, currentEntry.fromStopIndex())
+                : null;
+        final String toStopLabel = currentEntry != null
+                ? formatStopLabel(routeToOptimize, currentEntry.toStopIndex())
+                : null;
         progressDialog.updateProgress(
                 requireContext(),
                 getString(R.string.route_sort_distance_matrix_progress, completedEntries, totalEntries),
+                fromStopLabel,
+                toStopLabel,
                 progressPercentage);
+    }
+
+    @Nullable
+    private String formatStopLabel(@NonNull final Route targetRoute, final int stopIndex) {
+        return RouteOptimizationStopLabelFormatter.format(requireContext(), targetRoute, stopIndex);
     }
 
     private void onRouteOptimizationProgress(final int generation, final int progressPercentage) {
@@ -401,6 +429,8 @@ public class StopOverviewFragment extends Fragment {
         progressDialog.updateProgress(
                 requireContext(),
                 getString(R.string.sorting_route),
+                null,
+                null,
                 progressPercentage);
     }
 
