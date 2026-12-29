@@ -16,6 +16,7 @@ import android.text.TextUtils;
 import android.view.MenuItem;
 import android.view.View;
 
+import androidx.activity.EdgeToEdge;
 import androidx.activity.OnBackPressedCallback;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
@@ -23,7 +24,6 @@ import androidx.appcompat.app.AppCompatActivity;
 import androidx.appcompat.widget.SearchView;
 import androidx.core.graphics.Insets;
 import androidx.core.view.ViewCompat;
-import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsCompat;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
@@ -125,7 +125,7 @@ public class MapDownloaderActivity extends AppCompatActivity implements MapDownl
     @Override
     protected void onCreate(@Nullable final Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        WindowCompat.enableEdgeToEdge(getWindow());
+        EdgeToEdge.enable(this);
         binding = ActivityMapDownloaderBinding.inflate(getLayoutInflater());
         setContentView(binding.getRoot());
 
@@ -267,10 +267,12 @@ public class MapDownloaderActivity extends AppCompatActivity implements MapDownl
         ViewCompat.setOnApplyWindowInsetsListener(binding.downloaderRoot, (view, insets) -> {
             final Insets systemBars = insets.getInsets(WindowInsetsCompat.Type.systemBars());
             final Insets ime = insets.getInsets(WindowInsetsCompat.Type.ime());
+            final int bottomInset = Math.max(systemBars.bottom, ime.bottom);
             binding.appBar.setPadding(0, systemBars.top, 0, 0);
-            binding.downloaderRoot.setPadding(0, 0, 0, Math.max(systemBars.bottom, ime.bottom));
-            return insets;
+            view.setPadding(systemBars.left, 0, systemBars.right, bottomInset);
+            return insets.inset(systemBars.left, systemBars.top, systemBars.right, bottomInset);
         });
+        ViewCompat.requestApplyInsets(binding.downloaderRoot);
     }
 
     private void setupToolbar() {

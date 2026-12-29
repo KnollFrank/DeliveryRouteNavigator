@@ -7,13 +7,13 @@ import android.text.InputType;
 import android.widget.FrameLayout;
 import android.widget.Toast;
 
+import androidx.activity.EdgeToEdge;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.appcompat.app.AlertDialog;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.core.graphics.Insets;
 import androidx.core.view.ViewCompat;
-import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsCompat;
 
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
@@ -46,7 +46,7 @@ public class SettingsActivity extends AppCompatActivity {
     @Override
     protected void onCreate(@Nullable final Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        WindowCompat.enableEdgeToEdge(getWindow());
+        EdgeToEdge.enable(this);
         binding = ActivitySettingsBinding.inflate(getLayoutInflater());
         setContentView(binding.getRoot());
         settingsPreferences = SettingsPreferences.of(this);
@@ -88,10 +88,11 @@ public class SettingsActivity extends AppCompatActivity {
     private void applyInsets() {
         ViewCompat.setOnApplyWindowInsetsListener(binding.settingsRoot, (view, insets) -> {
             final Insets systemBars = insets.getInsets(WindowInsetsCompat.Type.systemBars());
-            binding.appBar.setPadding(systemBars.left, systemBars.top, systemBars.right, 0);
-            binding.settingsRoot.setPadding(0, 0, 0, systemBars.bottom);
-            return insets;
+            binding.appBar.setPadding(0, systemBars.top, 0, 0);
+            view.setPadding(systemBars.left, 0, systemBars.right, systemBars.bottom);
+            return insets.inset(systemBars.left, systemBars.top, systemBars.right, systemBars.bottom);
         });
+        ViewCompat.requestApplyInsets(binding.settingsRoot);
     }
 
     private void setupToolbar() {

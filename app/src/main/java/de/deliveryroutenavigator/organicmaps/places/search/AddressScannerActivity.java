@@ -4,6 +4,7 @@ import android.Manifest;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageManager;
+import android.graphics.Color;
 import android.graphics.Rect;
 import android.net.Uri;
 import android.os.Bundle;
@@ -11,6 +12,8 @@ import android.provider.Settings;
 import android.view.View;
 import android.widget.Toast;
 
+import androidx.activity.EdgeToEdge;
+import androidx.activity.SystemBarStyle;
 import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.annotation.NonNull;
@@ -27,9 +30,7 @@ import androidx.core.app.ActivityCompat;
 import androidx.core.content.ContextCompat;
 import androidx.core.graphics.Insets;
 import androidx.core.view.ViewCompat;
-import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsCompat;
-import androidx.core.view.WindowInsetsControllerCompat;
 
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import com.google.mlkit.vision.text.Text;
@@ -108,11 +109,10 @@ public class AddressScannerActivity extends AppCompatActivity {
     @Override
     protected void onCreate(@Nullable final Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        WindowCompat.enableEdgeToEdge(getWindow());
-        final WindowInsetsControllerCompat insetsController =
-                WindowCompat.getInsetsController(getWindow(), getWindow().getDecorView());
-        insetsController.setAppearanceLightStatusBars(false);
-        insetsController.setAppearanceLightNavigationBars(false);
+        EdgeToEdge.enable(
+                this,
+                SystemBarStyle.dark(Color.TRANSPARENT),
+                SystemBarStyle.dark(Color.TRANSPARENT));
 
         binding = ActivityAddressScannerBinding.inflate(getLayoutInflater());
         setContentView(binding.getRoot());
@@ -165,25 +165,17 @@ public class AddressScannerActivity extends AppCompatActivity {
         final int topBarPaddingRight = binding.topBar.getPaddingRight();
         final int topBarPaddingBottom = binding.topBar.getPaddingBottom();
 
-        final int bottomPaddingLeft = binding.bottomContainer.getPaddingLeft();
-        final int bottomPaddingTop = binding.bottomContainer.getPaddingTop();
-        final int bottomPaddingRight = binding.bottomContainer.getPaddingRight();
-        final int bottomPaddingBottom = binding.bottomContainer.getPaddingBottom();
-
         ViewCompat.setOnApplyWindowInsetsListener(binding.scannerRoot, (view, insets) -> {
             final Insets systemBars = insets.getInsets(WindowInsetsCompat.Type.systemBars());
+            view.setPadding(systemBars.left, 0, systemBars.right, systemBars.bottom);
             binding.topBar.setPadding(
-                    topBarPaddingLeft + systemBars.left,
+                    topBarPaddingLeft,
                     topBarPaddingTop + systemBars.top,
-                    topBarPaddingRight + systemBars.right,
+                    topBarPaddingRight,
                     topBarPaddingBottom);
-            binding.bottomContainer.setPadding(
-                    bottomPaddingLeft + systemBars.left,
-                    bottomPaddingTop,
-                    bottomPaddingRight + systemBars.right,
-                    bottomPaddingBottom + systemBars.bottom);
-            return insets;
+            return insets.inset(systemBars.left, systemBars.top, systemBars.right, systemBars.bottom);
         });
+        ViewCompat.requestApplyInsets(binding.scannerRoot);
     }
 
     private void setupControls() {

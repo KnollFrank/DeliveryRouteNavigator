@@ -77,4 +77,11 @@ public class UiHelperTest {
                         rootHeight, 1968, bodyTopInSheet, bottomInset, buttonHeight);
         assertEquals(0f, collapsedTop, 1e-4f);
     }
+
+    @Test
+    public void computeRemainingImeBottomInset_subtractsReservedSystemBarHeightAndClampsAtZero() {
+        assertEquals(0, UiHelper.computeRemainingImeBottomInset(0, 144));
+        assertEquals(0, UiHelper.computeRemainingImeBottomInset(144, 144));
+        assertEquals(756, UiHelper.computeRemainingImeBottomInset(900, 144));
+    }
 }

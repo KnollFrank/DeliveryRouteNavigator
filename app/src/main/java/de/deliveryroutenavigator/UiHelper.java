@@ -1,7 +1,6 @@
 package de.deliveryroutenavigator;
 
 import static de.deliveryroutenavigator.common.ui.UiUtils.setBottomMargin;
-import static de.deliveryroutenavigator.common.ui.UiUtils.setEndMargin;
 import static de.deliveryroutenavigator.common.ui.UiUtils.setHeight;
 import static de.deliveryroutenavigator.common.ui.UiUtils.setTopMargin;
 
@@ -41,11 +40,9 @@ class UiHelper {
     private final PixelConverter pixelConverter;
     private BottomSheetBehavior<?> bottomSheetBehavior;
     private int baseBottomSheetContentPaddingBottom;
-    private int baseEntireRouteEndMargin;
     private boolean routeHasStops;
     private int topInset;
-    private int rightInset;
-    private int bottomInset;
+    private int imeBottomInset;
     private int lastCompassOffsetX = NO_OFFSET;
     private int lastCompassOffsetY = NO_OFFSET;
     private int lastBottomWidgetsOffsetY = NO_OFFSET;
@@ -74,12 +71,8 @@ class UiHelper {
 
     public void keepMapVisibleAboveBottomSheet(final BottomSheetBehavior<?> bottomSheetBehavior) {
         this.bottomSheetBehavior = bottomSheetBehavior;
-        final int basePeekHeight = bottomSheetBehavior.getPeekHeight();
+        final int baseExpandedOffset = bottomSheetBehavior.getExpandedOffset();
         this.baseBottomSheetContentPaddingBottom = binding.bottomSheetContent.getPaddingBottom();
-        this.baseEntireRouteEndMargin =
-                binding.btnEntireRoute.getLayoutParams() instanceof final ViewGroup.MarginLayoutParams params
-                        ? params.getMarginEnd()
-                        : 0;
         if (binding.btnEntireRoute.getLayoutParams() instanceof final CoordinatorLayout.LayoutParams params) {
             params.setBehavior(new CoordinatorLayout.Behavior<>() {
 
@@ -158,17 +151,18 @@ class UiHelper {
                 (view, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom) ->
                         updateStopNavigationArrowsPosition());
         ViewCompat.setOnApplyWindowInsetsListener(
-                binding.getRoot(),
+                binding.activityRoot,
                 new OnApplyWindowInsetsListener() {
 
                     @Override
                     public @NonNull WindowInsetsCompat onApplyWindowInsets(@NonNull final View view, @NonNull final WindowInsetsCompat insets) {
                         final Insets systemBars = insets.getInsets(WindowInsetsCompat.Type.systemBars());
-                        rightInset = systemBars.right;
-                        setEndMargin(binding.btnEntireRoute, baseEntireRouteEndMargin + rightInset);
+                        final Insets ime = insets.getInsets(WindowInsetsCompat.Type.ime());
+                        view.setPadding(systemBars.left, 0, systemBars.right, systemBars.bottom);
                         setTopInsets(systemBars.top);
-                        setBottomInsets(systemBars.bottom);
-                        return insets;
+                        setImeBottomInset(computeRemainingImeBottomInset(ime.bottom, systemBars.bottom));
+                        scheduleBottomSheetLayoutSync();
+                        return insets.inset(systemBars.left, 0, systemBars.right, systemBars.bottom);
                     }
 
                     private void setTopInsets(final int topInset) {
@@ -177,21 +171,23 @@ class UiHelper {
                         setTopMargin(binding.mapButtons, topInset);
                         setTopMargin(binding.navigationBanner, topInset + pixelConverter.dpToPx(12));
                         setHeight(binding.drawerContent.drawerHeaderTopSpacer, topInset + pixelConverter.dpToPx(8));
+                        bottomSheetBehavior.setExpandedOffset(Math.max(baseExpandedOffset, topInset));
                         updateCompassOffset();
                         updateEntireRouteButtonPosition();
                     }
 
-                    private void setBottomInsets(final int bottomInset) {
-                        UiHelper.this.bottomInset = bottomInset;
-                        if (basePeekHeight >= 0) {
-                            bottomSheetBehavior.setPeekHeight(basePeekHeight + bottomInset);
-                        }
+                    private void setImeBottomInset(final int imeBottomInset) {
+                        UiHelper.this.imeBottomInset = imeBottomInset;
                         updateBottomSheetContentBottomPadding();
                         makeMapVisibleAboveBottomSheet();
                     }
                 });
-        ViewCompat.requestApplyInsets(binding.getRoot());
+        ViewCompat.requestApplyInsets(binding.activityRoot);
         scheduleBottomSheetLayoutSync();
+    }
+
+    static int computeRemainingImeBottomInset(final int imeBottom, final int systemBarBottom) {
+        return Math.max(0, imeBottom - systemBarBottom);
     }
 
     private void scheduleBottomSheetLayoutSync() {
@@ -267,7 +263,7 @@ class UiHelper {
             return;
         }
         final int hiddenBottomPx = binding.bottomSheet.getHeight() > 0 ? Math.max(0, binding.bottomSheet.getTop()) : 0;
-        final int desiredPaddingBottom = baseBottomSheetContentPaddingBottom + bottomInset + hiddenBottomPx;
+        final int desiredPaddingBottom = baseBottomSheetContentPaddingBottom + imeBottomInset + hiddenBottomPx;
         if (binding.bottomSheetContent.getPaddingBottom() == desiredPaddingBottom) {
             return;
         }
@@ -375,7 +371,7 @@ class UiHelper {
                         rootHeight,
                         sheetTop,
                         binding.bottomSheetBody.getTop(),
-                        bottomInset,
+                        imeBottomInset,
                         buttonHeight);
         if (previousVisible) {
             binding.btnBottomSheetPreviousStop.setTranslationY(translationY);
@@ -412,7 +408,7 @@ class UiHelper {
         if (binding.bottomSheet.getVisibility() == View.VISIBLE && binding.bottomSheet.getHeight() > 0) {
             return binding.bottomSheet.getTop();
         }
-        return rootHeight - bottomInset;
+        return rootHeight;
     }
 
     private int getEntireRouteButtonMinTop(final int gapPx) {
@@ -455,7 +451,7 @@ class UiHelper {
             final int defaultCompassMarginX =
                     binding.getRoot().getResources().getDimensionPixelSize(app.organicmaps.sdk.R.dimen.margin_compass)
                             + binding.getRoot().getResources().getDimensionPixelSize(app.organicmaps.sdk.R.dimen.nav_frame_padding);
-            final int offsetX = Math.max(rightInset, rootWidth - myPositionCenterX - defaultCompassMarginX);
+            final int offsetX = Math.max(0, rootWidth - myPositionCenterX - defaultCompassMarginX);
             final int offsetY = Math.max(topInset, myPositionBottom);
             return Optional.of(new CompassOffset(offsetX, offsetY));
         }
@@ -464,9 +460,9 @@ class UiHelper {
                 return Optional.empty();
             }
             final int offsetY = Math.max(topInset, binding.navigationBanner.getBottom());
-            return Optional.of(new CompassOffset(rightInset, offsetY));
+            return Optional.of(new CompassOffset(0, offsetY));
         }
-        return Optional.of(new CompassOffset(rightInset, topInset));
+        return Optional.of(new CompassOffset(0, topInset));
     }
 
     private record CompassOffset(int x, int y) {
@@ -488,7 +484,7 @@ class UiHelper {
                 && bottomSheetBehavior.getPeekHeight() >= 0) {
             return bottomSheetBehavior.getPeekHeight();
         }
-        return bottomInset;
+        return 0;
     }
 
     private Optional<Integer> getRoutingOffsetY(final ActivityMainBinding binding) {

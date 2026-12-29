@@ -99,26 +99,13 @@ public class RouteManagementFragment extends Fragment {
     }
 
     private void applyInsets() {
-        final int baseRecyclerBottomPadding = binding.recyclerRoutes.getPaddingBottom();
-        final ViewGroup.MarginLayoutParams fabParams =
-                (ViewGroup.MarginLayoutParams) binding.fabNewRoute.getLayoutParams();
-        final int baseFabBottomMargin = fabParams.bottomMargin;
-        final int baseFabEndMargin = fabParams.getMarginEnd();
-
         ViewCompat.setOnApplyWindowInsetsListener(binding.routeManagementRoot, (view, insets) -> {
             final Insets systemBars = insets.getInsets(WindowInsetsCompat.Type.systemBars());
-            binding.appBar.setPadding(systemBars.left, systemBars.top, systemBars.right, 0);
-            binding.recyclerRoutes.setPadding(
-                    binding.recyclerRoutes.getPaddingLeft(),
-                    binding.recyclerRoutes.getPaddingTop(),
-                    binding.recyclerRoutes.getPaddingRight(),
-                    baseRecyclerBottomPadding + systemBars.bottom);
-            final ViewGroup.MarginLayoutParams updatedFabParams =
-                    (ViewGroup.MarginLayoutParams) binding.fabNewRoute.getLayoutParams();
-            updatedFabParams.bottomMargin = baseFabBottomMargin + systemBars.bottom;
-            updatedFabParams.setMarginEnd(baseFabEndMargin + systemBars.right);
-            binding.fabNewRoute.setLayoutParams(updatedFabParams);
-            return insets;
+            final Insets ime = insets.getInsets(WindowInsetsCompat.Type.ime());
+            final int bottomInset = Math.max(systemBars.bottom, ime.bottom);
+            binding.appBar.setPadding(0, systemBars.top, 0, 0);
+            view.setPadding(systemBars.left, 0, systemBars.right, bottomInset);
+            return insets.inset(systemBars.left, systemBars.top, systemBars.right, bottomInset);
         });
         ViewCompat.requestApplyInsets(binding.routeManagementRoot);
     }
