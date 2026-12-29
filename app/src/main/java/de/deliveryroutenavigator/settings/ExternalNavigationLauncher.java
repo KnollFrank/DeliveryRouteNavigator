@@ -27,12 +27,12 @@ public final class ExternalNavigationLauncher {
     private ExternalNavigationLauncher() {
     }
 
-    public static void launch(@NonNull final Context context,
-                              @NonNull final NavigationAppSelection selection,
-                              @NonNull final MapObject destination) {
+    public static boolean launch(@NonNull final Context context,
+                                 @NonNull final NavigationAppSelection selection,
+                                 @NonNull final MapObject destination) {
         final String packageName = selection.targetPackageName();
         if (packageName == null) {
-            return;
+            return false;
         }
         final double latitude = destination.getLat();
         final double longitude = destination.getLon();
@@ -41,13 +41,13 @@ public final class ExternalNavigationLauncher {
         final Intent navigationIntent =
                 createPackageViewIntent(buildTurnByTurnNavigationUri(latitude, longitude), packageName);
         if (tryStartActivity(context, navigationIntent)) {
-            return;
+            return true;
         }
 
         final Intent geoIntent =
                 createPackageViewIntent(buildGeoUri(latitude, longitude, label), packageName);
         if (tryStartActivity(context, geoIntent)) {
-            return;
+            return true;
         }
 
         final String appLabel = InstalledNavigationAppsResolver.resolveDisplayLabel(context, selection);
@@ -57,6 +57,7 @@ public final class ExternalNavigationLauncher {
                         context.getString(R.string.navigation_external_app_unavailable, appLabel),
                         Toast.LENGTH_LONG)
                 .show();
+        return false;
     }
 
     @NonNull

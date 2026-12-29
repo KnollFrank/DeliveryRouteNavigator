@@ -1,7 +1,9 @@
 package de.deliveryroutenavigator.settings;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertTrue;
 
 import android.content.SharedPreferences;
 
@@ -52,6 +54,19 @@ public class SettingsPreferencesTest {
         assertEquals("french", preferences.getAddressScannerLanguage());
     }
 
+    @Test
+    public void externalNavigationOverlayDefaultsToEnabledAndPersists() {
+        final SettingsPreferences preferences = new SettingsPreferences(new InMemorySharedPreferences());
+
+        assertTrue(preferences.isExternalNavigationOverlayEnabled());
+
+        preferences.setExternalNavigationOverlayEnabled(false);
+        assertFalse(preferences.isExternalNavigationOverlayEnabled());
+
+        preferences.setExternalNavigationOverlayEnabled(true);
+        assertTrue(preferences.isExternalNavigationOverlayEnabled());
+    }
+
     private static final class InMemorySharedPreferences implements SharedPreferences {
 
         private final Map<String, Object> values = new HashMap<>();
@@ -91,7 +106,8 @@ public class SettingsPreferencesTest {
 
         @Override
         public boolean getBoolean(final String key, final boolean defValue) {
-            return defValue;
+            final Object value = values.get(key);
+            return value instanceof Boolean booleanValue ? booleanValue : defValue;
         }
 
         @Override
@@ -152,6 +168,8 @@ public class SettingsPreferencesTest {
 
         @Override
         public SharedPreferences.Editor putBoolean(final String key, final boolean value) {
+            pendingRemovals.remove(key);
+            pendingWrites.put(key, value);
             return this;
         }
 

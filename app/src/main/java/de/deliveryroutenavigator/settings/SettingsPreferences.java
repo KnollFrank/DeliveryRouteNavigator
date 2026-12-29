@@ -12,6 +12,7 @@ public class SettingsPreferences {
     private static final String KEY_SINGLE_STOP_NAV_APP_TYPE = "single_stop_navigation_app_type";
     private static final String KEY_SINGLE_STOP_NAV_APP_PACKAGE = "single_stop_navigation_app_package";
     private static final String KEY_SINGLE_STOP_NAV_APP_LABEL = "single_stop_navigation_app_label";
+    private static final String KEY_EXTERNAL_NAV_OVERLAY_ENABLED = "external_navigation_overlay_enabled";
     private static final String KEY_ADDRESS_SCANNER_LANGUAGE = "address_scanner_language";
     private static final String KEY_DOWNLOAD_SERVER_INITIALIZED = "map_download_server_initialized";
 
@@ -50,6 +51,14 @@ public class SettingsPreferences {
             editor.remove(KEY_SINGLE_STOP_NAV_APP_LABEL);
         }
         editor.apply();
+    }
+
+    public boolean isExternalNavigationOverlayEnabled() {
+        return sharedPreferences.getBoolean(KEY_EXTERNAL_NAV_OVERLAY_ENABLED, true);
+    }
+
+    public void setExternalNavigationOverlayEnabled(final boolean enabled) {
+        sharedPreferences.edit().putBoolean(KEY_EXTERNAL_NAV_OVERLAY_ENABLED, enabled).apply();
     }
 
     @Nullable

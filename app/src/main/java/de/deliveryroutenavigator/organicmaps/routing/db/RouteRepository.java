@@ -10,6 +10,8 @@ import androidx.lifecycle.MediatorLiveData;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
+import java.util.Set;
+import java.util.concurrent.CopyOnWriteArraySet;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.function.Consumer;
@@ -20,6 +22,11 @@ import de.deliveryroutenavigator.organicmaps.routing.RouteSummary;
 
 public class RouteRepository {
 
+    public interface ActiveRouteStopDeliveryStatusListener {
+
+        void onStopDeliveryStatusUpdated(int stopIndex, @NonNull DeliveryStatus deliveryStatus);
+    }
+
     public record DeleteRouteResult(
             boolean activeRouteChanged,
             @NonNull Route activeRoute) {
@@ -28,6 +35,8 @@ public class RouteRepository {
     private final RouteDao routeDao;
     private final ExecutorService dbExecutor = Executors.newSingleThreadExecutor();
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
+    private final Set<ActiveRouteStopDeliveryStatusListener> stopDeliveryStatusListeners =
+            new CopyOnWriteArraySet<>();
     private final LiveData<RouteEntity> activeRouteLiveData;
     private final MediatorLiveData<List<RouteSummary>> routeSummariesLiveData = new MediatorLiveData<>();
 
@@ -75,12 +84,28 @@ public class RouteRepository {
         dbExecutor.execute(() -> routeDao.saveActiveRoute(entities, defaultName, nowMillis));
     }
 
+    public void addStopDeliveryStatusListener(
+            @NonNull final ActiveRouteStopDeliveryStatusListener listener) {
+        stopDeliveryStatusListeners.add(Objects.requireNonNull(listener, "listener"));
+    }
+
+    public void removeStopDeliveryStatusListener(
+            @NonNull final ActiveRouteStopDeliveryStatusListener listener) {
+        stopDeliveryStatusListeners.remove(Objects.requireNonNull(listener, "listener"));
+    }
+
     public void updateActiveRouteStopDeliveryStatus(final int stopIndex,
                                                     @NonNull final DeliveryStatus deliveryStatus) {
         Objects.requireNonNull(deliveryStatus, "deliveryStatus");
         final long nowMillis = System.currentTimeMillis();
-        dbExecutor.execute(() ->
-                routeDao.updateActiveRouteStopDeliveryStatus(stopIndex, deliveryStatus, nowMillis));
+        dbExecutor.execute(() -> {
+            routeDao.updateActiveRouteStopDeliveryStatus(stopIndex, deliveryStatus, nowMillis);
+            mainHandler.post(() -> {
+                for (final ActiveRouteStopDeliveryStatusListener listener : stopDeliveryStatusListeners) {
+                    listener.onStopDeliveryStatusUpdated(stopIndex, deliveryStatus);
+                }
+            });
+        });
     }
 
     public void createRoute(@NonNull final String name, @NonNull final Consumer<Route> onCreated) {

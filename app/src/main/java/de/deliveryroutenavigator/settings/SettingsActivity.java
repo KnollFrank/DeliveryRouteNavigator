@@ -30,6 +30,8 @@ import de.deliveryroutenavigator.DeliveryRouteNavigatorApplication;
 import de.deliveryroutenavigator.R;
 import de.deliveryroutenavigator.databinding.ActivitySettingsBinding;
 import de.deliveryroutenavigator.organicmaps.OrganicMapsInitializer;
+import de.deliveryroutenavigator.overlay.NavigationOverlayPermissionHelper;
+import de.deliveryroutenavigator.overlay.NavigationOverlayService;
 
 public class SettingsActivity extends AppCompatActivity {
 
@@ -38,6 +40,7 @@ public class SettingsActivity extends AppCompatActivity {
     private ActivitySettingsBinding binding;
     private SettingsPreferences settingsPreferences;
     private boolean engineReady;
+    private boolean updatingOverlaySwitch;
 
     public static void start(@NonNull final Context context) {
         context.startActivity(new Intent(context, SettingsActivity.class));
@@ -55,9 +58,13 @@ public class SettingsActivity extends AppCompatActivity {
         setupToolbar();
 
         binding.itemNavigationApp.setOnClickListener(view -> showNavigationAppDialog());
+        binding.itemNavigationOverlay.setOnClickListener(view -> onNavigationOverlayRowClicked());
+        binding.switchNavigationOverlay.setOnCheckedChangeListener(
+                (buttonView, isChecked) -> onNavigationOverlaySwitchChanged(isChecked));
         binding.itemDownloadServer.setOnClickListener(view -> showDownloadServerDialog());
         binding.itemDownloadServer.setEnabled(false);
         updateNavigationAppSummary();
+        updateNavigationOverlayState();
 
         final OrganicMaps organicMaps = DeliveryRouteNavigatorApplication.getInstance(this).getOrganicMaps();
         if (Map.isEngineCreated()) {
@@ -71,6 +78,7 @@ public class SettingsActivity extends AppCompatActivity {
     protected void onResume() {
         super.onResume();
         updateNavigationAppSummary();
+        updateNavigationOverlayState();
         if (engineReady) {
             updateDownloadServerSummary();
         }
@@ -104,6 +112,50 @@ public class SettingsActivity extends AppCompatActivity {
         final NavigationAppSelection selection = settingsPreferences.getSingleStopNavigationApp();
         binding.tvNavigationAppSummary.setText(
                 InstalledNavigationAppsResolver.resolveDisplayLabel(this, selection));
+    }
+
+    private void updateNavigationOverlayState() {
+        final boolean overlayEnabled = settingsPreferences.isExternalNavigationOverlayEnabled();
+        final boolean externalSelected = settingsPreferences.getSingleStopNavigationApp().isExternal();
+        final boolean permissionGranted = NavigationOverlayPermissionHelper.canDrawOverlays(this);
+
+        updatingOverlaySwitch = true;
+        binding.switchNavigationOverlay.setChecked(overlayEnabled);
+        updatingOverlaySwitch = false;
+
+        if (!overlayEnabled) {
+            binding.tvNavigationOverlaySummary.setText(R.string.settings_navigation_overlay_disabled);
+        } else if (!permissionGranted) {
+            binding.tvNavigationOverlaySummary.setText(R.string.settings_navigation_overlay_permission_required);
+        } else if (!externalSelected) {
+            binding.tvNavigationOverlaySummary.setText(R.string.settings_navigation_overlay_internal_hint);
+        } else {
+            binding.tvNavigationOverlaySummary.setText(R.string.settings_navigation_overlay_enabled);
+        }
+    }
+
+    private void onNavigationOverlayRowClicked() {
+        final boolean overlayEnabled = settingsPreferences.isExternalNavigationOverlayEnabled();
+        if (overlayEnabled && !NavigationOverlayPermissionHelper.canDrawOverlays(this)) {
+            startActivity(NavigationOverlayPermissionHelper.createOverlayPermissionSettingsIntent(this));
+            return;
+        }
+        binding.switchNavigationOverlay.toggle();
+    }
+
+    private void onNavigationOverlaySwitchChanged(final boolean isChecked) {
+        if (updatingOverlaySwitch) {
+            return;
+        }
+        settingsPreferences.setExternalNavigationOverlayEnabled(isChecked);
+        if (isChecked) {
+            if (!NavigationOverlayPermissionHelper.canDrawOverlays(this)) {
+                startActivity(NavigationOverlayPermissionHelper.createOverlayPermissionSettingsIntent(this));
+            }
+        } else {
+            NavigationOverlayService.stop(this);
+        }
+        updateNavigationOverlayState();
     }
 
     private void updateDownloadServerSummary() {
@@ -141,6 +193,7 @@ public class SettingsActivity extends AppCompatActivity {
                                 NavigationAppSelection.external(selectedApp.packageName(), selectedApp.label()));
                     }
                     updateNavigationAppSummary();
+                    updateNavigationOverlayState();
                     dialog.dismiss();
                 })
                 .setNegativeButton(R.string.cancel, null)

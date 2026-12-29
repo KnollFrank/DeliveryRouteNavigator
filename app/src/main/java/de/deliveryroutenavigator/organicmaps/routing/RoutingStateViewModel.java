@@ -64,12 +64,16 @@ public class RoutingStateViewModel extends AndroidViewModel {
     private List<LatLon> lastCalculatedCoordinates;
     private boolean lastCalculationSucceeded;
 
+    private final RouteRepository.ActiveRouteStopDeliveryStatusListener externalStopStatusListener =
+            this::applyExternalStopDeliveryStatusUpdate;
+
     public RoutingStateViewModel(@NonNull final Application application) {
         super(application);
         this.routeRepository =
                 DeliveryRouteNavigatorApplication
                         .getInstance(application)
                         .getRouteRepository();
+        this.routeRepository.addStopDeliveryStatusListener(externalStopStatusListener);
         this.routeRepository.loadActiveRoute(loadedRoute -> {
             if (!routeEditedBeforeInitialLoad) {
                 currentRoute.setValue(loadedRoute);
@@ -85,9 +89,23 @@ public class RoutingStateViewModel extends AndroidViewModel {
     @Override
     protected void onCleared() {
         super.onCleared();
+        routeRepository.removeStopDeliveryStatusListener(externalStopStatusListener);
         ++distanceCalculationGeneration;
         mainHandler.removeCallbacksAndMessages(null);
         distanceCalculationExecutor.shutdownNow();
+    }
+
+    private void applyExternalStopDeliveryStatusUpdate(final int stopIndex,
+                                                       @NonNull final DeliveryStatus deliveryStatus) {
+        final Route route = currentRoute.getValue();
+        if (route == null || stopIndex < 0 || stopIndex >= route.stops().size()) {
+            return;
+        }
+        if (route.stops().get(stopIndex).deliveryStatus() == deliveryStatus) {
+            return;
+        }
+        routeEditedBeforeInitialLoad = true;
+        currentRoute.setValue(route.withStopDeliveryStatus(stopIndex, deliveryStatus));
     }
 
     public void setRouteBuilding(final boolean building) {

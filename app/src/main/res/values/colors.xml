@@ -18,4 +18,11 @@
     <color name="manage_route_background">#FFF5F5F5</color>
     <color name="floating_nav_arrow_background">#D9FFFFFF</color>
     <color name="floating_nav_arrow_stroke">#26000000</color>
+    <color name="overlay_card_background">#EB3466EB</color>
+    <color name="overlay_card_background_collapsed">#D93466EB</color>
+    <color name="overlay_card_stroke">#33FFFFFF</color>
+    <color name="overlay_action_card_background">#FFFFFFFF</color>
+    <color name="overlay_action_return">#FF2558D4</color>
+    <color name="overlay_subtitle_text">#E0FFFFFF</color>
+    <color name="overlay_circle_stroke">#CCFFFFFF</color>
 </resources>

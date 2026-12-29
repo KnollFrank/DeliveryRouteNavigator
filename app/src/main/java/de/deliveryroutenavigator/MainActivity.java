@@ -2,6 +2,7 @@ package de.deliveryroutenavigator;
 
 import android.Manifest;
 import android.annotation.SuppressLint;
+import android.content.Intent;
 import android.location.Location;
 import android.os.Bundle;
 import android.os.Handler;
@@ -10,6 +11,8 @@ import android.util.Log;
 import android.view.View;
 
 import androidx.activity.EdgeToEdge;
+import androidx.activity.result.ActivityResultLauncher;
+import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.annotation.RequiresPermission;
@@ -66,6 +69,8 @@ import de.deliveryroutenavigator.organicmaps.routing.StopArrivalListener;
 import de.deliveryroutenavigator.organicmaps.routing.ZoomHelper;
 import de.deliveryroutenavigator.organicmaps.routing.management.RouteManagementFragment;
 import de.deliveryroutenavigator.organicmaps.routing.management.RouteManagementHost;
+import de.deliveryroutenavigator.overlay.NavigationOverlayPermissionHelper;
+import de.deliveryroutenavigator.overlay.NavigationOverlayService;
 import de.deliveryroutenavigator.settings.SettingsActivity;
 
 public class MainActivity extends AppCompatActivity
@@ -96,6 +101,20 @@ public class MainActivity extends AppCompatActivity
     private Location pendingInitialMapPromptLocation;
     @Nullable
     private LocationHelper initialPromptLocationHelper;
+    private int pendingOverlayPermissionStopIndex = -1;
+    private boolean resumeShouldLaunchPendingExternalStop;
+    private final ActivityResultLauncher<Intent> overlayPermissionLauncher =
+            registerForActivityResult(
+                    new ActivityResultContracts.StartActivityForResult(),
+                    ignored -> {
+                        if (pendingOverlayPermissionStopIndex >= 0
+                                && NavigationOverlayPermissionHelper.canDrawOverlays(this)) {
+                            resumeShouldLaunchPendingExternalStop = true;
+                        } else {
+                            pendingOverlayPermissionStopIndex = -1;
+                            resumeShouldLaunchPendingExternalStop = false;
+                        }
+                    });
 
     @SuppressLint("MissingPermission")
     @Override
@@ -512,7 +531,8 @@ public class MainActivity extends AppCompatActivity
                                 showOrEnqueueDeliveryDialog(stopArrivalEvent);
                             }
                         },
-                        locationAndCompassTracker::onMyPositionModeChanged);
+                        locationAndCompassTracker::onMyPositionModeChanged,
+                        this::requestOverlayPermissionForStop);
         getLifecycle().addObserver(navigationUiController);
         binding.myPosition.setOnClickListener(
                 view -> LocationState.nativeSwitchToNextMode());
@@ -830,13 +850,31 @@ public class MainActivity extends AppCompatActivity
         super.onStop();
     }
 
+    private void requestOverlayPermissionForStop(final int stopIndex) {
+        pendingOverlayPermissionStopIndex = stopIndex;
+        resumeShouldLaunchPendingExternalStop = false;
+        overlayPermissionLauncher.launch(
+                NavigationOverlayPermissionHelper.createOverlayPermissionSettingsIntent(this));
+    }
+
     @Override
     protected void onResume() {
         super.onResume();
+        NavigationOverlayService.stop(this);
         updateDownloadMapsBadge();
         checkForMapUpdatesOnServerIfNeeded();
         showNextPendingDeliveryDialog();
         RoutingStateViewModel.of(this).recalculateRouteDistanceIfNeeded();
+        if (resumeShouldLaunchPendingExternalStop) {
+            resumeShouldLaunchPendingExternalStop = false;
+            final int stopIndex = pendingOverlayPermissionStopIndex;
+            pendingOverlayPermissionStopIndex = -1;
+            if (stopIndex >= 0
+                    && navigationUiController != null
+                    && NavigationOverlayPermissionHelper.canDrawOverlays(this)) {
+                navigationUiController.startNavigationToStop(stopIndex);
+            }
+        }
     }
 
     @Override

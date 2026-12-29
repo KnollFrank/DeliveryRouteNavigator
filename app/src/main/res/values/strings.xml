@@ -227,4 +227,32 @@
     <string name="routes_open_stops_suffix">%1$s (Offen)</string>
     <string name="routes_overview_default_title">Aktuelle Route</string>
     <string name="routes_overview_manage_content_description">Routen verwalten</string>
+
+    <string name="overlay_action_return">Zur App</string>
+    <string name="overlay_action_failed">Fehlgeschlagen</string>
+    <string name="overlay_action_delivered">Zugestellt</string>
+    <string name="overlay_close">Overlay schließen</string>
+    <string name="overlay_collapse">Overlay verkleinern</string>
+    <string name="overlay_expand">Overlay vergrößern</string>
+    <string name="overlay_notification_channel_name">Navigations-Overlay</string>
+    <string name="overlay_notification_channel_description">Zeigt während der externen Navigation ein schwebendes Overlay an</string>
+    <string name="overlay_notification_title">Navigation zu %1$s</string>
+    <string name="overlay_notification_title_generic">Externe Navigation aktiv</string>
+    <string name="overlay_notification_text">Tippen, um zu Delivery Route Navigator zurückzukehren</string>
+    <string name="overlay_notification_action_close">Overlay schließen</string>
+    <string name="overlay_toast_delivered">%1$s als geliefert markiert</string>
+    <string name="overlay_toast_not_delivered">%1$s als nicht geliefert markiert</string>
+    <string name="overlay_stop_label">Stopp %1$s</string>
+    <string name="overlay_stop_start">Start</string>
+    <string name="overlay_stop_end">Ziel</string>
+    <string name="overlay_permission_dialog_title">Navigations-Overlay aktivieren?</string>
+    <string name="overlay_permission_dialog_message">Mit der Berechtigung „Über anderen Apps einblenden“ wird während der Navigation in externen Apps ein schwebendes Overlay angezeigt, um schnell zurückzukehren oder Stopps abzuhaken.</string>
+    <string name="overlay_permission_dialog_allow">Erlauben</string>
+    <string name="overlay_permission_dialog_later">Ohne Overlay</string>
+    <string name="overlay_permission_dialog_never">Deaktivieren</string>
+    <string name="settings_navigation_overlay">Navigations-Overlay</string>
+    <string name="settings_navigation_overlay_enabled">Bei externer Navigation einblenden</string>
+    <string name="settings_navigation_overlay_disabled">Deaktiviert</string>
+    <string name="settings_navigation_overlay_permission_required">Tippen, um „Über anderen Apps einblenden“ zu erlauben</string>
+    <string name="settings_navigation_overlay_internal_hint">Nur bei externer Navigations-App aktiv</string>
 </resources>

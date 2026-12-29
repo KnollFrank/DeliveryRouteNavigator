@@ -17,6 +17,7 @@ import androidx.lifecycle.DefaultLifecycleObserver;
 import androidx.lifecycle.LifecycleOwner;
 
 import com.google.android.material.bottomsheet.BottomSheetBehavior;
+import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 
 import java.util.Optional;
 import java.util.function.IntConsumer;
@@ -43,6 +44,9 @@ import de.deliveryroutenavigator.databinding.ActivityMainBinding;
 import de.deliveryroutenavigator.organicmaps.downloader.MapDownloadProgressDialogFragment;
 import de.deliveryroutenavigator.organicmaps.downloader.MapDownloadPromptDialogFragment;
 import de.deliveryroutenavigator.organicmaps.downloader.RoutingResultCodesHelper;
+import de.deliveryroutenavigator.overlay.NavigationOverlayData;
+import de.deliveryroutenavigator.overlay.NavigationOverlayPermissionHelper;
+import de.deliveryroutenavigator.overlay.NavigationOverlayService;
 import de.deliveryroutenavigator.settings.ExternalNavigationLauncher;
 import de.deliveryroutenavigator.settings.NavigationAppSelection;
 import de.deliveryroutenavigator.settings.SettingsPreferences;
@@ -62,6 +66,7 @@ public class NavigationUiController implements DefaultLifecycleObserver {
     private final Runnable onNavigationStateChanged;
     private final StopArrivalListener stopArrivalListener;
     private final IntConsumer onMyPositionModeChanged;
+    private final IntConsumer onRequestOverlayPermissionForStop;
     private final VoiceGuidanceController voiceGuidanceController;
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
     private final Runnable navigationTickRunnable = this::handleNavigationTick;
@@ -216,7 +221,8 @@ public class NavigationUiController implements DefaultLifecycleObserver {
                                   final Runnable onOverlayVisibilityChanged,
                                   final Runnable onNavigationStateChanged,
                                   final StopArrivalListener stopArrivalListener,
-                                  final IntConsumer onMyPositionModeChanged) {
+                                  final IntConsumer onMyPositionModeChanged,
+                                  final IntConsumer onRequestOverlayPermissionForStop) {
         this.activity = activity;
         this.context = activity;
         this.binding = binding;
@@ -226,6 +232,7 @@ public class NavigationUiController implements DefaultLifecycleObserver {
         this.onNavigationStateChanged = onNavigationStateChanged;
         this.stopArrivalListener = stopArrivalListener;
         this.onMyPositionModeChanged = onMyPositionModeChanged;
+        this.onRequestOverlayPermissionForStop = onRequestOverlayPermissionForStop;
         this.voiceGuidanceController = new VoiceGuidanceController(context, binding.btnToggleVoice);
         binding.btnStopNavigation.setOnClickListener(_view -> stopNavigation());
         binding.btnRecenter.setOnClickListener(_view -> recenterMap());
@@ -343,7 +350,67 @@ public class NavigationUiController implements DefaultLifecycleObserver {
             return;
         }
         cancelPendingStopNavigation();
-        ExternalNavigationLauncher.launch(activity, selection, targetStop.mapObject());
+
+        final SettingsPreferences preferences = SettingsPreferences.of(context);
+        if (preferences.isExternalNavigationOverlayEnabled()) {
+            if (NavigationOverlayPermissionHelper.canDrawOverlays(activity)) {
+                launchExternalNavigation(currentRoute, stopIndex, targetStop, selection, true);
+                return;
+            }
+            showOverlayPermissionDialog(currentRoute, stopIndex, targetStop, selection);
+            return;
+        }
+        launchExternalNavigation(currentRoute, stopIndex, targetStop, selection, false);
+    }
+
+    private void showOverlayPermissionDialog(@NonNull final Route currentRoute,
+                                             final int stopIndex,
+                                             @NonNull final Stop targetStop,
+                                             @NonNull final NavigationAppSelection selection) {
+        if (activity.isFinishing() || activity.isDestroyed()) {
+            return;
+        }
+        new MaterialAlertDialogBuilder(activity)
+                .setTitle(R.string.overlay_permission_dialog_title)
+                .setMessage(R.string.overlay_permission_dialog_message)
+                .setPositiveButton(
+                        R.string.overlay_permission_dialog_allow,
+                        (dialog, which) -> onRequestOverlayPermissionForStop.accept(stopIndex))
+                .setNeutralButton(
+                        R.string.overlay_permission_dialog_later,
+                        (dialog, which) -> launchExternalNavigation(
+                                currentRoute, stopIndex, targetStop, selection, false))
+                .setNegativeButton(
+                        R.string.overlay_permission_dialog_never,
+                        (dialog, which) -> {
+                            SettingsPreferences.of(context).setExternalNavigationOverlayEnabled(false);
+                            launchExternalNavigation(
+                                    currentRoute, stopIndex, targetStop, selection, false);
+                        })
+                .show();
+    }
+
+    private void launchExternalNavigation(@NonNull final Route currentRoute,
+                                          final int stopIndex,
+                                          @NonNull final Stop targetStop,
+                                          @NonNull final NavigationAppSelection selection,
+                                          final boolean showOverlay) {
+        final boolean launched = ExternalNavigationLauncher.launch(activity, selection, targetStop.mapObject());
+        if (!launched || !showOverlay || !NavigationOverlayPermissionHelper.canDrawOverlays(activity)) {
+            return;
+        }
+        final String resolvedAddress = resolveOfflineAddress(targetStop.mapObject());
+        final NavigationOverlayData overlayData =
+                NavigationOverlayData.fromRoute(currentRoute, stopIndex, resolvedAddress);
+        NavigationOverlayService.start(activity, overlayData);
+    }
+
+    @Nullable
+    private static String resolveOfflineAddress(@NonNull final MapObject mapObject) {
+        if (!Map.isEngineCreated()) {
+            return null;
+        }
+        return Framework.nativeGetAddress(mapObject.getLat(), mapObject.getLon());
     }
 
     public void cancelPendingStopNavigation() {
