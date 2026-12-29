@@ -22,4 +22,3 @@ adb reverse tcp:8080 tcp:80
 python3 tools/map_server/publish_map_build.py /pfad/zu/maps_build/<run>/<version>
 
 FK-TODO:
-- Das UI insbesondere das Eingabefeld für Karten-Download-Server entfernen.

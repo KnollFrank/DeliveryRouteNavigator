@@ -540,10 +540,6 @@ public class MainActivity extends AppCompatActivity
                 view -> zoomToEntireRoute());
         binding.btnBurgerMenu.setOnClickListener(
                 view -> binding.drawerLayout.open());
-        binding.drawerContent.btnSettings.setOnClickListener(view -> {
-            binding.drawerLayout.close();
-            SettingsActivity.start(this);
-        });
         binding.drawerContent.drawerItemRoutes.setOnClickListener(view -> {
             binding.drawerLayout.close();
             openRouteManagement();
@@ -551,6 +547,10 @@ public class MainActivity extends AppCompatActivity
         binding.drawerContent.drawerItemDownloadMaps.setOnClickListener(view -> {
             binding.drawerLayout.close();
             MapDownloaderActivity.start(this);
+        });
+        binding.drawerContent.drawerItemSettings.setOnClickListener(view -> {
+            binding.drawerLayout.close();
+            SettingsActivity.start(this);
         });
         binding.drawerLayout.addDrawerListener(new DrawerLayout.SimpleDrawerListener() {
             @Override
