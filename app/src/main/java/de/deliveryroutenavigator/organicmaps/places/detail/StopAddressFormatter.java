@@ -68,6 +68,21 @@ public final class StopAddressFormatter {
     }
 
     @NonNull
+    public static String initialEditQuery(
+            final boolean isMyPosition,
+            @Nullable final String title,
+            @Nullable final String storedAddress) {
+        if (isMyPosition) {
+            return "";
+        }
+        final String cleanTitle = trimToEmpty(title);
+        if (!cleanTitle.isEmpty()) {
+            return cleanTitle;
+        }
+        return trimToEmpty(storedAddress);
+    }
+
+    @NonNull
     private static String trimToEmpty(@Nullable final String value) {
         return value == null ? "" : value.trim();
     }

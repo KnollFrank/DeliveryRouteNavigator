@@ -118,6 +118,45 @@ public class RouteTest {
     }
 
     @Test
+    public void withStop_replacesStartDeliveryStopOrEndWithoutMutatingOriginal() {
+        final Stop start = new Stop(createTestMapObject("Start"), DeliveryStatus.DELIVERED);
+        final Stop stopA = new Stop(createTestMapObject("Stop A"), DeliveryStatus.NOT_DELIVERED);
+        final Stop stopB = new Stop(createTestMapObject("Stop B"), DeliveryStatus.PENDING);
+        final Stop end = new Stop(createTestMapObject("End"), DeliveryStatus.PENDING);
+        final Route route = new Route(start, List.of(stopA, stopB), end);
+
+        final MapObject newStartPlace = createTestMapObject("Neuer Start");
+        final MapObject newStopAPlace = createTestMapObject("Neue Adresse A");
+        final MapObject newEndPlace = createTestMapObject("Neues Ziel");
+
+        final Route updated = route
+                .withStop(0, start.withMapObject(newStartPlace))
+                .withStop(1, stopA.withMapObject(newStopAPlace))
+                .withStop(3, end.withMapObject(newEndPlace));
+
+        assertEquals("Neuer Start", updated.start().mapObject().getTitle());
+        assertEquals(DeliveryStatus.DELIVERED, updated.start().deliveryStatus());
+        assertEquals("Neue Adresse A", updated.deliveryStops().get(0).mapObject().getTitle());
+        assertEquals(DeliveryStatus.NOT_DELIVERED, updated.deliveryStops().get(0).deliveryStatus());
+        assertEquals(stopB, updated.deliveryStops().get(1));
+        assertEquals("Neues Ziel", updated.end().mapObject().getTitle());
+        assertEquals(DeliveryStatus.PENDING, updated.end().deliveryStatus());
+
+        assertEquals("Start", route.start().mapObject().getTitle());
+        assertEquals("Stop A", route.deliveryStops().get(0).mapObject().getTitle());
+        assertEquals("End", route.end().mapObject().getTitle());
+    }
+
+    @Test
+    public void withStop_outOfBoundsIndexReturnsSameRoute() {
+        final Route route = new Route(List.of(new Stop(createTestMapObject("Stop A"))));
+        final Stop replacement = new Stop(createTestMapObject("Stop B"));
+
+        assertSame(route, route.withStop(-1, replacement));
+        assertSame(route, route.withStop(1, replacement));
+    }
+
+    @Test
     public void findNextNavigableStopIndex_returnsFirstOpenDeliveryStopThenEnd() {
         final Stop start = new Stop(MapObject.createMapObject(MapObject.MY_POSITION, "Start", "", 48.477, 8.934));
         final Stop stopA = new Stop(createTestMapObject("Stop A"));

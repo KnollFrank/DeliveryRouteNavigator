@@ -116,6 +116,27 @@ public record Route(
     }
 
     @NonNull
+    public Route withStop(final int stopIndex, @NonNull final Stop updatedStop) {
+        Objects.requireNonNull(updatedStop, "updatedStop");
+        if (stopIndex < 0 || stopIndex >= size()) {
+            return this;
+        }
+        if (isStartIndex(stopIndex)) {
+            return withStart(updatedStop);
+        }
+        if (isEndIndex(stopIndex)) {
+            return withEnd(updatedStop);
+        }
+        final int deliveryIndex = deliveryStopIndexForRouteStopIndex(stopIndex);
+        if (deliveryIndex < 0) {
+            return this;
+        }
+        final List<Stop> updatedStops = new ArrayList<>(deliveryStops);
+        updatedStops.set(deliveryIndex, updatedStop);
+        return new Route(start, updatedStops, end);
+    }
+
+    @NonNull
     public Route withStopDeliveryStatus(final int stopIndex, @NonNull final DeliveryStatus deliveryStatus) {
         Objects.requireNonNull(deliveryStatus, "deliveryStatus");
         if (stopIndex < 0 || stopIndex >= size()) {

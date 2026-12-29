@@ -51,6 +51,7 @@
     <string name="stop_detail_title_end">Endstandort</string>
     <string name="stop_detail_title_destination">Stopp %1$s · Ziel</string>
     <string name="stop_detail_address_label">Adresse</string>
+    <string name="stop_detail_change_address">Adresse ändern</string>
     <string name="stop_detail_navigate">Navigieren</string>
     <string name="stop_detail_navigation_starting">Berechne…</string>
     <string name="stop_detail_delivery_status_label">Lieferstatus</string>

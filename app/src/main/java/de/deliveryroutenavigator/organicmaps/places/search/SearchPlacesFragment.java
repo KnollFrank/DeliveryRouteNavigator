@@ -40,6 +40,7 @@ public class SearchPlacesFragment extends Fragment {
 
     private static final String ARG_REQUEST_KEY = "arg_request_key";
     private static final String ARG_ALLOW_CURRENT_LOCATION = "arg_allow_current_location";
+    private static final String ARG_INITIAL_QUERY = "arg_initial_query";
     private static final long SEARCH_DEBOUNCE_MS = 250L;
 
     private FragmentSearchPlacesBinding binding;
@@ -63,14 +64,23 @@ public class SearchPlacesFragment extends Fragment {
                     });
 
     public static SearchPlacesFragment newInstance(final String requestKey) {
-        return newInstance(requestKey, false);
+        return newInstance(requestKey, false, null);
     }
 
     public static SearchPlacesFragment newInstance(final String requestKey,
                                                    final boolean allowCurrentLocation) {
+        return newInstance(requestKey, allowCurrentLocation, null);
+    }
+
+    public static SearchPlacesFragment newInstance(final String requestKey,
+                                                   final boolean allowCurrentLocation,
+                                                   @Nullable final String initialQuery) {
         final Bundle args = new Bundle();
         args.putString(ARG_REQUEST_KEY, requestKey);
         args.putBoolean(ARG_ALLOW_CURRENT_LOCATION, allowCurrentLocation);
+        if (initialQuery != null && !initialQuery.trim().isEmpty()) {
+            args.putString(ARG_INITIAL_QUERY, initialQuery.trim());
+        }
 
         final SearchPlacesFragment fragment = new SearchPlacesFragment();
         fragment.setArguments(args);
@@ -92,6 +102,14 @@ public class SearchPlacesFragment extends Fragment {
         setupRecyclerView();
         setupSearchControls();
         updateCurrentLocationVisibility("");
+        if (savedInstanceState == null) {
+            final String initialQuery = getInitialQuery();
+            if (!initialQuery.isEmpty()) {
+                binding.editTextSearch.setText(initialQuery);
+                binding.editTextSearch.setSelection(initialQuery.length());
+                binding.editTextSearch.requestFocus();
+            }
+        }
     }
 
     private void setupRecyclerView() {
@@ -271,6 +289,12 @@ public class SearchPlacesFragment extends Fragment {
 
     private boolean isCurrentLocationAllowed() {
         return requireArguments().getBoolean(ARG_ALLOW_CURRENT_LOCATION, false);
+    }
+
+    @NonNull
+    private String getInitialQuery() {
+        final String initialQuery = requireArguments().getString(ARG_INITIAL_QUERY);
+        return initialQuery != null ? initialQuery.trim() : "";
     }
 
     @SuppressLint("MissingPermission")

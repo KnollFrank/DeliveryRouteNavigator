@@ -40,6 +40,8 @@ class StopDetailPagerAdapter extends RecyclerView.Adapter<StopDetailPagerAdapter
 
         void onBackClicked();
 
+        void onChangeAddressClicked(int stopIndex);
+
         void onNavigateClicked(int stopIndex);
 
         void onSimulateClicked(int stopIndex);
@@ -142,6 +144,12 @@ class StopDetailPagerAdapter extends RecyclerView.Adapter<StopDetailPagerAdapter
             this.binding = binding;
 
             binding.btnBack.setOnClickListener(_view -> listener.onBackClicked());
+            binding.btnChangeAddress.setOnClickListener(_view -> {
+                final int stopIndex = getBindingAdapterPosition();
+                if (stopIndex != RecyclerView.NO_POSITION) {
+                    listener.onChangeAddressClicked(stopIndex);
+                }
+            });
             binding.btnNavigateToStop.setOnClickListener(_view -> {
                 final int stopIndex = getBindingAdapterPosition();
                 if (stopIndex != RecyclerView.NO_POSITION) {

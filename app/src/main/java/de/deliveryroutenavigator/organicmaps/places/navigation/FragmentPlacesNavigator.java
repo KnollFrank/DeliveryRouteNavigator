@@ -1,6 +1,7 @@
 package de.deliveryroutenavigator.organicmaps.places.navigation;
 
 import androidx.annotation.IdRes;
+import androidx.annotation.Nullable;
 import androidx.fragment.app.Fragment;
 import androidx.fragment.app.FragmentManager;
 
@@ -20,14 +21,27 @@ class FragmentPlacesNavigator implements PlacesNavigator {
 
     @Override
     public void openSearchPlaces(final String requestKey) {
-        openSearchPlaces(requestKey, false);
+        openSearchPlaces(requestKey, false, null);
     }
 
     @Override
     public void openSearchPlaces(final String requestKey, final boolean allowCurrentLocation) {
+        openSearchPlaces(requestKey, allowCurrentLocation, null);
+    }
+
+    @Override
+    public void openSearchPlaces(
+            final String requestKey,
+            final boolean allowCurrentLocation,
+            @Nullable final String initialQuery) {
+        if (fragmentManager.isStateSaved() || fragmentManager.isDestroyed()) {
+            return;
+        }
         fragmentManager
                 .beginTransaction()
-                .replace(containerId, SearchPlacesFragment.newInstance(requestKey, allowCurrentLocation))
+                .replace(
+                        containerId,
+                        SearchPlacesFragment.newInstance(requestKey, allowCurrentLocation, initialQuery))
                 .addToBackStack(null)
                 .commit();
     }

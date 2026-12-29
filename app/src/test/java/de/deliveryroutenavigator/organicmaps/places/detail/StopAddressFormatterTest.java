@@ -84,4 +84,34 @@ public class StopAddressFormatterTest {
         assertEquals("Hauptstraße 1", result.primaryTitle());
         assertEquals("72108 Rottenburg am Neckar", result.detailedAddress());
     }
+
+    @Test
+    public void initialEditQuery_returnsTrimmedTitleWhenPresent() {
+        assertEquals(
+                "Hauptstraße 1",
+                StopAddressFormatter.initialEditQuery(
+                        false,
+                        "  Hauptstraße 1  ",
+                        "72108 Rottenburg am Neckar"));
+    }
+
+    @Test
+    public void initialEditQuery_fallsBackToStoredAddressWhenTitleBlank() {
+        assertEquals(
+                "72108 Rottenburg am Neckar",
+                StopAddressFormatter.initialEditQuery(
+                        false,
+                        "   ",
+                        " 72108 Rottenburg am Neckar "));
+    }
+
+    @Test
+    public void initialEditQuery_returnsEmptyForMyPosition() {
+        assertEquals(
+                "",
+                StopAddressFormatter.initialEditQuery(
+                        true,
+                        "My position",
+                        "Hauptstraße 1"));
+    }
 }

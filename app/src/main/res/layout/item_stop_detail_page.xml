@@ -128,6 +128,17 @@
                 android:visibility="gone"
                 tools:text="72108 Rottenburg am Neckar, Baden-Württemberg"
                 tools:visibility="visible" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btn_change_address"
+                style="@style/Widget.Material3.Button.OutlinedButton"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="12dp"
+                android:minHeight="48dp"
+                android:text="@string/stop_detail_change_address"
+                app:icon="@drawable/ic_edit"
+                app:iconGravity="textStart" />
         </LinearLayout>
     </com.google.android.material.card.MaterialCardView>
 

@@ -12,15 +12,18 @@ import androidx.viewpager2.widget.MarginPageTransformer;
 import androidx.viewpager2.widget.ViewPager2;
 
 import app.organicmaps.sdk.Map;
+import app.organicmaps.sdk.bookmarks.data.MapObject;
 import app.organicmaps.sdk.routing.RoutingController;
 import de.deliveryroutenavigator.common.PixelConverter;
 import de.deliveryroutenavigator.common.ui.BottomSheetHost;
 import de.deliveryroutenavigator.databinding.FragmentStopDetailBinding;
 import de.deliveryroutenavigator.organicmaps.places.navigation.PlacesNavigatorProvider;
+import de.deliveryroutenavigator.organicmaps.places.search.SearchPlacesResultHelper;
 import de.deliveryroutenavigator.organicmaps.routing.DeliveryStatus;
 import de.deliveryroutenavigator.organicmaps.routing.MapZoomHost;
 import de.deliveryroutenavigator.organicmaps.routing.NavigationHost;
 import de.deliveryroutenavigator.organicmaps.routing.Route;
+import de.deliveryroutenavigator.organicmaps.routing.RouteMapDownloadHost;
 import de.deliveryroutenavigator.organicmaps.routing.RoutingStateViewModel;
 import de.deliveryroutenavigator.organicmaps.routing.SingleStopNavigationSession;
 import de.deliveryroutenavigator.organicmaps.routing.Stop;
@@ -30,7 +33,9 @@ import de.deliveryroutenavigator.settings.SettingsPreferences;
 public class StopDetailFragment extends Fragment {
 
     private static final String ARG_STOP_INDEX = "arg_stop_index";
+    private static final String REQUEST_KEY_EDIT_STOP_ADDRESS = "request_key_edit_stop_address";
     private static final String STATE_CURRENT_STOP_INDEX = "state_current_stop_index";
+    private static final String STATE_PENDING_EDIT_STOP_INDEX = "state_pending_edit_stop_index";
     private static final int PAGE_MARGIN_DP = 12;
 
     private FragmentStopDetailBinding binding;
@@ -44,6 +49,7 @@ public class StopDetailFragment extends Fragment {
     @Nullable
     private SingleStopNavigationSession singleStopNavigationSession;
     private int currentStopIndex = StopDetailNavigation.NO_STOP_INDEX;
+    private int pendingEditStopIndex = StopDetailNavigation.NO_STOP_INDEX;
     private int suppressedSideEffectStopIndex = StopDetailNavigation.NO_STOP_INDEX;
     private boolean initialPageApplied;
     private boolean removingStop;
@@ -60,10 +66,15 @@ public class StopDetailFragment extends Fragment {
     @Override
     public void onCreate(@Nullable final Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        currentStopIndex =
-                savedInstanceState != null
-                        ? savedInstanceState.getInt(STATE_CURRENT_STOP_INDEX, getInitialStopIndex())
-                        : getInitialStopIndex();
+        if (savedInstanceState != null) {
+            currentStopIndex = savedInstanceState.getInt(STATE_CURRENT_STOP_INDEX, getInitialStopIndex());
+            pendingEditStopIndex =
+                    savedInstanceState.getInt(
+                            STATE_PENDING_EDIT_STOP_INDEX,
+                            StopDetailNavigation.NO_STOP_INDEX);
+        } else {
+            currentStopIndex = getInitialStopIndex();
+        }
     }
 
     @Nullable
@@ -90,6 +101,11 @@ public class StopDetailFragment extends Fragment {
                                     host.cancelPendingStopNavigation();
                                 }
                                 PlacesNavigatorProvider.getPlacesNavigator(StopDetailFragment.this).goBack();
+                            }
+
+                            @Override
+                            public void onChangeAddressClicked(final int stopIndex) {
+                                openAddressEditor(stopIndex, routingViewModel);
                             }
 
                             @Override
@@ -187,12 +203,24 @@ public class StopDetailFragment extends Fragment {
                                 syncPagerState();
                             }
                         });
+
+        getParentFragmentManager().setFragmentResultListener(
+                REQUEST_KEY_EDIT_STOP_ADDRESS,
+                getViewLifecycleOwner(),
+                (requestKey, bundle) -> {
+                    getParentFragmentManager().clearFragmentResult(requestKey);
+                    final MapObject selectedPlace = SearchPlacesResultHelper.bundleToMapObject(bundle);
+                    if (selectedPlace != null) {
+                        applyEditedStopAddress(selectedPlace, routingViewModel);
+                    }
+                });
     }
 
     @Override
     public void onSaveInstanceState(@NonNull final Bundle outState) {
         super.onSaveInstanceState(outState);
         outState.putInt(STATE_CURRENT_STOP_INDEX, currentStopIndex);
+        outState.putInt(STATE_PENDING_EDIT_STOP_INDEX, pendingEditStopIndex);
     }
 
     @Override
@@ -344,6 +372,69 @@ public class StopDetailFragment extends Fragment {
                         StopDetailNavigation.previousStopIndex(currentStopIndex, currentRouteStopCount())),
                 () -> navigateToAdjacentStop(
                         StopDetailNavigation.nextStopIndex(currentStopIndex, currentRouteStopCount())));
+    }
+
+    private void openAddressEditor(
+            final int stopIndex,
+            @NonNull final RoutingStateViewModel routingViewModel) {
+        if (removingStop) {
+            return;
+        }
+        final Route route = currentRoute != null ? currentRoute : routingViewModel.getCurrentRoute();
+        if (route == null || stopIndex < 0 || stopIndex >= route.stops().size()) {
+            return;
+        }
+        if (requireActivity() instanceof final NavigationHost host) {
+            host.cancelPendingStopNavigation();
+        }
+        pendingEditStopIndex = stopIndex;
+        currentStopIndex = stopIndex;
+        final boolean allowCurrentLocation =
+                route.isStartIndex(stopIndex) || route.isEndIndex(stopIndex);
+        final MapObject mapObject = route.stops().get(stopIndex).mapObject();
+        final String initialQuery =
+                StopAddressFormatter.initialEditQuery(
+                        mapObject.isMyPosition(),
+                        mapObject.getTitle(),
+                        mapObject.getAddress());
+        if (requireActivity() instanceof final BottomSheetHost host) {
+            host.expandBottomSheet();
+        }
+        PlacesNavigatorProvider
+                .getPlacesNavigator(this)
+                .openSearchPlaces(REQUEST_KEY_EDIT_STOP_ADDRESS, allowCurrentLocation, initialQuery);
+    }
+
+    private void applyEditedStopAddress(
+            @NonNull final MapObject selectedPlace,
+            @NonNull final RoutingStateViewModel routingViewModel) {
+        final int targetStopIndex =
+                pendingEditStopIndex != StopDetailNavigation.NO_STOP_INDEX
+                        ? pendingEditStopIndex
+                        : currentStopIndex;
+        pendingEditStopIndex = StopDetailNavigation.NO_STOP_INDEX;
+        final Route route = currentRoute != null ? currentRoute : routingViewModel.getCurrentRoute();
+        if (route == null || targetStopIndex < 0 || targetStopIndex >= route.stops().size()) {
+            return;
+        }
+        if (requireActivity() instanceof final NavigationHost host) {
+            host.cancelPendingStopNavigation();
+        }
+        final Stop updatedStop = route.stops().get(targetStopIndex).withMapObject(selectedPlace);
+        final Route updatedRoute = route.withStop(targetStopIndex, updatedStop);
+        currentStopIndex = targetStopIndex;
+        routingViewModel.clearNotifiedStops();
+        routingViewModel.setCurrentRoute(updatedRoute);
+        if (Map.isEngineCreated() && !RoutingController.get().isNavigating()) {
+            if (requireActivity() instanceof final MapZoomHost host) {
+                host.zoomToStop(updatedStop);
+            } else {
+                ZoomHelper.zoomToFitStop(updatedStop);
+            }
+        }
+        if (requireActivity() instanceof final RouteMapDownloadHost host) {
+            host.onStopAddedToRoute(updatedRoute, selectedPlace);
+        }
     }
 
     private void removeStop(final int stopIndex, @NonNull final RoutingStateViewModel routingViewModel) {
