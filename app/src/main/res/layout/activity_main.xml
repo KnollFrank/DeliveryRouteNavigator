@@ -57,7 +57,7 @@
                     android:elevation="6dp"
                     android:padding="12dp"
                     android:scaleType="fitCenter"
-                    app:srcCompat="@drawable/ic_location_searching"
+                    app:srcCompat="@drawable/my_location_24px"
                     app:tint="@color/map_control_button_icon" />
 
                 <ImageButton
