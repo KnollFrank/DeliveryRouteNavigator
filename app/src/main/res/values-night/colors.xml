@@ -9,4 +9,7 @@
     <color name="manage_route_background">#FF2B2F34</color>
     <color name="floating_nav_arrow_background">#D92B2F34</color>
     <color name="floating_nav_arrow_stroke">#33FFFFFF</color>
+    <color name="map_control_button_background">#D916181B</color>
+    <color name="map_control_button_stroke">#33FFFFFF</color>
+    <color name="map_control_button_icon">#FFFFFFFF</color>
 </resources>

@@ -28,8 +28,8 @@ import de.deliveryroutenavigator.organicmaps.routing.ZoomHelper;
 class UiHelper {
 
     private static final int NO_OFFSET = -1;
-    private static final int ENTIRE_ROUTE_BUTTON_GAP_DP = 12;
-    private static final float ENTIRE_ROUTE_INTERACTIVE_ALPHA_THRESHOLD = 0.05f;
+    private static final int MAP_BUTTONS_GAP_DP = 12;
+    private static final float MAP_BUTTONS_INTERACTIVE_ALPHA_THRESHOLD = 0.05f;
     private static final int FIT_ROUTE_HORIZONTAL_PADDING_DP = 36;
     private static final int FIT_ROUTE_TOP_PADDING_DP = 64;
     private static final int FIT_ROUTE_BOTTOM_PADDING_DP = 48;
@@ -53,7 +53,7 @@ class UiHelper {
         makeMapVisibleAboveBottomSheet();
     };
 
-    record EntireRouteButtonPlacement(float translationY, float alpha, boolean interactive) {
+    record MapButtonsPlacement(float translationY, float alpha, boolean interactive) {
     }
 
     public UiHelper(final ActivityMainBinding binding,
@@ -67,14 +67,14 @@ class UiHelper {
     public void setRouteHasStops(final boolean routeHasStops) {
         this.routeHasStops = routeHasStops;
         updateEntireRouteButtonVisibility();
-        updateEntireRouteButtonPosition();
+        updateMapButtonsPosition();
     }
 
     public void keepMapVisibleAboveBottomSheet(final BottomSheetBehavior<?> bottomSheetBehavior) {
         this.bottomSheetBehavior = bottomSheetBehavior;
         final int baseExpandedOffset = bottomSheetBehavior.getExpandedOffset();
         this.baseBottomSheetContentPaddingBottom = binding.bottomSheetContent.getPaddingBottom();
-        if (binding.btnEntireRoute.getLayoutParams() instanceof final CoordinatorLayout.LayoutParams params) {
+        if (binding.mapButtons.getLayoutParams() instanceof final CoordinatorLayout.LayoutParams params) {
             params.setBehavior(new CoordinatorLayout.Behavior<>() {
 
                 @Override
@@ -83,7 +83,7 @@ class UiHelper {
                         @androidx.annotation.NonNull final View child,
                         @androidx.annotation.NonNull final View dependency) {
                     return dependency == binding.bottomSheet
-                            || dependency == binding.mapButtons
+                            || dependency == binding.navigationBottomContainer
                             || dependency == binding.navigationPanel
                             || dependency == binding.arrivalPanel;
                 }
@@ -93,7 +93,7 @@ class UiHelper {
                         @androidx.annotation.NonNull final CoordinatorLayout parent,
                         @androidx.annotation.NonNull final View child,
                         @androidx.annotation.NonNull final View dependency) {
-                    updateEntireRouteButtonPosition();
+                    updateMapButtonsPosition();
                     return false;
                 }
 
@@ -103,7 +103,7 @@ class UiHelper {
                         @androidx.annotation.NonNull final View child,
                         final int layoutDirection) {
                     parent.onLayoutChild(child, layoutDirection);
-                    updateEntireRouteButtonPosition();
+                    updateMapButtonsPosition();
                     return true;
                 }
             });
@@ -123,15 +123,8 @@ class UiHelper {
                     }
                 });
         binding.mapButtons.addOnLayoutChangeListener(
-                (view, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom) -> {
-                    updateCompassOffset();
-                    scheduleBottomSheetLayoutSync();
-                });
-        binding.myPosition.addOnLayoutChangeListener(
-                (view, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom) -> {
-                    updateCompassOffset();
-                    scheduleBottomSheetLayoutSync();
-                });
+                (view, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom) ->
+                        updateMapButtonsPosition());
         binding.navigationBanner.addOnLayoutChangeListener(
                 (view, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom) -> updateCompassOffset());
         binding.navigationPanel.addOnLayoutChangeListener(
@@ -172,12 +165,11 @@ class UiHelper {
                     private void setTopInsets(final int topInset) {
                         UiHelper.this.topInset = topInset;
                         setTopMargin(binding.btnBurgerMenu, topInset);
-                        setTopMargin(binding.mapButtons, topInset);
                         setTopMargin(binding.navigationBanner, topInset + pixelConverter.dpToPx(12));
                         setHeight(binding.drawerContent.drawerHeaderTopSpacer, topInset + pixelConverter.dpToPx(8));
                         bottomSheetBehavior.setExpandedOffset(Math.max(baseExpandedOffset, topInset));
                         updateCompassOffset();
-                        updateEntireRouteButtonPosition();
+                        updateMapButtonsPosition();
                     }
 
                     private void setImeBottomInset(final int imeBottomInset) {
@@ -285,7 +277,7 @@ class UiHelper {
     public void makeMapVisibleAboveBottomSheet() {
         updateCompassOffset();
         updateEntireRouteButtonVisibility();
-        updateEntireRouteButtonPosition();
+        updateMapButtonsPosition();
         updateStopNavigationArrowsPosition();
         if (updateNavigationBottomContainerMargin()) {
             return;
@@ -316,46 +308,48 @@ class UiHelper {
         }
     }
 
-    private void updateEntireRouteButtonPosition() {
-        if (binding.btnEntireRoute.getVisibility() != View.VISIBLE) {
+    private void updateMapButtonsPosition() {
+        if (binding.mapButtons.getVisibility() != View.VISIBLE) {
             return;
         }
         final int rootHeight = binding.main.getHeight();
-        final int buttonHeight = binding.btnEntireRoute.getHeight();
-        if (rootHeight <= 0 || buttonHeight <= 0) {
+        final int containerHeight = binding.mapButtons.getHeight();
+        if (rootHeight <= 0 || containerHeight <= 0) {
             return;
         }
-        final int gapPx = pixelConverter.dpToPx(ENTIRE_ROUTE_BUTTON_GAP_DP);
-        final int sheetTop = getBottomSheetTop(rootHeight);
-        final int minTop = getEntireRouteButtonMinTop(gapPx);
-        final EntireRouteButtonPlacement placement =
-                computeEntireRouteButtonPlacement(
-                        binding.btnEntireRoute.getTop(),
-                        buttonHeight,
-                        sheetTop,
+        final int gapPx = pixelConverter.dpToPx(MAP_BUTTONS_GAP_DP);
+        final int anchorTop = getMapButtonsAnchorTop(rootHeight);
+        final int minTop = getMapButtonsMinTop(gapPx);
+        final MapButtonsPlacement placement =
+                computeMapButtonsPlacement(
+                        binding.mapButtons.getTop(),
+                        containerHeight,
+                        anchorTop,
                         minTop,
                         gapPx);
-        binding.btnEntireRoute.setTranslationY(placement.translationY());
-        binding.btnEntireRoute.setAlpha(placement.alpha());
+        binding.mapButtons.setTranslationY(placement.translationY());
+        binding.mapButtons.setAlpha(placement.alpha());
+        binding.myPosition.setClickable(placement.interactive());
+        binding.myPosition.setFocusable(placement.interactive());
         binding.btnEntireRoute.setClickable(placement.interactive());
         binding.btnEntireRoute.setFocusable(placement.interactive());
     }
 
-    static EntireRouteButtonPlacement computeEntireRouteButtonPlacement(
-            final int buttonLayoutTop,
-            final int buttonHeight,
-            final int sheetTop,
+    static MapButtonsPlacement computeMapButtonsPlacement(
+            final int containerLayoutTop,
+            final int containerHeight,
+            final int anchorTop,
             final int minTop,
             final int gapPx) {
-        final int desiredTop = sheetTop - gapPx - buttonHeight;
+        final int desiredTop = anchorTop - gapPx - containerHeight;
         final int actualTop = Math.max(minTop, desiredTop);
-        final float translationY = actualTop - buttonLayoutTop;
+        final float translationY = actualTop - containerLayoutTop;
         final int overlap = Math.max(0, minTop - desiredTop);
-        final float alpha = buttonHeight > 0
-                ? Math.max(0.0f, Math.min(1.0f, 1.0f - (overlap / (float) buttonHeight)))
+        final float alpha = containerHeight > 0
+                ? Math.max(0.0f, Math.min(1.0f, 1.0f - (overlap / (float) containerHeight)))
                 : 1.0f;
-        final boolean interactive = alpha > ENTIRE_ROUTE_INTERACTIVE_ALPHA_THRESHOLD;
-        return new EntireRouteButtonPlacement(translationY, alpha, interactive);
+        final boolean interactive = alpha > MAP_BUTTONS_INTERACTIVE_ALPHA_THRESHOLD;
+        return new MapButtonsPlacement(translationY, alpha, interactive);
     }
 
     public void updateStopNavigationArrowsPosition() {
@@ -415,15 +409,20 @@ class UiHelper {
         return rootHeight;
     }
 
-    private int getEntireRouteButtonMinTop(final int gapPx) {
-        final int topSafe = topInset + gapPx;
-        if (binding.mapButtons.getVisibility() == View.VISIBLE
-                && binding.myPosition.getVisibility() == View.VISIBLE
-                && binding.myPosition.getHeight() > 0) {
-            final int myPositionBottom = binding.mapButtons.getTop() + binding.myPosition.getBottom();
-            return Math.max(topSafe, myPositionBottom + gapPx);
+    private int getMapButtonsAnchorTop(final int rootHeight) {
+        final int sheetTop = getBottomSheetTop(rootHeight);
+        final View activePanel = getActiveBottomOverlayPanel();
+        if (activePanel != null
+                && activePanel.getHeight() > 0
+                && binding.navigationBottomContainer.getHeight() > 0) {
+            final int panelTopInMain = binding.navigationBottomContainer.getTop() + activePanel.getTop();
+            return Math.min(sheetTop, panelTopInMain);
         }
-        return topSafe;
+        return sheetTop;
+    }
+
+    private int getMapButtonsMinTop(final int gapPx) {
+        return topInset + gapPx;
     }
 
     private void updateCompassOffset() {
@@ -441,23 +440,6 @@ class UiHelper {
         final int rootWidth = binding.main.getWidth();
         if (rootWidth <= 0) {
             return Optional.empty();
-        }
-        if (binding.mapButtons.getVisibility() == View.VISIBLE
-                && binding.myPosition.getVisibility() == View.VISIBLE) {
-            if (binding.myPosition.getWidth() <= 0 || binding.myPosition.getHeight() <= 0) {
-                return Optional.empty();
-            }
-            final int myPositionBottom = binding.mapButtons.getTop() + binding.myPosition.getBottom();
-            final int myPositionCenterX =
-                    binding.mapButtons.getLeft()
-                            + binding.myPosition.getLeft()
-                            + binding.myPosition.getWidth() / 2;
-            final int defaultCompassMarginX =
-                    binding.getRoot().getResources().getDimensionPixelSize(app.organicmaps.sdk.R.dimen.margin_compass)
-                            + binding.getRoot().getResources().getDimensionPixelSize(app.organicmaps.sdk.R.dimen.nav_frame_padding);
-            final int offsetX = Math.max(0, rootWidth - myPositionCenterX - defaultCompassMarginX);
-            final int offsetY = Math.max(topInset, myPositionBottom);
-            return Optional.of(new CompassOffset(offsetX, offsetY));
         }
         if (binding.navigationBanner.getVisibility() == View.VISIBLE) {
             if (binding.navigationBanner.getHeight() <= 0) {

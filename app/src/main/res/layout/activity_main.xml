@@ -41,33 +41,40 @@
                 android:id="@+id/map_buttons"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_gravity="top|end"
-                android:layout_margin="@dimen/fab_margin"
+                android:layout_gravity="bottom|end"
+                android:layout_marginEnd="@dimen/fab_margin"
+                android:clipChildren="false"
+                android:clipToPadding="false"
                 android:gravity="center_horizontal"
                 android:orientation="vertical">
 
-                <com.google.android.material.floatingactionbutton.FloatingActionButton
+                <ImageButton
                     android:id="@+id/my_position"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginBottom="24dp"
+                    android:layout_width="48dp"
+                    android:layout_height="48dp"
+                    android:background="@drawable/bg_map_control_button"
                     android:contentDescription="@string/my_position"
-                    android:padding="10dp"
-                    app:srcCompat="@drawable/ic_location_searching" />
-            </LinearLayout>
+                    android:elevation="6dp"
+                    android:padding="12dp"
+                    android:scaleType="fitCenter"
+                    app:srcCompat="@drawable/ic_location_searching"
+                    app:tint="@color/map_control_button_icon" />
 
-            <com.google.android.material.floatingactionbutton.ExtendedFloatingActionButton
-                android:id="@+id/btn_entire_route"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_gravity="bottom|end"
-                android:layout_marginEnd="@dimen/fab_margin"
-                android:contentDescription="@string/entire_route"
-                android:text="@string/entire_route"
-                android:visibility="gone"
-                app:elevation="6dp"
-                app:icon="@drawable/ic_entire_route"
-                tools:visibility="visible" />
+                <ImageButton
+                    android:id="@+id/btn_entire_route"
+                    android:layout_width="48dp"
+                    android:layout_height="48dp"
+                    android:layout_marginTop="12dp"
+                    android:background="@drawable/bg_map_control_button"
+                    android:contentDescription="@string/entire_route"
+                    android:elevation="6dp"
+                    android:padding="12dp"
+                    android:scaleType="fitCenter"
+                    android:visibility="gone"
+                    app:srcCompat="@drawable/ic_entire_route"
+                    app:tint="@color/map_control_button_icon"
+                    tools:visibility="visible" />
+            </LinearLayout>
 
             <com.google.android.material.card.MaterialCardView
                 android:id="@+id/navigation_banner"

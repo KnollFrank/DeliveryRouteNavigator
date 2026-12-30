@@ -18,6 +18,9 @@
     <color name="manage_route_background">#FFF5F5F5</color>
     <color name="floating_nav_arrow_background">#D9FFFFFF</color>
     <color name="floating_nav_arrow_stroke">#26000000</color>
+    <color name="map_control_button_background">#CC202124</color>
+    <color name="map_control_button_stroke">#26FFFFFF</color>
+    <color name="map_control_button_icon">#FFFFFFFF</color>
     <color name="overlay_card_background">#EB3466EB</color>
     <color name="overlay_card_background_collapsed">#D93466EB</color>
     <color name="overlay_card_stroke">#33FFFFFF</color>
