@@ -176,7 +176,7 @@
     <string name="scanner_camera_unavailable">Kamera konnte nicht gestartet werden.</string>
 
     <string name="settings_navigation_app">Navigations-App</string>
-    <string name="settings_navigation_app_internal">DeliveryRouteNavigator-Navigation</string>
+    <string name="settings_navigation_app_internal">@string/app_name</string>
     <string name="navigation_external_app_unavailable">Navigations-App „%1$s“ konnte nicht gestartet werden.</string>
 
     <string name="routes_title">Routen</string>
