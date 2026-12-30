@@ -7,6 +7,7 @@ import static de.deliveryroutenavigator.common.ui.UiUtils.setTopMargin;
 import android.view.View;
 import android.view.ViewGroup;
 
+import androidx.annotation.Nullable;
 import androidx.coordinatorlayout.widget.CoordinatorLayout;
 import androidx.core.graphics.Insets;
 import androidx.core.view.OnApplyWindowInsetsListener;
@@ -83,7 +84,8 @@ class UiHelper {
                         @androidx.annotation.NonNull final View dependency) {
                     return dependency == binding.bottomSheet
                             || dependency == binding.mapButtons
-                            || dependency == binding.navigationPanel;
+                            || dependency == binding.navigationPanel
+                            || dependency == binding.arrivalPanel;
                 }
 
                 @Override
@@ -133,6 +135,8 @@ class UiHelper {
         binding.navigationBanner.addOnLayoutChangeListener(
                 (view, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom) -> updateCompassOffset());
         binding.navigationPanel.addOnLayoutChangeListener(
+                (view, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom) -> scheduleBottomSheetLayoutSync());
+        binding.arrivalPanel.addOnLayoutChangeListener(
                 (view, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom) -> scheduleBottomSheetLayoutSync());
         binding.navigationBottomContainer.addOnLayoutChangeListener(
                 (view, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom) -> scheduleBottomSheetLayoutSync());
@@ -305,7 +309,7 @@ class UiHelper {
     }
 
     private void updateEntireRouteButtonVisibility() {
-        final boolean shouldShow = routeHasStops && binding.navigationPanel.getVisibility() != View.VISIBLE;
+        final boolean shouldShow = routeHasStops && getActiveBottomOverlayPanel() == null;
         final int desiredVisibility = shouldShow ? View.VISIBLE : View.GONE;
         if (binding.btnEntireRoute.getVisibility() != desiredVisibility) {
             binding.btnEntireRoute.setVisibility(desiredVisibility);
@@ -487,6 +491,17 @@ class UiHelper {
         return 0;
     }
 
+    @Nullable
+    private View getActiveBottomOverlayPanel() {
+        if (binding.navigationPanel.getVisibility() == View.VISIBLE) {
+            return binding.navigationPanel;
+        }
+        if (binding.arrivalPanel.getVisibility() == View.VISIBLE) {
+            return binding.arrivalPanel;
+        }
+        return null;
+    }
+
     private Optional<Integer> getRoutingOffsetY(final ActivityMainBinding binding) {
         final int rootHeight = binding.main.getHeight();
         if (rootHeight <= 0) {
@@ -494,13 +509,14 @@ class UiHelper {
         }
         final int collapsedBottomSheetHeight = getCollapsedBottomSheetHeight();
         final int offsetY;
-        if (binding.navigationPanel.getVisibility() == View.VISIBLE) {
-            if (binding.navigationPanel.getHeight() <= 0 || binding.navigationBottomContainer.getHeight() <= 0) {
+        final View activePanel = getActiveBottomOverlayPanel();
+        if (activePanel != null) {
+            if (activePanel.getHeight() <= 0 || binding.navigationBottomContainer.getHeight() <= 0) {
                 return Optional.empty();
             }
-            final int panelTopInMain = binding.navigationBottomContainer.getTop() + binding.navigationPanel.getTop();
-            final int navigationPanelHeight = Math.max(0, rootHeight - panelTopInMain);
-            offsetY = Math.max(collapsedBottomSheetHeight, navigationPanelHeight);
+            final int panelTopInMain = binding.navigationBottomContainer.getTop() + activePanel.getTop();
+            final int panelHeight = Math.max(0, rootHeight - panelTopInMain);
+            offsetY = Math.max(collapsedBottomSheetHeight, panelHeight);
         } else {
             offsetY = collapsedBottomSheetHeight;
         }
@@ -516,13 +532,14 @@ class UiHelper {
                 binding.bottomSheet.getVisibility() == View.VISIBLE && binding.bottomSheet.getTop() > 0 ?
                         Math.max(0, rootHeight - binding.bottomSheet.getTop()) :
                         getCollapsedBottomSheetHeight();
-        if (binding.navigationPanel.getVisibility() == View.VISIBLE) {
-            if (binding.navigationPanel.getHeight() <= 0 || binding.navigationBottomContainer.getHeight() <= 0) {
+        final View activePanel = getActiveBottomOverlayPanel();
+        if (activePanel != null) {
+            if (activePanel.getHeight() <= 0 || binding.navigationBottomContainer.getHeight() <= 0) {
                 return Optional.empty();
             }
-            final int panelTopInMain = binding.navigationBottomContainer.getTop() + binding.navigationPanel.getTop();
-            final int navigationPanelHeight = Math.max(0, rootHeight - panelTopInMain);
-            return Optional.of(Math.max(bottomSheetHeight, navigationPanelHeight));
+            final int panelTopInMain = binding.navigationBottomContainer.getTop() + activePanel.getTop();
+            final int panelHeight = Math.max(0, rootHeight - panelTopInMain);
+            return Optional.of(Math.max(bottomSheetHeight, panelHeight));
         }
         return Optional.of(bottomSheetHeight);
     }

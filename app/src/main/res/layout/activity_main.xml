@@ -195,6 +195,154 @@
                             android:text="@string/stop_navigation" />
                     </LinearLayout>
                 </com.google.android.material.card.MaterialCardView>
+
+                <com.google.android.material.card.MaterialCardView
+                    android:id="@+id/arrival_panel"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:visibility="gone"
+                    app:cardCornerRadius="16dp"
+                    app:cardElevation="8dp"
+                    tools:visibility="visible">
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="vertical"
+                        android:paddingHorizontal="16dp"
+                        android:paddingVertical="12dp">
+
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:gravity="center_vertical"
+                            android:orientation="horizontal">
+
+                            <FrameLayout
+                                android:id="@+id/arrival_badge_container"
+                                android:layout_width="32dp"
+                                android:layout_height="32dp"
+                                android:layout_marginEnd="12dp"
+                                android:background="@drawable/bg_stop_marker">
+
+                                <TextView
+                                    android:id="@+id/tv_arrival_stop_badge"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="match_parent"
+                                    android:gravity="center"
+                                    android:includeFontPadding="false"
+                                    android:textColor="?attr/colorOnPrimary"
+                                    android:textSize="13sp"
+                                    android:textStyle="bold"
+                                    tools:text="A" />
+
+                                <ImageView
+                                    android:id="@+id/iv_arrival_stop_badge_icon"
+                                    android:layout_width="18dp"
+                                    android:layout_height="18dp"
+                                    android:layout_gravity="center"
+                                    android:importantForAccessibility="no"
+                                    android:visibility="gone"
+                                    app:tint="?attr/colorOnPrimary"
+                                    tools:src="@drawable/ic_flag" />
+                            </FrameLayout>
+
+                            <LinearLayout
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_weight="1"
+                                android:orientation="vertical">
+
+                                <TextView
+                                    android:id="@+id/tv_arrival_header"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:ellipsize="end"
+                                    android:maxLines="1"
+                                    android:textAppearance="?attr/textAppearanceLabelMedium"
+                                    android:textColor="?attr/colorPrimary"
+                                    android:textStyle="bold"
+                                    tools:text="Stopp A erreicht" />
+
+                                <TextView
+                                    android:id="@+id/tv_arrival_stop_title"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:ellipsize="end"
+                                    android:maxLines="2"
+                                    android:textAppearance="?attr/textAppearanceTitleMedium"
+                                    android:textStyle="bold"
+                                    tools:text="Burgstraße 14" />
+
+                                <TextView
+                                    android:id="@+id/tv_arrival_stop_subtitle"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:ellipsize="end"
+                                    android:maxLines="1"
+                                    android:textAppearance="?attr/textAppearanceBodySmall"
+                                    android:textColor="?android:attr/textColorSecondary"
+                                    android:visibility="gone"
+                                    tools:text="72070 Tübingen"
+                                    tools:visibility="visible" />
+                            </LinearLayout>
+
+                            <ImageButton
+                                android:id="@+id/btn_arrival_dismiss"
+                                android:layout_width="48dp"
+                                android:layout_height="48dp"
+                                android:layout_marginStart="4dp"
+                                android:background="?attr/selectableItemBackgroundBorderless"
+                                android:contentDescription="@string/later"
+                                android:padding="12dp"
+                                android:scaleType="centerInside"
+                                android:src="@drawable/ic_close_small"
+                                app:tint="?android:attr/textColorSecondary" />
+                        </LinearLayout>
+
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="12dp"
+                            android:orientation="horizontal">
+
+                            <com.google.android.material.button.MaterialButton
+                                android:id="@+id/btn_arrival_not_delivered"
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_weight="1"
+                                android:ellipsize="end"
+                                android:maxLines="1"
+                                android:minHeight="48dp"
+                                android:paddingHorizontal="12dp"
+                                android:text="@string/delivery_status_not_delivered"
+                                android:textColor="@color/white"
+                                app:backgroundTint="@color/delivery_button_not_delivered"
+                                app:icon="@drawable/ic_overlay_package_failed"
+                                app:iconGravity="textStart"
+                                app:iconPadding="6dp"
+                                app:iconTint="@color/white" />
+
+                            <com.google.android.material.button.MaterialButton
+                                android:id="@+id/btn_arrival_delivered"
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_marginStart="8dp"
+                                android:layout_weight="1"
+                                android:ellipsize="end"
+                                android:maxLines="1"
+                                android:minHeight="48dp"
+                                android:paddingHorizontal="12dp"
+                                android:text="@string/delivery_status_delivered"
+                                android:textColor="@color/white"
+                                app:backgroundTint="@color/delivery_button_delivered"
+                                app:icon="@drawable/ic_overlay_package_delivered"
+                                app:iconGravity="textStart"
+                                app:iconPadding="6dp"
+                                app:iconTint="@color/white" />
+                        </LinearLayout>
+                    </LinearLayout>
+                </com.google.android.material.card.MaterialCardView>
             </LinearLayout>
 
             <LinearLayout

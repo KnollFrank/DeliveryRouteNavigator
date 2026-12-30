@@ -54,7 +54,7 @@ import de.deliveryroutenavigator.organicmaps.downloader.ServerMapCatalogLoader;
 import de.deliveryroutenavigator.organicmaps.places.SearchResultViewModel;
 import de.deliveryroutenavigator.organicmaps.places.navigation.PlacesNavigatorProvider;
 import de.deliveryroutenavigator.organicmaps.places.search.SearchPlacesFragment;
-import de.deliveryroutenavigator.organicmaps.routing.DeliveryConfirmationDialogFragment;
+import de.deliveryroutenavigator.organicmaps.routing.DeliveryStatus;
 import de.deliveryroutenavigator.organicmaps.routing.MapZoomHost;
 import de.deliveryroutenavigator.organicmaps.routing.NavigationHost;
 import de.deliveryroutenavigator.organicmaps.routing.NavigationUiController;
@@ -66,6 +66,7 @@ import de.deliveryroutenavigator.organicmaps.routing.RoutingStateViewModel;
 import de.deliveryroutenavigator.organicmaps.routing.Stop;
 import de.deliveryroutenavigator.organicmaps.routing.StopArrivalEvent;
 import de.deliveryroutenavigator.organicmaps.routing.StopArrivalListener;
+import de.deliveryroutenavigator.organicmaps.routing.StopRole;
 import de.deliveryroutenavigator.organicmaps.routing.ZoomHelper;
 import de.deliveryroutenavigator.organicmaps.routing.management.RouteManagementFragment;
 import de.deliveryroutenavigator.organicmaps.routing.management.RouteManagementHost;
@@ -122,7 +123,6 @@ public class MainActivity extends AppCompatActivity
         super.onCreate(savedInstanceState);
         EdgeToEdge.enable(this);
         getSupportFragmentManager().addOnBackStackChangedListener(this::syncOverlayFragmentState);
-        registerDeliveryConfirmationResultListener();
         registerMapDownloadResultListeners();
         final RoutingStateViewModel routingStateViewModel = RoutingStateViewModel.of(this);
         final boolean isFreshStart = savedInstanceState == null;
@@ -239,6 +239,9 @@ public class MainActivity extends AppCompatActivity
                                     false,
                                     false);
                         });
+        routingStateViewModel
+                .getActiveArrivalConfirmationLiveData()
+                .observe(this, this::renderArrivalPanel);
     }
 
     private MapRenderingListener createMapRenderingListener(
@@ -524,11 +527,20 @@ public class MainActivity extends AppCompatActivity
                             @Override
                             public void onStopArrived(final StopArrivalEvent stopArrivalEvent) {
                                 final String message =
-                                        stopArrivalEvent.isDestination() ?
-                                                getString(R.string.arrival_at_destination, stopArrivalEvent.title()) :
-                                                getString(R.string.arrival_at_stop, stopArrivalEvent.stopIndex(), stopArrivalEvent.title());
+                                        stopArrivalEvent.stopRole() == StopRole.STOP
+                                                && !stopArrivalEvent.stopBadge().isEmpty() ?
+                                                getString(
+                                                        R.string.arrival_at_stop,
+                                                        stopArrivalEvent.stopBadge(),
+                                                        stopArrivalEvent.title()) :
+                                                getString(R.string.arrival_at_destination, stopArrivalEvent.title());
                                 Log.i(TAG, message);
-                                showOrEnqueueDeliveryDialog(stopArrivalEvent);
+                                BottomSheetBehavior
+                                        .from(binding.bottomSheet)
+                                        .setState(BottomSheetBehavior.STATE_COLLAPSED);
+                                RoutingStateViewModel
+                                        .of(MainActivity.this)
+                                        .setActiveArrivalConfirmation(stopArrivalEvent);
                             }
                         },
                         locationAndCompassTracker::onMyPositionModeChanged,
@@ -568,23 +580,6 @@ public class MainActivity extends AppCompatActivity
                 .observe(
                         this,
                         searchResult -> Log.i(TAG, searchResult.getTitle(this) + " selected"));
-    }
-
-    private void registerDeliveryConfirmationResultListener() {
-        getSupportFragmentManager().setFragmentResultListener(
-                DeliveryConfirmationDialogFragment.REQUEST_KEY,
-                this,
-                (requestKey, result) -> {
-                    getSupportFragmentManager().clearFragmentResult(requestKey);
-                    final int stopIndex = DeliveryConfirmationDialogFragment.extractStopIndex(result);
-                    DeliveryConfirmationDialogFragment
-                            .extractDeliveryStatus(result)
-                            .ifPresent(status ->
-                                    RoutingStateViewModel
-                                            .of(this)
-                                            .updateStopDeliveryStatus(stopIndex, status));
-                    mainHandler.post(this::showNextPendingDeliveryDialog);
-                });
     }
 
     private void registerMapDownloadResultListeners() {
@@ -725,39 +720,69 @@ public class MainActivity extends AppCompatActivity
         progressDialog.show(fragmentManager, MapDownloadProgressDialogFragment.TAG);
     }
 
-    private void showOrEnqueueDeliveryDialog(@NonNull final StopArrivalEvent stopArrivalEvent) {
-        if (isFinishing() || isDestroyed()) {
+    private void renderArrivalPanel(@Nullable final StopArrivalEvent event) {
+        if (binding == null) {
             return;
         }
-        final FragmentManager fragmentManager = getSupportFragmentManager();
-        if (fragmentManager.isStateSaved()
-                || fragmentManager.isDestroyed()
-                || fragmentManager.findFragmentByTag(DeliveryConfirmationDialogFragment.TAG) != null) {
-            RoutingStateViewModel.of(this).enqueuePendingArrivalConfirmation(stopArrivalEvent);
+        if (event == null) {
+            binding.arrivalPanel.setVisibility(View.GONE);
+            binding.btnArrivalDelivered.setOnClickListener(null);
+            binding.btnArrivalNotDelivered.setOnClickListener(null);
+            binding.btnArrivalDismiss.setOnClickListener(null);
+            refreshMapOverlayOffsets();
             return;
         }
-        DeliveryConfirmationDialogFragment
-                .newInstance(stopArrivalEvent)
-                .show(fragmentManager, DeliveryConfirmationDialogFragment.TAG);
+
+        if (event.stopRole() == StopRole.START) {
+            binding.tvArrivalStopBadge.setVisibility(View.GONE);
+            binding.ivArrivalStopBadgeIcon.setImageResource(R.drawable.ic_home);
+            binding.ivArrivalStopBadgeIcon.setVisibility(View.VISIBLE);
+            binding.tvArrivalHeader.setText(R.string.arrival_card_header_start);
+        } else if (event.stopRole() == StopRole.END || event.stopBadge().isEmpty()) {
+            binding.tvArrivalStopBadge.setVisibility(View.GONE);
+            binding.ivArrivalStopBadgeIcon.setImageResource(R.drawable.ic_flag);
+            binding.ivArrivalStopBadgeIcon.setVisibility(View.VISIBLE);
+            binding.tvArrivalHeader.setText(R.string.arrival_card_header_destination);
+        } else {
+            binding.ivArrivalStopBadgeIcon.setVisibility(View.GONE);
+            binding.tvArrivalStopBadge.setText(event.stopBadge());
+            binding.tvArrivalStopBadge.setVisibility(View.VISIBLE);
+            binding.tvArrivalHeader.setText(
+                    getString(R.string.arrival_card_header_stop, event.stopBadge()));
+        }
+
+        binding.tvArrivalStopTitle.setText(event.title());
+        if (event.subtitle().isEmpty()) {
+            binding.tvArrivalStopSubtitle.setVisibility(View.GONE);
+        } else {
+            binding.tvArrivalStopSubtitle.setText(event.subtitle());
+            binding.tvArrivalStopSubtitle.setVisibility(View.VISIBLE);
+        }
+
+        final int stopIndex = event.stopIndex();
+        binding.btnArrivalDelivered.setOnClickListener(view ->
+                RoutingStateViewModel
+                        .of(this)
+                        .updateStopDeliveryStatus(stopIndex, DeliveryStatus.DELIVERED));
+        binding.btnArrivalNotDelivered.setOnClickListener(view ->
+                RoutingStateViewModel
+                        .of(this)
+                        .updateStopDeliveryStatus(stopIndex, DeliveryStatus.NOT_DELIVERED));
+        binding.btnArrivalDismiss.setOnClickListener(view ->
+                RoutingStateViewModel
+                        .of(this)
+                        .clearActiveArrivalConfirmation());
+
+        binding.arrivalPanel.setVisibility(View.VISIBLE);
+        refreshMapOverlayOffsets();
     }
 
-    private void showNextPendingDeliveryDialog() {
-        if (isFinishing() || isDestroyed()) {
+    private void refreshMapOverlayOffsets() {
+        if (uiHelper == null || binding == null) {
             return;
         }
-        final FragmentManager fragmentManager = getSupportFragmentManager();
-        if (fragmentManager.isStateSaved()
-                || fragmentManager.isDestroyed()
-                || fragmentManager.findFragmentByTag(DeliveryConfirmationDialogFragment.TAG) != null) {
-            return;
-        }
-        RoutingStateViewModel
-                .of(this)
-                .pollNextPendingArrivalConfirmation()
-                .ifPresent(event ->
-                        DeliveryConfirmationDialogFragment
-                                .newInstance(event)
-                                .show(fragmentManager, DeliveryConfirmationDialogFragment.TAG));
+        uiHelper.makeMapVisibleAboveBottomSheet();
+        binding.main.post(uiHelper::makeMapVisibleAboveBottomSheet);
     }
 
     private void updateDownloadMapsBadge() {
@@ -863,7 +888,6 @@ public class MainActivity extends AppCompatActivity
         NavigationOverlayService.stop(this);
         updateDownloadMapsBadge();
         checkForMapUpdatesOnServerIfNeeded();
-        showNextPendingDeliveryDialog();
         RoutingStateViewModel.of(this).recalculateRouteDistanceIfNeeded();
         if (resumeShouldLaunchPendingExternalStop) {
             resumeShouldLaunchPendingExternalStop = false;

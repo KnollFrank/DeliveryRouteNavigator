@@ -42,11 +42,11 @@
     <string name="navigation_duration_under_minute">&lt; 1 min</string>
     <string name="navigation_duration_minutes">%1$d min</string>
     <string name="navigation_duration_hours_minutes">%1$d h %2$d min</string>
-    <string name="arrival_at_stop">Stopp %1$d erreicht: %2$s</string>
+    <string name="arrival_at_stop">Stopp %1$s erreicht: %2$s</string>
     <string name="arrival_at_destination">Ziel erreicht: %1$s</string>
-    <string name="delivery_dialog_title_stop">Stopp %1$d erreicht</string>
-    <string name="delivery_dialog_title_destination">Ziel erreicht</string>
-    <string name="delivery_dialog_question">Konnte die Lieferung zugestellt werden?</string>
+    <string name="arrival_card_header_start">Startstandort erreicht</string>
+    <string name="arrival_card_header_stop">Stopp %1$s erreicht</string>
+    <string name="arrival_card_header_destination">Ziel erreicht</string>
     <string name="delivery_status_pending">Ausstehend</string>
     <string name="delivery_status_delivered">Zugestellt</string>
     <string name="delivery_status_not_delivered">Fehlgeschlagen</string>

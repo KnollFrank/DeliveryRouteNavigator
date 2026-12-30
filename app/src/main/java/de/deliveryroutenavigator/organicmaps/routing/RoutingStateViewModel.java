@@ -12,14 +12,11 @@ import androidx.lifecycle.LiveData;
 import androidx.lifecycle.MutableLiveData;
 import androidx.lifecycle.ViewModelProvider;
 
-import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collection;
-import java.util.Deque;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
-import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -57,9 +54,9 @@ public class RoutingStateViewModel extends AndroidViewModel {
     private final MutableLiveData<RoadPathFailure> roadPathFailure = new MutableLiveData<>(null);
     private final MutableLiveData<Route> currentRoute = new MutableLiveData<>();
     private final MutableLiveData<SingleStopNavigationSession> singleStopNavigationSession = new MutableLiveData<>(null);
+    private final MutableLiveData<StopArrivalEvent> activeArrivalConfirmation = new MutableLiveData<>(null);
     private final Set<Integer> notifiedPassedStopIndices = new HashSet<>();
     private final Set<String> dismissedMissingMapIds = new HashSet<>();
-    private final Deque<StopArrivalEvent> pendingArrivalConfirmations = new ArrayDeque<>();
     private final AtomicInteger distanceCalculationGeneration = new AtomicInteger();
     private boolean routeEditedBeforeInitialLoad;
     private boolean simulating;
@@ -120,6 +117,7 @@ public class RoutingStateViewModel extends AndroidViewModel {
         }
         routeEditedBeforeInitialLoad = true;
         currentRoute.setValue(route.withStopDeliveryStatus(stopIndex, deliveryStatus));
+        clearActiveArrivalConfirmationIfMatches(stopIndex);
     }
 
     public void setRouteBuilding(final boolean building) {
@@ -262,6 +260,14 @@ public class RoutingStateViewModel extends AndroidViewModel {
         final Route safeRoute = route != null ? route : Route.empty();
         if (safeRoute.isEmpty()) {
             dismissedMissingMapIds.clear();
+            clearActiveArrivalConfirmation();
+        } else {
+            final StopArrivalEvent currentArrival = activeArrivalConfirmation.getValue();
+            if (currentArrival != null
+                    && (currentArrival.stopIndex() < 0
+                    || currentArrival.stopIndex() >= safeRoute.stops().size())) {
+                clearActiveArrivalConfirmation();
+            }
         }
         currentRoute.setValue(safeRoute);
         routeRepository.saveActiveRoute(
@@ -342,7 +348,7 @@ public class RoutingStateViewModel extends AndroidViewModel {
         routeEditedBeforeInitialLoad = true;
         dismissedMissingMapIds.clear();
         notifiedPassedStopIndices.clear();
-        pendingArrivalConfirmations.clear();
+        clearActiveArrivalConfirmation();
         clearSingleStopNavigation();
         distanceCalculationGeneration.incrementAndGet();
         lastCalculatedCoordinates = null;
@@ -420,19 +426,33 @@ public class RoutingStateViewModel extends AndroidViewModel {
         final Route updatedRoute = route.withStopDeliveryStatus(stopIndex, deliveryStatus);
         currentRoute.setValue(updatedRoute);
         routeRepository.updateActiveRouteStopDeliveryStatus(stopIndex, deliveryStatus);
+        clearActiveArrivalConfirmationIfMatches(stopIndex);
     }
 
-    public void enqueuePendingArrivalConfirmation(@NonNull final StopArrivalEvent event) {
-        final boolean alreadyQueued =
-                pendingArrivalConfirmations
-                        .stream()
-                        .anyMatch(pending -> pending.stopIndex() == event.stopIndex());
-        if (!alreadyQueued) {
-            pendingArrivalConfirmations.addLast(event);
+    @NonNull
+    public LiveData<StopArrivalEvent> getActiveArrivalConfirmationLiveData() {
+        return activeArrivalConfirmation;
+    }
+
+    @Nullable
+    public StopArrivalEvent getActiveArrivalConfirmation() {
+        return activeArrivalConfirmation.getValue();
+    }
+
+    public void setActiveArrivalConfirmation(@Nullable final StopArrivalEvent event) {
+        if (!Objects.equals(activeArrivalConfirmation.getValue(), event)) {
+            activeArrivalConfirmation.setValue(event);
         }
     }
 
-    public Optional<StopArrivalEvent> pollNextPendingArrivalConfirmation() {
-        return Optional.ofNullable(pendingArrivalConfirmations.pollFirst());
+    public void clearActiveArrivalConfirmation() {
+        setActiveArrivalConfirmation(null);
+    }
+
+    private void clearActiveArrivalConfirmationIfMatches(final int stopIndex) {
+        final StopArrivalEvent currentArrival = activeArrivalConfirmation.getValue();
+        if (currentArrival != null && currentArrival.stopIndex() == stopIndex) {
+            clearActiveArrivalConfirmation();
+        }
     }
 }
