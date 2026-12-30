@@ -13,6 +13,7 @@ import java.util.function.Function;
 import app.organicmaps.sdk.bookmarks.data.MapObject;
 import de.deliveryroutenavigator.R;
 import de.deliveryroutenavigator.organicmaps.routing.Route;
+import de.deliveryroutenavigator.organicmaps.routing.RouteOptimizer;
 import de.deliveryroutenavigator.organicmaps.routing.Stop;
 
 final class RouteOptimizationStopLabelFormatter {
@@ -29,6 +30,7 @@ final class RouteOptimizationStopLabelFormatter {
                 route,
                 stopIndex,
                 context.getString(R.string.route_sort_stop_start),
+                context.getString(R.string.route_sort_stop_current_location),
                 context.getString(R.string.route_sort_stop_end),
                 letter -> context.getString(R.string.route_sort_stop_delivery, letter),
                 (role, name) -> context.getString(R.string.route_sort_stop_label, role, name));
@@ -38,14 +40,20 @@ final class RouteOptimizationStopLabelFormatter {
     static String format(@NonNull final Route route,
                          final int stopIndex,
                          @NonNull final String startLabel,
+                         @NonNull final String currentLocationLabel,
                          @NonNull final String endLabel,
                          @NonNull final Function<String, String> deliveryStopLabelFormatter,
                          @NonNull final BiFunction<String, String, String> roleAndNameCombiner) {
         Objects.requireNonNull(route, "route");
         Objects.requireNonNull(startLabel, "startLabel");
+        Objects.requireNonNull(currentLocationLabel, "currentLocationLabel");
         Objects.requireNonNull(endLabel, "endLabel");
         Objects.requireNonNull(deliveryStopLabelFormatter, "deliveryStopLabelFormatter");
         Objects.requireNonNull(roleAndNameCombiner, "roleAndNameCombiner");
+
+        if (stopIndex == RouteOptimizer.CURRENT_LOCATION_STOP_INDEX) {
+            return currentLocationLabel;
+        }
 
         final List<Stop> stops = route.stops();
         if (stopIndex < 0 || stopIndex >= stops.size()) {

@@ -129,6 +129,151 @@ public class RouteOptimizerCacheTest {
         assertEquals(2, secondCallPairCount.get());
     }
 
+    @Test
+    public void requiredMatrixEntries_withCompletedStops_excludesCompletedAndMapsIndices() {
+        final Stop start = stop("Start", 48.00, 9.00);
+        final Stop p1 = stop("P1", 48.01, 9.00);
+        final Stop delivered = stop("D", 48.02, 9.00, DeliveryStatus.DELIVERED);
+        final Stop notDelivered = stop("ND", 48.03, 9.00, DeliveryStatus.NOT_DELIVERED);
+        final Stop p2 = stop("P2", 48.04, 9.00);
+        final Stop end = stop("End", 48.05, 9.00);
+        final Stop gps = stop("GPS", 48.035, 9.00);
+
+        // Indices in route.stops(): 0=Start, 1=P1, 2=D, 3=ND, 4=P2, 5=End
+        // Sub-problem has 4 nodes: anchor + P1(1) + P2(4) + End(5), fixed start & end
+        // Required entries: (anchor->1), (anchor->4), (anchor->5), (1->4), (1->5), (4->1), (4->5) = 7
+        final Route route = new Route(start, List.of(p1, delivered, notDelivered, p2), end);
+
+        final List<RouteOptimizer.DistanceMatrixEntry> withGps =
+                RouteOptimizer.requiredMatrixEntries(route, gps);
+        assertEquals(7, withGps.size());
+        assertEquals(
+                new RouteOptimizer.DistanceMatrixEntry(RouteOptimizer.CURRENT_LOCATION_STOP_INDEX, 1),
+                withGps.get(0));
+        assertTrue(withGps.stream().noneMatch(e -> e.fromStopIndex() == 0 || e.toStopIndex() == 0));
+        assertTrue(withGps.stream().noneMatch(e -> e.fromStopIndex() == 2 || e.toStopIndex() == 2));
+        assertTrue(withGps.stream().noneMatch(e -> e.fromStopIndex() == 3 || e.toStopIndex() == 3));
+
+        // Without GPS, anchor falls back to last completed stop ND (route index 3)
+        final List<RouteOptimizer.DistanceMatrixEntry> withoutGps =
+                RouteOptimizer.requiredMatrixEntries(route, null);
+        assertEquals(7, withoutGps.size());
+        assertEquals(new RouteOptimizer.DistanceMatrixEntry(3, 1), withoutGps.get(0));
+        assertTrue(withoutGps.stream().noneMatch(e -> e.fromStopIndex() == 2 || e.toStopIndex() == 2));
+    }
+
+    @Test
+    public void optimizeByRoadDistance_withCompletedStopsAndGpsAnchor_ordersPendingFromGpsAndMovesCompletedFirst() {
+        final RoadPathCalculatorTest.InMemoryLegCache cache = new RoadPathCalculatorTest.InMemoryLegCache();
+        final List<Integer> routedPairCounts = new ArrayList<>();
+        final RoadLegBatchRouter fakeRouter = create1dLineRouter(routedPairCounts);
+
+        final Stop start = stop("Start", 48.00, 9.00);
+        final Stop pSouth = stop("South", 48.01, 9.00);
+        final Stop delivered = stop("Delivered", 48.005, 9.00, DeliveryStatus.DELIVERED);
+        final Stop pNorth = stop("North", 48.05, 9.00);
+        final Stop notDelivered = stop("NotDelivered", 48.008, 9.00, DeliveryStatus.NOT_DELIVERED);
+        final Stop pMid = stop("Mid", 48.03, 9.00);
+        // GPS is near North (48.052), whereas Start/Delivered/NotDelivered are all near 48.00!
+        // From GPS (48.052) with open end: North(48.05) -> Mid(48.03) -> South(48.01)
+        // (From NotDelivered (48.008) it would have been South -> Mid -> North!)
+        final Stop gpsAnchor = stop("GPS", 48.052, 9.00);
+
+        final Route route = new Route(start, List.of(pSouth, delivered, pNorth, notDelivered, pMid), null);
+        final List<RouteOptimizer.DistanceMatrixEntry> observedProgressEntries = new ArrayList<>();
+        final RouteOptimizer.OptimizationProgressListener progressSpy =
+                new RouteOptimizer.OptimizationProgressListener() {
+                    @Override
+                    public void onDistanceMatrixProgress(final int completedEntries,
+                                                         final int totalEntries,
+                                                         final RouteOptimizer.DistanceMatrixEntry currentEntry) {
+                        if (currentEntry != null) {
+                            observedProgressEntries.add(currentEntry);
+                        }
+                    }
+
+                    @Override
+                    public void onRouteOptimizationProgress(final int progressPercentage) {
+                    }
+                };
+
+        final Optional<Route> optimizedOpt =
+                RouteOptimizer.optimizeByRoadDistance(
+                        route, gpsAnchor, cache, fakeRouter, progressSpy, () -> false);
+
+        assertTrue(optimizedOpt.isPresent());
+        assertEquals(
+                List.of("Start", "Delivered", "NotDelivered", "North", "Mid", "South"),
+                titlesOf(optimizedOpt.get()));
+        // Sub-problem has 4 nodes (GPS + 3 pending) with fixed start & open end -> 4*3 - 3 = 9 legs
+        assertEquals(List.of(9), routedPairCounts);
+        assertTrue(
+                observedProgressEntries.stream()
+                        .anyMatch(e -> e.fromStopIndex() == RouteOptimizer.CURRENT_LOCATION_STOP_INDEX));
+    }
+
+    @Test
+    public void optimizeByRoadDistance_whenGpsAnchorRoutingFails_fallsBackToLastCompletedStop() {
+        final RoadPathCalculatorTest.InMemoryLegCache cache = new RoadPathCalculatorTest.InMemoryLegCache();
+        final Stop start = stop("Start", 48.00, 9.00);
+        final Stop delivered = stop("Delivered", 48.01, 9.00, DeliveryStatus.DELIVERED);
+        final Stop notDelivered = stop("NotDelivered", 48.02, 9.00, DeliveryStatus.NOT_DELIVERED);
+        final Stop pFar = stop("Far", 48.06, 9.00);
+        final Stop pNear = stop("Near", 48.03, 9.00);
+        // Unroutable GPS point at lat 52.00
+        final Stop badGps = stop("GPS", 52.00, 13.00);
+
+        final Route route = new Route(start, List.of(pFar, delivered, notDelivered, pNear), null);
+        final List<Integer> routedPairCounts = new ArrayList<>();
+        final RoadLegBatchRouter failOnGpsRouter = (froms, tos, includePolylines, listener, cancelChecker) -> {
+            routedPairCounts.add(froms.length);
+            for (final app.organicmaps.sdk.location.LatLon from : froms) {
+                if (Math.abs(from.lat() - 52.00) < 0.001) {
+                    return new RoadLegsResult(new double[0], new double[0], List.of(), false);
+                }
+            }
+            final double[] dists = new double[froms.length];
+            final double[] durs = new double[froms.length];
+            for (int i = 0; i < froms.length; i++) {
+                dists[i] = Math.abs(froms[i].lat() - tos[i].lat()) * 100_000.0;
+                durs[i] = dists[i] / 10.0;
+            }
+            return new RoadLegsResult(dists, durs, List.of(), true);
+        };
+
+        final Optional<Route> optimizedOpt =
+                RouteOptimizer.optimizeByRoadDistance(
+                        route, badGps, cache, failOnGpsRouter, NO_OP_LISTENER, () -> false);
+
+        assertTrue(optimizedOpt.isPresent());
+        // Fell back to NotDelivered (48.02): Near (48.03) -> Far (48.06)
+        assertEquals(
+                List.of("Start", "Delivered", "NotDelivered", "Near", "Far"),
+                titlesOf(optimizedOpt.get()));
+        // First call failed on GPS (4 pairs), second call succeeded from NotDelivered (4 pairs)
+        assertEquals(List.of(4, 4), routedPairCounts);
+    }
+
+    @Test
+    public void optimizeByRoadDistance_withCompletedStopsAndSinglePending_skipsRouterAndMovesCompletedFirst() {
+        final RoadPathCalculatorTest.InMemoryLegCache cache = new RoadPathCalculatorTest.InMemoryLegCache();
+        final List<Integer> routedPairCounts = new ArrayList<>();
+        final RoadLegBatchRouter fakeRouter = create1dLineRouter(routedPairCounts);
+
+        final Stop pending = stop("Pending", 48.01, 9.00);
+        final Stop delivered = stop("Delivered", 48.02, 9.00, DeliveryStatus.DELIVERED);
+        final Stop notDelivered = stop("NotDelivered", 48.03, 9.00, DeliveryStatus.NOT_DELIVERED);
+        final Route route = new Route(null, List.of(pending, delivered, notDelivered), null);
+
+        final Optional<Route> optimizedOpt =
+                RouteOptimizer.optimizeByRoadDistance(
+                        route, stop("GPS", 48.05, 9.00), cache, fakeRouter, NO_OP_LISTENER, () -> false);
+
+        assertTrue(optimizedOpt.isPresent());
+        assertEquals(List.of("Delivered", "NotDelivered", "Pending"), titlesOf(optimizedOpt.get()));
+        assertTrue(routedPairCounts.isEmpty());
+    }
+
     private static RoadLegBatchRouter create1dLineRouter(final List<Integer> routedPairCounts) {
         return (froms, tos, includePolylines, listener, cancelChecker) -> {
             assertFalse(includePolylines);
@@ -154,7 +299,14 @@ public class RouteOptimizerCacheTest {
     }
 
     private static Stop stop(final String title, final double lat, final double lon) {
-        return new Stop(MapObject.createMapObject(MapObject.SEARCH, title, "", lat, lon));
+        return stop(title, lat, lon, DeliveryStatus.PENDING);
+    }
+
+    private static Stop stop(final String title,
+                             final double lat,
+                             final double lon,
+                             final DeliveryStatus status) {
+        return new Stop(MapObject.createMapObject(MapObject.SEARCH, title, "", lat, lon), status);
     }
 
     private static List<String> titlesOf(final Route route) {

@@ -21,6 +21,7 @@
     <string name="route_sort_distance_matrix_progress">Entfernungen werden berechnet (%1$d/%2$d)…</string>
     <string name="route_sort_distance_pair_to">→ %1$s</string>
     <string name="route_sort_stop_start">Start</string>
+    <string name="route_sort_stop_current_location">Aktueller Standort</string>
     <string name="route_sort_stop_delivery">Stopp %1$s</string>
     <string name="route_sort_stop_end">Ziel</string>
     <string name="route_sort_stop_label">%1$s · %2$s</string>

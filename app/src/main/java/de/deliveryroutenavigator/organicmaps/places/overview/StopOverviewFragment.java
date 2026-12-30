@@ -1,6 +1,8 @@
 package de.deliveryroutenavigator.organicmaps.places.overview;
 
+import android.annotation.SuppressLint;
 import android.content.Context;
+import android.location.Location;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
@@ -32,6 +34,8 @@ import app.organicmaps.sdk.bookmarks.data.MapObject;
 import de.deliveryroutenavigator.DeliveryRouteNavigatorApplication;
 import de.deliveryroutenavigator.R;
 import de.deliveryroutenavigator.common.PixelConverter;
+import de.deliveryroutenavigator.common.location.LocationPermissionRequester;
+import de.deliveryroutenavigator.common.location.LocationProvider;
 import de.deliveryroutenavigator.common.ui.BottomSheetHost;
 import de.deliveryroutenavigator.databinding.FragmentStopOverviewBinding;
 import de.deliveryroutenavigator.organicmaps.places.navigation.PlacesNavigatorProvider;
@@ -41,6 +45,7 @@ import de.deliveryroutenavigator.organicmaps.routing.NavigationHost;
 import de.deliveryroutenavigator.organicmaps.routing.Route;
 import de.deliveryroutenavigator.organicmaps.routing.RouteDistanceFormatter;
 import de.deliveryroutenavigator.organicmaps.routing.RouteMapDownloadHost;
+import de.deliveryroutenavigator.organicmaps.routing.RouteMissingMapsResolver;
 import de.deliveryroutenavigator.organicmaps.routing.RouteNameFormatter;
 import de.deliveryroutenavigator.organicmaps.routing.RouteOptimizer;
 import de.deliveryroutenavigator.organicmaps.routing.RoutingStateViewModel;
@@ -56,6 +61,7 @@ public class StopOverviewFragment extends Fragment {
     private static final String REQUEST_KEY_SEARCH_START = "request_key_search_start";
     private static final String REQUEST_KEY_SEARCH_STOP = "request_key_search_stop";
     private static final String REQUEST_KEY_SEARCH_END = "request_key_search_end";
+    private static final long CURRENT_LOCATION_ANCHOR_TIMEOUT_MS = 2000L;
 
     private final ExecutorService optimizationExecutor = Executors.newSingleThreadExecutor();
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
@@ -333,6 +339,10 @@ public class StopOverviewFragment extends Fragment {
         if (isBusy() || !RouteOptimizer.canOptimize(route)) {
             return;
         }
+        if (!RouteOptimizer.needsRoadDistanceOptimization(route)) {
+            applyRoute(RouteOptimizer.reorderCompletedStopsFirst(route), true);
+            return;
+        }
         if (requireActivity() instanceof final RouteMapDownloadHost host
                 && host.promptMissingMapsForRouteIfNeeded(route, false)) {
             return;
@@ -344,8 +354,106 @@ public class StopOverviewFragment extends Fragment {
         isOptimizing = true;
         routeOptimizationPhaseStarted = false;
         updateActionButtonsState();
+
+        if (!RouteOptimizer.needsCurrentLocationAnchor(routeToOptimize)) {
+            startRoadDistanceOptimization(generation, routeToOptimize, null, canceled, false);
+            return;
+        }
+
+        final Context context = requireContext();
+        if (!LocationPermissionRequester.hasLocationPermission(context)) {
+            startRoadDistanceOptimization(generation, routeToOptimize, null, canceled, false);
+            return;
+        }
+
+        final Location savedLocation =
+                DeliveryRouteNavigatorApplication
+                        .getInstance(context)
+                        .getOrganicMaps()
+                        .getLocationHelper()
+                        .getSavedLocation();
+        if (savedLocation != null) {
+            final Stop anchor = createCurrentLocationAnchorIfMapAvailable(context, savedLocation);
+            startRoadDistanceOptimization(generation, routeToOptimize, anchor, canceled, false);
+            return;
+        }
+
+        progressDialog.show(
+                context,
+                getString(R.string.sorting_route),
+                null,
+                null,
+                () -> cancelCurrentOptimization(true));
+        fetchCurrentLocationAnchorAndOptimize(generation, routeToOptimize, canceled);
+    }
+
+    @SuppressLint("MissingPermission")
+    private void fetchCurrentLocationAnchorAndOptimize(final int generation,
+                                                       @NonNull final Route routeToOptimize,
+                                                       @NonNull final AtomicBoolean canceled) {
+        final AtomicBoolean resolved = new AtomicBoolean(false);
+        final Runnable timeoutRunnable = () -> {
+            if (!resolved.compareAndSet(false, true)) {
+                return;
+            }
+            if (generation != optimizationGeneration
+                    || !isOptimizing
+                    || canceled.get()
+                    || !isAdded()
+                    || binding == null) {
+                return;
+            }
+            startRoadDistanceOptimization(generation, routeToOptimize, null, canceled, true);
+        };
+        mainHandler.postDelayed(timeoutRunnable, CURRENT_LOCATION_ANCHOR_TIMEOUT_MS);
+
+        LocationProvider
+                .of(requireContext().getApplicationContext())
+                .fetchCurrentLocation(locationOptional -> {
+                    if (!resolved.compareAndSet(false, true)) {
+                        return;
+                    }
+                    mainHandler.removeCallbacks(timeoutRunnable);
+                    if (generation != optimizationGeneration
+                            || !isOptimizing
+                            || canceled.get()
+                            || !isAdded()
+                            || binding == null) {
+                        return;
+                    }
+                    final Stop anchor = locationOptional
+                            .map(location -> createCurrentLocationAnchorIfMapAvailable(requireContext(), location))
+                            .orElse(null);
+                    startRoadDistanceOptimization(generation, routeToOptimize, anchor, canceled, true);
+                });
+    }
+
+    @Nullable
+    private static Stop createCurrentLocationAnchorIfMapAvailable(@NonNull final Context context,
+                                                                  @NonNull final Location location) {
+        final MapObject currentLocationObject =
+                MapObject.createMapObject(
+                        MapObject.MY_POSITION,
+                        context.getString(R.string.route_sort_stop_current_location),
+                        "",
+                        location.getLatitude(),
+                        location.getLongitude());
+        final String countryId = RouteMissingMapsResolver.findCountryIdForMapObject(currentLocationObject);
+        if (countryId != null
+                && RouteMissingMapsResolver.getMapAvailability(countryId)
+                != RouteMissingMapsResolver.MapAvailability.AVAILABLE) {
+            return null;
+        }
+        return new Stop(currentLocationObject);
+    }
+
+    private void startRoadDistanceOptimization(final int generation,
+                                               @NonNull final Route routeToOptimize,
+                                               @Nullable final Stop currentLocationAnchor,
+                                               @NonNull final AtomicBoolean canceled,
+                                               final boolean dialogAlreadyShown) {
         final List<RouteOptimizer.DistanceMatrixEntry> requiredEntries =
-                RouteOptimizer.requiredMatrixEntries(routeToOptimize);
+                RouteOptimizer.requiredMatrixEntries(routeToOptimize, currentLocationAnchor);
         final int totalMatrixEntries = requiredEntries.size();
         final RouteOptimizer.DistanceMatrixEntry initialEntry =
                 requiredEntries.isEmpty() ? null : requiredEntries.get(0);
@@ -353,12 +461,22 @@ public class StopOverviewFragment extends Fragment {
                 DeliveryRouteNavigatorApplication
                         .getInstance(requireContext())
                         .getRoadLegCacheRepository();
-        progressDialog.show(
-                requireContext(),
-                getString(R.string.route_sort_distance_matrix_progress, 0, totalMatrixEntries),
-                formatStopLabel(routeToOptimize, initialEntry != null ? initialEntry.fromStopIndex() : -1),
-                formatStopLabel(routeToOptimize, initialEntry != null ? initialEntry.toStopIndex() : -1),
-                () -> cancelCurrentOptimization(true));
+        final String initialStatus =
+                getString(R.string.route_sort_distance_matrix_progress, 0, totalMatrixEntries);
+        final String initialFrom =
+                formatStopLabel(routeToOptimize, initialEntry != null ? initialEntry.fromStopIndex() : -1);
+        final String initialTo =
+                formatStopLabel(routeToOptimize, initialEntry != null ? initialEntry.toStopIndex() : -1);
+        if (dialogAlreadyShown) {
+            progressDialog.updateProgress(requireContext(), initialStatus, initialFrom, initialTo, 0);
+        } else {
+            progressDialog.show(
+                    requireContext(),
+                    initialStatus,
+                    initialFrom,
+                    initialTo,
+                    () -> cancelCurrentOptimization(true));
+        }
 
         final RouteOptimizer.OptimizationProgressListener progressListener =
                 new RouteOptimizer.OptimizationProgressListener() {
@@ -389,6 +507,7 @@ public class StopOverviewFragment extends Fragment {
             final Route optimizedRoute =
                     optimizeRouteSafely(
                             routeToOptimize,
+                            currentLocationAnchor,
                             legCacheRepository,
                             progressListener,
                             canceled::get);
@@ -465,6 +584,7 @@ public class StopOverviewFragment extends Fragment {
 
     @Nullable
     private static Route optimizeRouteSafely(@NonNull final Route routeToOptimize,
+                                             @Nullable final Stop currentLocationAnchor,
                                              @NonNull final RoadLegCacheRepository legCacheRepository,
                                              @NonNull final RouteOptimizer.OptimizationProgressListener progressListener,
                                              @NonNull final BooleanSupplier isCanceled) {
@@ -472,6 +592,7 @@ public class StopOverviewFragment extends Fragment {
             return RouteOptimizer
                     .optimizeByRoadDistance(
                             routeToOptimize,
+                            currentLocationAnchor,
                             legCacheRepository,
                             progressListener,
                             isCanceled)

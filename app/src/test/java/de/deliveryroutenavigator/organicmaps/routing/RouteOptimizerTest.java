@@ -257,8 +257,120 @@ public class RouteOptimizerTest {
         assertNull(RouteOptimizer.activeMatrixEntryForCompletedCount(4, 99));
     }
 
+    @Test
+    public void canOptimize_withCompletedStops_handlesOutOfOrderAndRemainingPendingCounts() {
+        final Stop start = createStop("Start");
+        final Stop delivered = createStop("Delivered", DeliveryStatus.DELIVERED);
+        final Stop notDelivered = createStop("NotDelivered", DeliveryStatus.NOT_DELIVERED);
+        final Stop pending1 = createStop("Pending1", DeliveryStatus.PENDING);
+        final Stop pending2 = createStop("Pending2", DeliveryStatus.PENDING);
+        final Stop end = createStop("End");
+
+        // All completed -> nothing to sort
+        final Route allCompleted = new Route(start, List.of(delivered, notDelivered), end);
+        assertFalse(RouteOptimizer.canOptimize(allCompleted));
+        assertFalse(RouteOptimizer.needsRoadDistanceOptimization(allCompleted));
+        assertFalse(RouteOptimizer.needsCurrentLocationAnchor(allCompleted));
+
+        // Completed already at front with only 1 pending stop -> nothing to sort
+        final Route alreadyPartitionedSinglePending = new Route(start, List.of(delivered, notDelivered, pending1), end);
+        assertFalse(RouteOptimizer.canOptimize(alreadyPartitionedSinglePending));
+        assertFalse(RouteOptimizer.needsRoadDistanceOptimization(alreadyPartitionedSinglePending));
+        assertFalse(RouteOptimizer.needsCurrentLocationAnchor(alreadyPartitionedSinglePending));
+
+        // Single pending stop before completed stop -> can optimize (move completed to front), no road routing needed
+        final Route outOfOrderDelivered = new Route(null, List.of(pending1, delivered), null);
+        assertTrue(RouteOptimizer.canOptimize(outOfOrderDelivered));
+        assertFalse(RouteOptimizer.needsRoadDistanceOptimization(outOfOrderDelivered));
+        assertFalse(RouteOptimizer.needsCurrentLocationAnchor(outOfOrderDelivered));
+
+        final Route outOfOrderNotDelivered = new Route(start, List.of(pending1, notDelivered), end);
+        assertTrue(RouteOptimizer.canOptimize(outOfOrderNotDelivered));
+        assertFalse(RouteOptimizer.needsRoadDistanceOptimization(outOfOrderNotDelivered));
+        assertFalse(RouteOptimizer.needsCurrentLocationAnchor(outOfOrderNotDelivered));
+
+        // Completed + 2 pending stops (even without start/end) -> can optimize and needs GPS anchor
+        final Route completedWithTwoPending = new Route(null, List.of(delivered, pending1, pending2), null);
+        assertTrue(RouteOptimizer.canOptimize(completedWithTwoPending));
+        assertTrue(RouteOptimizer.needsRoadDistanceOptimization(completedWithTwoPending));
+        assertTrue(RouteOptimizer.needsCurrentLocationAnchor(completedWithTwoPending));
+
+        // Fresh route without completed stops -> does not request GPS anchor
+        final Route freshRoute = new Route(start, List.of(pending1, pending2), end);
+        assertTrue(RouteOptimizer.canOptimize(freshRoute));
+        assertTrue(RouteOptimizer.needsRoadDistanceOptimization(freshRoute));
+        assertFalse(RouteOptimizer.needsCurrentLocationAnchor(freshRoute));
+    }
+
+    @Test
+    public void reorderCompletedStopsFirst_movesDeliveredAndNotDeliveredToFrontPreservingOrder() {
+        final Stop start = createStop("Start");
+        final Stop pending1 = createStop("P1", DeliveryStatus.PENDING);
+        final Stop delivered = createStop("D1", DeliveryStatus.DELIVERED);
+        final Stop pending2 = createStop("P2", DeliveryStatus.PENDING);
+        final Stop notDelivered = createStop("ND1", DeliveryStatus.NOT_DELIVERED);
+        final Stop end = createStop("End");
+
+        final Route route = new Route(start, List.of(pending1, delivered, pending2, notDelivered), end);
+        final Route reordered = RouteOptimizer.reorderCompletedStopsFirst(route);
+
+        assertEquals(start, reordered.start());
+        assertEquals(end, reordered.end());
+        assertEquals(List.of(delivered, notDelivered, pending1, pending2), reordered.deliveryStops());
+    }
+
+    @Test
+    public void optimizeRouteWithMatrix_withCompletedStops_movesThemToFrontAndOptimizesPendingFromLastCompleted() {
+        final Stop start = createStop("Start");
+        final Stop pFar = createStop("PendingFar", DeliveryStatus.PENDING);
+        final Stop delivered = createStop("Delivered", DeliveryStatus.DELIVERED);
+        final Stop pNear = createStop("PendingNear", DeliveryStatus.PENDING);
+        final Stop notDelivered = createStop("NotDelivered", DeliveryStatus.NOT_DELIVERED);
+        final Stop pMid = createStop("PendingMid", DeliveryStatus.PENDING);
+        final Stop end = createStop("End");
+
+        // Route indices: 0=Start(0m), 1=pFar(500m), 2=delivered(50m), 3=pNear(220m),
+        // 4=notDelivered(200m, last completed anchor), 5=pMid(350m), 6=End(600m)
+        // Optimal pending order from notDelivered(200m) to End(600m):
+        // pNear(220m) -> pMid(350m) -> pFar(500m) -> End(600m)
+        final Route route = new Route(start, List.of(pFar, delivered, pNear, notDelivered, pMid), end);
+        final double[][] matrix = symmetricLineMatrix(new double[]{0.0, 500.0, 50.0, 220.0, 200.0, 350.0, 600.0});
+
+        final Optional<Route> optimizedOpt =
+                RouteOptimizer.optimizeRouteWithMatrix(route, matrix, p -> {
+                }, () -> false);
+
+        assertTrue(optimizedOpt.isPresent());
+        final Route optimized = optimizedOpt.orElseThrow();
+        assertEquals(start, optimized.start());
+        assertEquals(end, optimized.end());
+        assertEquals(List.of(delivered, notDelivered, pNear, pMid, pFar), optimized.deliveryStops());
+    }
+
+    @Test
+    public void optimizeRouteWithMatrix_onlyOutOfOrderCompletedStops_movesCompletedToFront() {
+        final Stop start = createStop("Start");
+        final Stop pending = createStop("Pending", DeliveryStatus.PENDING);
+        final Stop delivered = createStop("Delivered", DeliveryStatus.DELIVERED);
+        final Stop notDelivered = createStop("NotDelivered", DeliveryStatus.NOT_DELIVERED);
+        final Route route = new Route(start, List.of(pending, delivered, notDelivered), null);
+
+        final Optional<Route> optimizedOpt =
+                RouteOptimizer.optimizeRouteWithMatrix(route, new double[0][0], p -> {
+                }, () -> false);
+
+        assertTrue(optimizedOpt.isPresent());
+        final Route optimized = optimizedOpt.orElseThrow();
+        assertEquals(start, optimized.start());
+        assertEquals(List.of(delivered, notDelivered, pending), optimized.deliveryStops());
+    }
+
     private static Stop createStop(final String title) {
-        return new Stop(MapObject.createMapObject(MapObject.SEARCH, title, "", 48.477, 8.934));
+        return createStop(title, DeliveryStatus.PENDING);
+    }
+
+    private static Stop createStop(final String title, final DeliveryStatus status) {
+        return new Stop(MapObject.createMapObject(MapObject.SEARCH, title, "", 48.477, 8.934), status);
     }
 
     private static double[][] symmetricLineMatrix(final double[] positions) {

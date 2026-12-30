@@ -42,6 +42,13 @@ public final class RouteOptimizer {
     private static final String VEHICLE_TYPE_ID = "delivery_vehicle_type";
     private static final String VEHICLE_ID = "delivery_vehicle";
 
+    /**
+     * Sentinel stop index used in {@link DistanceMatrixEntry#fromStopIndex()} when remaining open
+     * stops are optimized starting from the user's current GPS position rather than an existing
+     * stop in the route.
+     */
+    public static final int CURRENT_LOCATION_STOP_INDEX = -2;
+
     public record DistanceMatrixEntry(int fromStopIndex, int toStopIndex) {
     }
 
@@ -58,13 +65,181 @@ public final class RouteOptimizer {
     private RouteOptimizer() {
     }
 
+    private static boolean isCompletedDeliveryStop(@NonNull final Stop stop) {
+        return stop.deliveryStatus() != DeliveryStatus.PENDING;
+    }
+
+    private record OptimizationPlan(
+            @NonNull Route originalRoute,
+            @NonNull List<Stop> completedStops,
+            @NonNull List<Stop> pendingStops,
+            boolean hasOutOfOrderCompletedStops,
+            boolean needsPendingOptimization,
+            @NonNull List<Stop> subRouteStops,
+            int[] subRouteOriginalIndices,
+            boolean fixSubRouteStart,
+            boolean fixSubRouteEnd,
+            boolean usesCurrentLocationAnchor) {
+
+        @NonNull
+        static OptimizationPlan create(@NonNull final Route route,
+                                       @Nullable final Stop currentLocationAnchor) {
+            final List<Stop> deliveryStops = route.deliveryStops();
+            final int deliveryOffset = route.hasStart() ? 1 : 0;
+            final List<Stop> completedStops = new ArrayList<>();
+            final List<Integer> completedRouteIndices = new ArrayList<>();
+            final List<Stop> pendingStops = new ArrayList<>();
+            final List<Integer> pendingRouteIndices = new ArrayList<>();
+            boolean seenPending = false;
+            boolean hasOutOfOrderCompletedStops = false;
+
+            for (int i = 0; i < deliveryStops.size(); i++) {
+                final Stop stop = deliveryStops.get(i);
+                final int routeStopIndex = deliveryOffset + i;
+                if (isCompletedDeliveryStop(stop)) {
+                    completedStops.add(stop);
+                    completedRouteIndices.add(routeStopIndex);
+                    if (seenPending) {
+                        hasOutOfOrderCompletedStops = true;
+                    }
+                } else {
+                    pendingStops.add(stop);
+                    pendingRouteIndices.add(routeStopIndex);
+                    seenPending = true;
+                }
+            }
+
+            final boolean hasCompletedStops = !completedStops.isEmpty();
+            final boolean fixSubRouteStart = hasCompletedStops || route.hasStart();
+            final boolean fixSubRouteEnd = route.hasEnd();
+            final int subRouteNodeCount =
+                    (fixSubRouteStart ? 1 : 0) + pendingStops.size() + (fixSubRouteEnd ? 1 : 0);
+            final boolean needsPendingOptimization =
+                    pendingStops.size() >= 2 && subRouteNodeCount >= 3;
+
+            if (!needsPendingOptimization) {
+                return new OptimizationPlan(
+                        route,
+                        List.copyOf(completedStops),
+                        List.copyOf(pendingStops),
+                        hasOutOfOrderCompletedStops,
+                        false,
+                        List.of(),
+                        new int[0],
+                        false,
+                        false,
+                        false);
+            }
+
+            final List<Stop> subRouteStops = new ArrayList<>(subRouteNodeCount);
+            final int[] subRouteOriginalIndices = new int[subRouteNodeCount];
+            int cursor = 0;
+            boolean usesCurrentLocationAnchor = false;
+            if (hasCompletedStops) {
+                if (currentLocationAnchor != null) {
+                    subRouteStops.add(currentLocationAnchor);
+                    subRouteOriginalIndices[cursor++] = CURRENT_LOCATION_STOP_INDEX;
+                    usesCurrentLocationAnchor = true;
+                } else {
+                    final int lastCompletedPos = completedStops.size() - 1;
+                    subRouteStops.add(completedStops.get(lastCompletedPos));
+                    subRouteOriginalIndices[cursor++] = completedRouteIndices.get(lastCompletedPos);
+                }
+            } else if (route.start() != null) {
+                subRouteStops.add(route.start());
+                subRouteOriginalIndices[cursor++] = 0;
+            }
+
+            for (int i = 0; i < pendingStops.size(); i++) {
+                subRouteStops.add(pendingStops.get(i));
+                subRouteOriginalIndices[cursor++] = pendingRouteIndices.get(i);
+            }
+
+            if (route.end() != null) {
+                subRouteStops.add(route.end());
+                subRouteOriginalIndices[cursor] = route.size() - 1;
+            }
+
+            return new OptimizationPlan(
+                    route,
+                    List.copyOf(completedStops),
+                    List.copyOf(pendingStops),
+                    hasOutOfOrderCompletedStops,
+                    true,
+                    List.copyOf(subRouteStops),
+                    subRouteOriginalIndices,
+                    fixSubRouteStart,
+                    fixSubRouteEnd,
+                    usesCurrentLocationAnchor);
+        }
+
+        boolean canOptimize() {
+            return hasOutOfOrderCompletedStops || needsPendingOptimization;
+        }
+
+        @NonNull
+        Route buildRouteWithPendingStops(@NonNull final List<Stop> orderedPendingStops) {
+            final List<Stop> combinedDeliveryStops =
+                    new ArrayList<>(completedStops.size() + orderedPendingStops.size());
+            combinedDeliveryStops.addAll(completedStops);
+            combinedDeliveryStops.addAll(orderedPendingStops);
+            return new Route(originalRoute.start(), combinedDeliveryStops, originalRoute.end());
+        }
+
+        @NonNull
+        DistanceMatrixEntry toDisplayEntry(@NonNull final DistanceMatrixEntry localEntry) {
+            return new DistanceMatrixEntry(
+                    subRouteOriginalIndices[localEntry.fromStopIndex()],
+                    subRouteOriginalIndices[localEntry.toStopIndex()]);
+        }
+    }
+
     /**
-     * Returns {@code true} if {@code route} contains enough stops for optimization to reorder
-     * delivery stops meaningfully.
+     * Returns {@code true} if optimizing {@code route} can either move completed
+     * ({@link DeliveryStatus#DELIVERED} / {@link DeliveryStatus#NOT_DELIVERED}) stops ahead of
+     * remaining open ({@link DeliveryStatus#PENDING}) stops, or meaningfully reorder remaining
+     * open delivery stops.
      */
     public static boolean canOptimize(@NonNull final Route route) {
         Objects.requireNonNull(route, "route");
-        return route.deliveryStops().size() >= 2 && route.size() >= 3;
+        return OptimizationPlan.create(route, null).canOptimize();
+    }
+
+    /**
+     * Returns {@code true} if optimizing {@code route} requires road distance matrix calculation
+     * and solver reordering for remaining open ({@link DeliveryStatus#PENDING}) stops.
+     * When {@code false} and {@link #canOptimize(Route)} is {@code true}, optimization only moves
+     * completed stops to the front synchronously without routing.
+     */
+    public static boolean needsRoadDistanceOptimization(@NonNull final Route route) {
+        Objects.requireNonNull(route, "route");
+        return OptimizationPlan.create(route, null).needsPendingOptimization;
+    }
+
+    /**
+     * Returns {@code true} if {@code route} already contains completed delivery stops and still
+     * requires optimizing remaining open stops, meaning the user's current GPS position should be
+     * preferred as the start anchor when available.
+     */
+    public static boolean needsCurrentLocationAnchor(@NonNull final Route route) {
+        Objects.requireNonNull(route, "route");
+        final OptimizationPlan plan = OptimizationPlan.create(route, null);
+        return !plan.completedStops.isEmpty() && plan.needsPendingOptimization;
+    }
+
+    /**
+     * Stably partitions {@code route}'s delivery stops so all completed stops
+     * ({@link DeliveryStatus#DELIVERED} and {@link DeliveryStatus#NOT_DELIVERED}) come first in
+     * their existing relative order, followed by open ({@link DeliveryStatus#PENDING}) stops.
+     */
+    @NonNull
+    public static Route reorderCompletedStopsFirst(@NonNull final Route route) {
+        Objects.requireNonNull(route, "route");
+        final OptimizationPlan plan = OptimizationPlan.create(route, null);
+        if (!plan.hasOutOfOrderCompletedStops) {
+            return route;
+        }
+        return plan.buildRouteWithPendingStops(plan.pendingStops);
     }
 
     private record UniqueMissingPair(
@@ -80,14 +255,36 @@ public final class RouteOptimizer {
     }
 
     /**
-     * Returns the ordered list of directed stop pairs actually needed for route optimization.
-     * Skips self-pairs as well as edges entering a fixed start ({@code to == 0}) or leaving a
-     * fixed destination ({@code from == stopCount - 1}), which can never appear in a valid tour.
+     * Returns the ordered list of directed stop pairs actually needed for route optimization,
+     * mapped to stop indices in {@code route.stops()} (or {@link #CURRENT_LOCATION_STOP_INDEX}
+     * when {@code currentLocationAnchor} is used).
+     * Completed delivery stops are placed at the front and excluded from the optimization matrix
+     * (except the last completed stop when used as fallback anchor).
      */
     @NonNull
     public static List<DistanceMatrixEntry> requiredMatrixEntries(@NonNull final Route route) {
+        return requiredMatrixEntries(route, null);
+    }
+
+    @NonNull
+    public static List<DistanceMatrixEntry> requiredMatrixEntries(
+            @NonNull final Route route,
+            @Nullable final Stop currentLocationAnchor) {
         Objects.requireNonNull(route, "route");
-        return requiredMatrixEntries(route.size(), route.hasStart(), route.hasEnd());
+        final OptimizationPlan plan = OptimizationPlan.create(route, currentLocationAnchor);
+        if (!plan.needsPendingOptimization) {
+            return List.of();
+        }
+        final List<DistanceMatrixEntry> localEntries =
+                requiredMatrixEntries(
+                        plan.subRouteStops.size(),
+                        plan.fixSubRouteStart,
+                        plan.fixSubRouteEnd);
+        final List<DistanceMatrixEntry> displayEntries = new ArrayList<>(localEntries.size());
+        for (final DistanceMatrixEntry localEntry : localEntries) {
+            displayEntries.add(plan.toDisplayEntry(localEntry));
+        }
+        return List.copyOf(displayEntries);
     }
 
     @NonNull
@@ -133,17 +330,6 @@ public final class RouteOptimizer {
      * Optimizes the delivery stop order of {@code route} by road distance using jsprit,
      * reusing any already cached directed leg distances from {@code cacheStore} and only routing
      * missing required pairs via {@link Framework#calculateRoadLegs}.
-     * <p>
-     * If {@link Route#hasStart()} is {@code true}, the start location stays fixed at the beginning.
-     * If {@link Route#hasEnd()} is {@code true}, the end location stays fixed at the end; otherwise
-     * the route is optimized with an open end.
-     *
-     * @param route            the route to optimize
-     * @param cacheStore       optional persistent cache for directed road legs
-     * @param progressListener receives distance matrix entry progress and route optimization progress
-     * @param isCanceled       checked before and during optimization to abort early
-     * @return the optimized {@link Route}, or {@link Optional#empty()} if the road distance matrix
-     * could not be calculated completely or optimization was canceled.
      */
     @NonNull
     public static Optional<Route> optimizeByRoadDistance(
@@ -151,8 +337,42 @@ public final class RouteOptimizer {
             @Nullable final RoadLegCacheStore cacheStore,
             @NonNull final OptimizationProgressListener progressListener,
             @NonNull final BooleanSupplier isCanceled) {
+        return optimizeByRoadDistance(route, null, cacheStore, progressListener, isCanceled);
+    }
+
+    /**
+     * Optimizes {@code route} by placing all completed delivery stops
+     * ({@link DeliveryStatus#DELIVERED} and {@link DeliveryStatus#NOT_DELIVERED}) at the beginning
+     * of the delivery stop list in their existing relative order, and optimizing only the remaining
+     * open ({@link DeliveryStatus#PENDING}) stops by road distance using jsprit.
+     * <p>
+     * When completed stops are present and {@code currentLocationAnchor} is provided, the remaining
+     * open stops are optimized starting from {@code currentLocationAnchor}. If routing from
+     * {@code currentLocationAnchor} fails (and optimization was not canceled), it automatically
+     * falls back to anchoring at the last completed stop.
+     * <p>
+     * If no completed stops exist, {@link Route#hasStart()} keeps the start fixed at the beginning.
+     * If {@link Route#hasEnd()} is {@code true}, the end location always stays fixed at the end.
+     *
+     * @param route                 the route to optimize
+     * @param currentLocationAnchor optional current GPS location used as start anchor when
+     *                              re-optimizing a route that already has completed stops
+     * @param cacheStore            optional persistent cache for directed road legs
+     * @param progressListener      receives distance matrix entry progress and route optimization progress
+     * @param isCanceled            checked before and during optimization to abort early
+     * @return the optimized {@link Route}, or {@link Optional#empty()} if the road distance matrix
+     * could not be calculated completely or optimization was canceled.
+     */
+    @NonNull
+    public static Optional<Route> optimizeByRoadDistance(
+            @NonNull final Route route,
+            @Nullable final Stop currentLocationAnchor,
+            @Nullable final RoadLegCacheStore cacheStore,
+            @NonNull final OptimizationProgressListener progressListener,
+            @NonNull final BooleanSupplier isCanceled) {
         return optimizeByRoadDistance(
                 route,
+                currentLocationAnchor,
                 cacheStore,
                 Framework::calculateRoadLegs,
                 progressListener,
@@ -167,24 +387,69 @@ public final class RouteOptimizer {
             @NonNull final RoadLegBatchRouter batchRouter,
             @NonNull final OptimizationProgressListener progressListener,
             @NonNull final BooleanSupplier isCanceled) {
+        return optimizeByRoadDistance(
+                route,
+                null,
+                cacheStore,
+                batchRouter,
+                progressListener,
+                isCanceled);
+    }
+
+    @VisibleForTesting
+    @NonNull
+    static Optional<Route> optimizeByRoadDistance(
+            @NonNull final Route route,
+            @Nullable final Stop currentLocationAnchor,
+            @Nullable final RoadLegCacheStore cacheStore,
+            @NonNull final RoadLegBatchRouter batchRouter,
+            @NonNull final OptimizationProgressListener progressListener,
+            @NonNull final BooleanSupplier isCanceled) {
         Objects.requireNonNull(route, "route");
         Objects.requireNonNull(batchRouter, "batchRouter");
         Objects.requireNonNull(progressListener, "progressListener");
         Objects.requireNonNull(isCanceled, "isCanceled");
 
-        if (!canOptimize(route)) {
+        final OptimizationPlan plan = OptimizationPlan.create(route, currentLocationAnchor);
+        if (!plan.canOptimize()) {
             progressListener.onRouteOptimizationProgress(100);
             return Optional.of(route);
         }
         if (isCanceled.getAsBoolean()) {
             return Optional.empty();
         }
+        if (!plan.needsPendingOptimization) {
+            progressListener.onRouteOptimizationProgress(100);
+            return Optional.of(plan.buildRouteWithPendingStops(plan.pendingStops));
+        }
 
-        final List<Stop> stops = route.stops();
+        final Optional<Route> primaryResult =
+                optimizePlanByRoadDistance(plan, cacheStore, batchRouter, progressListener, isCanceled);
+        if (primaryResult.isPresent() || isCanceled.getAsBoolean() || !plan.usesCurrentLocationAnchor) {
+            return primaryResult;
+        }
+
+        final OptimizationPlan fallbackPlan = OptimizationPlan.create(route, null);
+        return optimizePlanByRoadDistance(
+                fallbackPlan,
+                cacheStore,
+                batchRouter,
+                progressListener,
+                isCanceled);
+    }
+
+    @NonNull
+    private static Optional<Route> optimizePlanByRoadDistance(
+            @NonNull final OptimizationPlan plan,
+            @Nullable final RoadLegCacheStore cacheStore,
+            @NonNull final RoadLegBatchRouter batchRouter,
+            @NonNull final OptimizationProgressListener progressListener,
+            @NonNull final BooleanSupplier isCanceled) {
+        final List<Stop> stops = plan.subRouteStops;
         final int stopCount = stops.size();
         final LatLon[] coordinates = toLatLonArray(stops);
         final List<DistanceMatrixEntry> requiredEntries =
-                requiredMatrixEntries(stopCount, route.hasStart(), route.hasEnd());
+                requiredMatrixEntries(stopCount, plan.fixSubRouteStart, plan.fixSubRouteEnd);
         final int totalEntries = requiredEntries.size();
 
         final List<RoadLegKey> requiredKeys = new ArrayList<>(totalEntries);
@@ -243,7 +508,7 @@ public final class RouteOptimizer {
                 progressListener.onDistanceMatrixProgress(
                         initialCompleted,
                         totalEntries,
-                        missingPairs.get(0).representativeEntry());
+                        plan.toDisplayEntry(missingPairs.get(0).representativeEntry()));
             }
         }
 
@@ -273,7 +538,7 @@ public final class RouteOptimizer {
                         final int completedRequired =
                                 initialCompleted + cumulativeCoveredEntries[clampedIndex];
                         final DistanceMatrixEntry nextEntry = completedUnique < missingCount
-                                ? missingPairs.get(completedUnique).representativeEntry()
+                                ? plan.toDisplayEntry(missingPairs.get(completedUnique).representativeEntry())
                                 : null;
                         progressListener.onDistanceMatrixProgress(
                                 completedRequired,
@@ -311,8 +576,8 @@ public final class RouteOptimizer {
             }
         }
 
-        return optimizeRouteWithMatrix(
-                route,
+        return optimizePlanWithSubMatrix(
+                plan,
                 distancesMeters,
                 progressListener::onRouteOptimizationProgress,
                 isCanceled);
@@ -329,32 +594,62 @@ public final class RouteOptimizer {
         Objects.requireNonNull(progressPercentageListener, "progressPercentageListener");
         Objects.requireNonNull(isCanceled, "isCanceled");
 
-        if (!canOptimize(route)) {
+        final OptimizationPlan plan = OptimizationPlan.create(route, null);
+        if (!plan.canOptimize()) {
             progressPercentageListener.accept(100);
             return Optional.of(route);
         }
-        final List<Stop> stops = route.stops();
+        if (isCanceled.getAsBoolean()) {
+            return Optional.empty();
+        }
+        if (!plan.needsPendingOptimization) {
+            progressPercentageListener.accept(100);
+            return Optional.of(plan.buildRouteWithPendingStops(plan.pendingStops));
+        }
+
+        validateSquareMatrix(distancesMeters);
+        final int subCount = plan.subRouteStops.size();
+        final double[][] subMatrix;
+        if (distancesMeters.length == route.size()) {
+            subMatrix = new double[subCount][subCount];
+            for (int i = 0; i < subCount; i++) {
+                final int origFrom = plan.subRouteOriginalIndices[i];
+                for (int j = 0; j < subCount; j++) {
+                    final int origTo = plan.subRouteOriginalIndices[j];
+                    subMatrix[i][j] = distancesMeters[origFrom][origTo];
+                }
+            }
+        } else {
+            subMatrix = distancesMeters;
+        }
+
+        return optimizePlanWithSubMatrix(plan, subMatrix, progressPercentageListener, isCanceled);
+    }
+
+    @NonNull
+    private static Optional<Route> optimizePlanWithSubMatrix(
+            @NonNull final OptimizationPlan plan,
+            @NonNull final double[][] subDistancesMeters,
+            @NonNull final Consumer<Integer> progressPercentageListener,
+            @NonNull final BooleanSupplier isCanceled) {
         final List<Integer> optimizedOrder =
                 optimizeStopOrder(
-                        distancesMeters,
-                        route.hasStart(),
-                        route.hasEnd(),
+                        subDistancesMeters,
+                        plan.fixSubRouteStart,
+                        plan.fixSubRouteEnd,
                         progressPercentageListener,
                         isCanceled);
-        if (isCanceled.getAsBoolean() || optimizedOrder.size() != stops.size()) {
+        if (isCanceled.getAsBoolean() || optimizedOrder.size() != plan.subRouteStops.size()) {
             return Optional.empty();
         }
 
-        final List<Stop> reorderedStops = new ArrayList<>(stops.size());
-        for (final int stopIndex : optimizedOrder) {
-            reorderedStops.add(stops.get(stopIndex));
+        final int pendingStart = plan.fixSubRouteStart ? 1 : 0;
+        final int pendingEnd = plan.fixSubRouteEnd ? optimizedOrder.size() - 1 : optimizedOrder.size();
+        final List<Stop> reorderedPendingStops = new ArrayList<>(pendingEnd - pendingStart);
+        for (int i = pendingStart; i < pendingEnd; i++) {
+            reorderedPendingStops.add(plan.subRouteStops.get(optimizedOrder.get(i)));
         }
-        final int deliveryStart = route.hasStart() ? 1 : 0;
-        final int deliveryEnd = route.hasEnd() ? reorderedStops.size() - 1 : reorderedStops.size();
-        final Stop start = route.hasStart() ? reorderedStops.get(0) : null;
-        final Stop end = route.hasEnd() ? reorderedStops.get(reorderedStops.size() - 1) : null;
-        final List<Stop> reorderedDeliveryStops = reorderedStops.subList(deliveryStart, deliveryEnd);
-        return Optional.of(new Route(start, reorderedDeliveryStops, end));
+        return Optional.of(plan.buildRouteWithPendingStops(reorderedPendingStops));
     }
 
     public static int calculateProgressPercentage(final int completedEntries, final int totalEntries) {

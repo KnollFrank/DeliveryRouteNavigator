@@ -10,6 +10,7 @@ import java.util.List;
 import app.organicmaps.sdk.bookmarks.data.MapObject;
 import app.organicmaps.sdk.bookmarks.data.RoadWarningMarkType;
 import de.deliveryroutenavigator.organicmaps.routing.Route;
+import de.deliveryroutenavigator.organicmaps.routing.RouteOptimizer;
 import de.deliveryroutenavigator.organicmaps.routing.Stop;
 
 public class RouteOptimizationStopLabelFormatterTest {
@@ -63,6 +64,16 @@ public class RouteOptimizationStopLabelFormatterTest {
     }
 
     @Test
+    public void format_formatsCurrentLocationSentinelIndex() {
+        final Route route = new Route(
+                stop("Depot", ""),
+                List.of(stop("A", ""), stop("B", "")),
+                null);
+
+        assertEquals("Aktueller Standort", format(route, RouteOptimizer.CURRENT_LOCATION_STOP_INDEX));
+    }
+
+    @Test
     public void format_returnsNullForOutOfBoundsIndex() {
         final Route route = new Route(
                 stop("Depot", ""),
@@ -78,6 +89,7 @@ public class RouteOptimizationStopLabelFormatterTest {
                 route,
                 stopIndex,
                 "Start",
+                "Aktueller Standort",
                 "Ziel",
                 letter -> "Stopp " + letter,
                 (role, name) -> role + " · " + name);
