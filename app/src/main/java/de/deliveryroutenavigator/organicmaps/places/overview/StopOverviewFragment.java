@@ -29,6 +29,7 @@ import java.util.function.Consumer;
 
 import app.organicmaps.sdk.Map;
 import app.organicmaps.sdk.bookmarks.data.MapObject;
+import de.deliveryroutenavigator.DeliveryRouteNavigatorApplication;
 import de.deliveryroutenavigator.R;
 import de.deliveryroutenavigator.common.PixelConverter;
 import de.deliveryroutenavigator.common.ui.BottomSheetHost;
@@ -46,6 +47,7 @@ import de.deliveryroutenavigator.organicmaps.routing.RoutingStateViewModel;
 import de.deliveryroutenavigator.organicmaps.routing.SingleStopNavigationSession;
 import de.deliveryroutenavigator.organicmaps.routing.Stop;
 import de.deliveryroutenavigator.organicmaps.routing.ZoomHelper;
+import de.deliveryroutenavigator.organicmaps.routing.db.RoadLegCacheRepository;
 import de.deliveryroutenavigator.organicmaps.routing.management.RouteManagementHost;
 import de.deliveryroutenavigator.settings.SettingsPreferences;
 
@@ -342,10 +344,15 @@ public class StopOverviewFragment extends Fragment {
         isOptimizing = true;
         routeOptimizationPhaseStarted = false;
         updateActionButtonsState();
-        final int stopCount = routeToOptimize.size();
-        final int totalMatrixEntries = stopCount * (stopCount - 1);
+        final List<RouteOptimizer.DistanceMatrixEntry> requiredEntries =
+                RouteOptimizer.requiredMatrixEntries(routeToOptimize);
+        final int totalMatrixEntries = requiredEntries.size();
         final RouteOptimizer.DistanceMatrixEntry initialEntry =
-                RouteOptimizer.activeMatrixEntryForCompletedCount(stopCount, 0);
+                requiredEntries.isEmpty() ? null : requiredEntries.get(0);
+        final RoadLegCacheRepository legCacheRepository =
+                DeliveryRouteNavigatorApplication
+                        .getInstance(requireContext())
+                        .getRoadLegCacheRepository();
         progressDialog.show(
                 requireContext(),
                 getString(R.string.route_sort_distance_matrix_progress, 0, totalMatrixEntries),
@@ -382,6 +389,7 @@ public class StopOverviewFragment extends Fragment {
             final Route optimizedRoute =
                     optimizeRouteSafely(
                             routeToOptimize,
+                            legCacheRepository,
                             progressListener,
                             canceled::get);
             mainHandler.post(
@@ -457,12 +465,14 @@ public class StopOverviewFragment extends Fragment {
 
     @Nullable
     private static Route optimizeRouteSafely(@NonNull final Route routeToOptimize,
+                                             @NonNull final RoadLegCacheRepository legCacheRepository,
                                              @NonNull final RouteOptimizer.OptimizationProgressListener progressListener,
                                              @NonNull final BooleanSupplier isCanceled) {
         try {
             return RouteOptimizer
                     .optimizeByRoadDistance(
                             routeToOptimize,
+                            legCacheRepository,
                             progressListener,
                             isCanceled)
                     .orElse(null);

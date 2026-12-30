@@ -3,13 +3,16 @@ package de.deliveryroutenavigator;
 import android.content.Context;
 
 import app.organicmaps.sdk.OrganicMaps;
+import de.deliveryroutenavigator.organicmaps.routing.db.RoadLegCacheRepository;
 import de.deliveryroutenavigator.organicmaps.routing.db.RouteDatabase;
 import de.deliveryroutenavigator.organicmaps.routing.db.RouteRepository;
 
 public class DeliveryRouteNavigatorApplication extends android.app.Application {
 
     private OrganicMaps organicMaps;
+    private RouteDatabase routeDatabase;
     private RouteRepository routeRepository;
+    private RoadLegCacheRepository roadLegCacheRepository;
 
     public static DeliveryRouteNavigatorApplication getInstance(final Context context) {
         return (DeliveryRouteNavigatorApplication) context.getApplicationContext();
@@ -25,7 +28,9 @@ public class DeliveryRouteNavigatorApplication extends android.app.Application {
                         BuildConfig.APPLICATION_ID,
                         BuildConfig.VERSION_CODE,
                         BuildConfig.VERSION_NAME);
-        routeRepository = new RouteRepository(RouteDatabase.create(getApplicationContext()));
+        routeDatabase = RouteDatabase.create(getApplicationContext());
+        routeRepository = new RouteRepository(routeDatabase);
+        roadLegCacheRepository = new RoadLegCacheRepository(routeDatabase);
     }
 
     public OrganicMaps getOrganicMaps() {
@@ -34,5 +39,9 @@ public class DeliveryRouteNavigatorApplication extends android.app.Application {
 
     public RouteRepository getRouteRepository() {
         return routeRepository;
+    }
+
+    public RoadLegCacheRepository getRoadLegCacheRepository() {
+        return roadLegCacheRepository;
     }
 }

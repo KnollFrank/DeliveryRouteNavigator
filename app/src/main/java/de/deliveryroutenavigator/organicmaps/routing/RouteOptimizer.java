@@ -2,6 +2,7 @@ package de.deliveryroutenavigator.organicmaps.routing;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
+import androidx.annotation.VisibleForTesting;
 
 import com.graphhopper.jsprit.core.algorithm.VehicleRoutingAlgorithm;
 import com.graphhopper.jsprit.core.algorithm.box.Jsprit;
@@ -20,7 +21,9 @@ import com.graphhopper.jsprit.core.util.Solutions;
 
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.function.BooleanSupplier;
@@ -29,7 +32,10 @@ import java.util.function.Consumer;
 import app.organicmaps.sdk.Framework;
 import app.organicmaps.sdk.bookmarks.data.MapObject;
 import app.organicmaps.sdk.location.LatLon;
-import app.organicmaps.sdk.routing.DistanceMatrixResult;
+import app.organicmaps.sdk.routing.RoadLegsResult;
+import de.deliveryroutenavigator.organicmaps.routing.db.RoadLegCacheRepository;
+import de.deliveryroutenavigator.organicmaps.routing.db.RoadLegCacheStore;
+import de.deliveryroutenavigator.organicmaps.routing.db.RoadLegKey;
 
 public final class RouteOptimizer {
 
@@ -61,16 +67,79 @@ public final class RouteOptimizer {
         return route.deliveryStops().size() >= 2 && route.size() >= 3;
     }
 
+    private record UniqueMissingPair(
+            @NonNull RoadLegKey key,
+            @NonNull LatLon from,
+            @NonNull LatLon to,
+            @NonNull List<DistanceMatrixEntry> entries) {
+
+        @NonNull
+        DistanceMatrixEntry representativeEntry() {
+            return entries.get(0);
+        }
+    }
+
+    /**
+     * Returns the ordered list of directed stop pairs actually needed for route optimization.
+     * Skips self-pairs as well as edges entering a fixed start ({@code to == 0}) or leaving a
+     * fixed destination ({@code from == stopCount - 1}), which can never appear in a valid tour.
+     */
+    @NonNull
+    public static List<DistanceMatrixEntry> requiredMatrixEntries(@NonNull final Route route) {
+        Objects.requireNonNull(route, "route");
+        return requiredMatrixEntries(route.size(), route.hasStart(), route.hasEnd());
+    }
+
+    @NonNull
+    public static List<DistanceMatrixEntry> requiredMatrixEntries(
+            final int stopCount,
+            final boolean fixStart,
+            final boolean fixDestination) {
+        if (stopCount < 2) {
+            return List.of();
+        }
+        final List<DistanceMatrixEntry> entries = new ArrayList<>(stopCount * (stopCount - 1));
+        for (int from = 0; from < stopCount; from++) {
+            if (fixDestination && from == stopCount - 1) {
+                continue;
+            }
+            for (int to = 0; to < stopCount; to++) {
+                if (from == to) {
+                    continue;
+                }
+                if (fixStart && to == 0) {
+                    continue;
+                }
+                entries.add(new DistanceMatrixEntry(from, to));
+            }
+        }
+        return List.copyOf(entries);
+    }
+
     /**
      * Optimizes the delivery stop order of {@code route} by road distance using jsprit and
-     * {@link Framework#calculateRoadDistanceMatrix(LatLon[], app.organicmaps.sdk.routing.DistanceMatrixProgressListener)},
-     * reporting progress for both the road distance matrix calculation and the subsequent route sorting.
+     * {@link Framework#calculateRoadLegs}, reporting progress for both the road distance matrix
+     * calculation and the subsequent route sorting.
+     */
+    @NonNull
+    public static Optional<Route> optimizeByRoadDistance(
+            @NonNull final Route route,
+            @NonNull final OptimizationProgressListener progressListener,
+            @NonNull final BooleanSupplier isCanceled) {
+        return optimizeByRoadDistance(route, null, progressListener, isCanceled);
+    }
+
+    /**
+     * Optimizes the delivery stop order of {@code route} by road distance using jsprit,
+     * reusing any already cached directed leg distances from {@code cacheStore} and only routing
+     * missing required pairs via {@link Framework#calculateRoadLegs}.
      * <p>
      * If {@link Route#hasStart()} is {@code true}, the start location stays fixed at the beginning.
      * If {@link Route#hasEnd()} is {@code true}, the end location stays fixed at the end; otherwise
      * the route is optimized with an open end.
      *
      * @param route            the route to optimize
+     * @param cacheStore       optional persistent cache for directed road legs
      * @param progressListener receives distance matrix entry progress and route optimization progress
      * @param isCanceled       checked before and during optimization to abort early
      * @return the optimized {@link Route}, or {@link Optional#empty()} if the road distance matrix
@@ -79,9 +148,27 @@ public final class RouteOptimizer {
     @NonNull
     public static Optional<Route> optimizeByRoadDistance(
             @NonNull final Route route,
+            @Nullable final RoadLegCacheStore cacheStore,
+            @NonNull final OptimizationProgressListener progressListener,
+            @NonNull final BooleanSupplier isCanceled) {
+        return optimizeByRoadDistance(
+                route,
+                cacheStore,
+                Framework::calculateRoadLegs,
+                progressListener,
+                isCanceled);
+    }
+
+    @VisibleForTesting
+    @NonNull
+    static Optional<Route> optimizeByRoadDistance(
+            @NonNull final Route route,
+            @Nullable final RoadLegCacheStore cacheStore,
+            @NonNull final RoadLegBatchRouter batchRouter,
             @NonNull final OptimizationProgressListener progressListener,
             @NonNull final BooleanSupplier isCanceled) {
         Objects.requireNonNull(route, "route");
+        Objects.requireNonNull(batchRouter, "batchRouter");
         Objects.requireNonNull(progressListener, "progressListener");
         Objects.requireNonNull(isCanceled, "isCanceled");
 
@@ -96,27 +183,137 @@ public final class RouteOptimizer {
         final List<Stop> stops = route.stops();
         final int stopCount = stops.size();
         final LatLon[] coordinates = toLatLonArray(stops);
-        final DistanceMatrixResult matrixResult =
-                Framework.calculateRoadDistanceMatrix(
-                        coordinates,
-                        (completedEntries, totalEntries) -> {
-                            if (!isCanceled.getAsBoolean()) {
-                                progressListener.onDistanceMatrixProgress(
-                                        completedEntries,
-                                        totalEntries,
-                                        activeMatrixEntryForCompletedCount(stopCount, completedEntries));
-                            }
-                        });
-        if (isCanceled.getAsBoolean()
-                || matrixResult == null
-                || !matrixResult.isComplete
-                || matrixResult.size() != stops.size()) {
-            return Optional.empty();
+        final List<DistanceMatrixEntry> requiredEntries =
+                requiredMatrixEntries(stopCount, route.hasStart(), route.hasEnd());
+        final int totalEntries = requiredEntries.size();
+
+        final List<RoadLegKey> requiredKeys = new ArrayList<>(totalEntries);
+        final List<RoadLegKey> lookupKeys = new ArrayList<>(totalEntries);
+        for (final DistanceMatrixEntry entry : requiredEntries) {
+            final RoadLegKey key = RoadLegKey.of(
+                    coordinates[entry.fromStopIndex()],
+                    coordinates[entry.toStopIndex()],
+                    RoadLegKey.ROUTER_VEHICLE);
+            requiredKeys.add(key);
+            if (!key.isSameQuantizedPoint()) {
+                lookupKeys.add(key);
+            }
+        }
+
+        final long cacheEpoch = cacheStore != null ? cacheStore.getCacheEpoch() : 0L;
+        final Map<RoadLegKey, RoadLegCacheRepository.CachedRoadLeg> cachedLegs =
+                cacheStore != null ? cacheStore.findLegs(lookupKeys) : Map.of();
+
+        final double[][] distancesMeters = new double[stopCount][stopCount];
+        final LinkedHashMap<RoadLegKey, UniqueMissingPair> missingByKey = new LinkedHashMap<>();
+        int cachedOrTrivialCount = 0;
+
+        for (int i = 0; i < totalEntries; i++) {
+            final DistanceMatrixEntry entry = requiredEntries.get(i);
+            final RoadLegKey key = requiredKeys.get(i);
+            if (key.isSameQuantizedPoint()) {
+                distancesMeters[entry.fromStopIndex()][entry.toStopIndex()] = 0.0;
+                cachedOrTrivialCount++;
+                continue;
+            }
+            final RoadLegCacheRepository.CachedRoadLeg cached = cachedLegs.get(key);
+            if (cached != null) {
+                distancesMeters[entry.fromStopIndex()][entry.toStopIndex()] = cached.distanceMeters();
+                cachedOrTrivialCount++;
+            } else {
+                UniqueMissingPair group = missingByKey.get(key);
+                if (group == null) {
+                    group = new UniqueMissingPair(
+                            key,
+                            coordinates[entry.fromStopIndex()],
+                            coordinates[entry.toStopIndex()],
+                            new ArrayList<>());
+                    missingByKey.put(key, group);
+                }
+                group.entries().add(entry);
+            }
+        }
+
+        final List<UniqueMissingPair> missingPairs = new ArrayList<>(missingByKey.values());
+        final int initialCompleted = cachedOrTrivialCount;
+        if (!isCanceled.getAsBoolean()) {
+            if (missingPairs.isEmpty()) {
+                progressListener.onDistanceMatrixProgress(totalEntries, totalEntries, null);
+            } else if (initialCompleted > 0) {
+                progressListener.onDistanceMatrixProgress(
+                        initialCompleted,
+                        totalEntries,
+                        missingPairs.get(0).representativeEntry());
+            }
+        }
+
+        if (!missingPairs.isEmpty()) {
+            final int missingCount = missingPairs.size();
+            final LatLon[] froms = new LatLon[missingCount];
+            final LatLon[] tos = new LatLon[missingCount];
+            final int[] cumulativeCoveredEntries = new int[missingCount];
+            int covered = 0;
+            for (int i = 0; i < missingCount; i++) {
+                final UniqueMissingPair pair = missingPairs.get(i);
+                froms[i] = pair.from();
+                tos[i] = pair.to();
+                covered += pair.entries().size();
+                cumulativeCoveredEntries[i] = covered;
+            }
+
+            final RoadLegsResult batchResult = batchRouter.calculateRoadLegs(
+                    froms,
+                    tos,
+                    false,
+                    (completedUnique, totalUnique) -> {
+                        if (isCanceled.getAsBoolean() || completedUnique <= 0) {
+                            return;
+                        }
+                        final int clampedIndex = Math.min(completedUnique, missingCount) - 1;
+                        final int completedRequired =
+                                initialCompleted + cumulativeCoveredEntries[clampedIndex];
+                        final DistanceMatrixEntry nextEntry = completedUnique < missingCount
+                                ? missingPairs.get(completedUnique).representativeEntry()
+                                : null;
+                        progressListener.onDistanceMatrixProgress(
+                                completedRequired,
+                                totalEntries,
+                                nextEntry);
+                    },
+                    isCanceled::getAsBoolean);
+
+            if (batchResult != null && batchResult.size() > 0) {
+                final int calculatedCount = Math.min(missingCount, batchResult.size());
+                final List<RoadLegCacheRepository.RoadLegWrite> writes = new ArrayList<>(calculatedCount);
+                for (int i = 0; i < calculatedCount; i++) {
+                    final double dist = batchResult.distancesMeters[i];
+                    final double dur =
+                            i < batchResult.durationsSeconds.length ? batchResult.durationsSeconds[i] : 0.0;
+                    if (!Double.isFinite(dist) || dist < 0.0) {
+                        continue;
+                    }
+                    final UniqueMissingPair pair = missingPairs.get(i);
+                    writes.add(new RoadLegCacheRepository.RoadLegWrite(pair.key(), dist, dur, null));
+                    for (final DistanceMatrixEntry entry : pair.entries()) {
+                        distancesMeters[entry.fromStopIndex()][entry.toStopIndex()] = dist;
+                    }
+                }
+                if (cacheStore != null && !writes.isEmpty()) {
+                    cacheStore.putLegs(cacheEpoch, writes);
+                }
+            }
+
+            if (isCanceled.getAsBoolean()
+                    || batchResult == null
+                    || !batchResult.isComplete
+                    || batchResult.size() < missingCount) {
+                return Optional.empty();
+            }
         }
 
         return optimizeRouteWithMatrix(
                 route,
-                matrixResult.distancesMeters,
+                distancesMeters,
                 progressListener::onRouteOptimizationProgress,
                 isCanceled);
     }

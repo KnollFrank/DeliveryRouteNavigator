@@ -23,15 +23,17 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 
-import app.organicmaps.sdk.Framework;
 import app.organicmaps.sdk.Map;
 import app.organicmaps.sdk.Router;
 import app.organicmaps.sdk.location.LatLon;
 import app.organicmaps.sdk.routing.RoadPathResult;
 import app.organicmaps.sdk.routing.RoutingController;
 import de.deliveryroutenavigator.DeliveryRouteNavigatorApplication;
+import de.deliveryroutenavigator.organicmaps.routing.db.RoadLegCacheRepository;
 import de.deliveryroutenavigator.organicmaps.routing.db.RouteEntity;
 import de.deliveryroutenavigator.organicmaps.routing.db.RouteRepository;
 
@@ -46,6 +48,7 @@ public class RoutingStateViewModel extends AndroidViewModel {
     }
 
     private final RouteRepository routeRepository;
+    private final RoadLegCacheRepository roadLegCacheRepository;
     private final ExecutorService distanceCalculationExecutor = Executors.newSingleThreadExecutor();
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
     private final MutableLiveData<Boolean> routeBuilding = new MutableLiveData<>(false);
@@ -57,9 +60,9 @@ public class RoutingStateViewModel extends AndroidViewModel {
     private final Set<Integer> notifiedPassedStopIndices = new HashSet<>();
     private final Set<String> dismissedMissingMapIds = new HashSet<>();
     private final Deque<StopArrivalEvent> pendingArrivalConfirmations = new ArrayDeque<>();
+    private final AtomicInteger distanceCalculationGeneration = new AtomicInteger();
     private boolean routeEditedBeforeInitialLoad;
     private boolean simulating;
-    private int distanceCalculationGeneration;
     @Nullable
     private List<LatLon> lastCalculatedCoordinates;
     private boolean lastCalculationSucceeded;
@@ -67,13 +70,17 @@ public class RoutingStateViewModel extends AndroidViewModel {
     private final RouteRepository.ActiveRouteStopDeliveryStatusListener externalStopStatusListener =
             this::applyExternalStopDeliveryStatusUpdate;
 
+    private final Runnable roadLegCacheInvalidationListener =
+            () -> mainHandler.post(this::handleRoadLegCacheInvalidated);
+
     public RoutingStateViewModel(@NonNull final Application application) {
         super(application);
-        this.routeRepository =
-                DeliveryRouteNavigatorApplication
-                        .getInstance(application)
-                        .getRouteRepository();
+        final DeliveryRouteNavigatorApplication app =
+                DeliveryRouteNavigatorApplication.getInstance(application);
+        this.routeRepository = app.getRouteRepository();
+        this.roadLegCacheRepository = app.getRoadLegCacheRepository();
         this.routeRepository.addStopDeliveryStatusListener(externalStopStatusListener);
+        this.roadLegCacheRepository.addInvalidationListener(roadLegCacheInvalidationListener);
         this.routeRepository.loadActiveRoute(loadedRoute -> {
             if (!routeEditedBeforeInitialLoad) {
                 currentRoute.setValue(loadedRoute);
@@ -90,9 +97,16 @@ public class RoutingStateViewModel extends AndroidViewModel {
     protected void onCleared() {
         super.onCleared();
         routeRepository.removeStopDeliveryStatusListener(externalStopStatusListener);
-        ++distanceCalculationGeneration;
+        roadLegCacheRepository.removeInvalidationListener(roadLegCacheInvalidationListener);
+        distanceCalculationGeneration.incrementAndGet();
         mainHandler.removeCallbacksAndMessages(null);
         distanceCalculationExecutor.shutdownNow();
+    }
+
+    private void handleRoadLegCacheInvalidated() {
+        lastCalculatedCoordinates = null;
+        lastCalculationSucceeded = false;
+        recalculateRouteDistanceIfNeeded();
     }
 
     private void applyExternalStopDeliveryStatusUpdate(final int stopIndex,
@@ -146,7 +160,7 @@ public class RoutingStateViewModel extends AndroidViewModel {
     public void recalculateRouteDistanceIfNeeded() {
         final Route route = currentRoute.getValue();
         if (route == null || route.size() < 2) {
-            ++distanceCalculationGeneration;
+            distanceCalculationGeneration.incrementAndGet();
             lastCalculatedCoordinates = null;
             lastCalculationSucceeded = false;
             setRouteBuilding(false);
@@ -169,7 +183,7 @@ public class RoutingStateViewModel extends AndroidViewModel {
                 && Router.get() != Router.Vehicle) {
             Router.set(Router.Vehicle);
         }
-        final int generation = ++distanceCalculationGeneration;
+        final int generation = distanceCalculationGeneration.incrementAndGet();
         lastCalculatedCoordinates = coordinates;
         lastCalculationSucceeded = false;
         setRouteBuilding(true);
@@ -177,11 +191,12 @@ public class RoutingStateViewModel extends AndroidViewModel {
         setRouteLegPolylines(List.of());
         roadPathFailure.setValue(null);
 
-        final LatLon[] coordinateArray = coordinates.toArray(new LatLon[0]);
+        final BooleanSupplier isCanceled = () -> generation != distanceCalculationGeneration.get();
         distanceCalculationExecutor.execute(() -> {
-            final RoadPathResult result = calculateRoadPathSafely(coordinateArray);
+            final RoadPathResult result =
+                    calculateRoadPathSafely(coordinates, roadLegCacheRepository, isCanceled);
             mainHandler.post(() -> {
-                if (generation != distanceCalculationGeneration) {
+                if (generation != distanceCalculationGeneration.get()) {
                     return;
                 }
                 setRouteBuilding(false);
@@ -216,9 +231,11 @@ public class RoutingStateViewModel extends AndroidViewModel {
     }
 
     @Nullable
-    private static RoadPathResult calculateRoadPathSafely(@NonNull final LatLon[] coordinates) {
+    private static RoadPathResult calculateRoadPathSafely(@NonNull final List<LatLon> coordinates,
+                                                          @NonNull final RoadLegCacheRepository cacheRepository,
+                                                          @NonNull final BooleanSupplier isCanceled) {
         try {
-            return Framework.calculateRoadPath(coordinates);
+            return RoadPathCalculator.calculate(coordinates, cacheRepository, isCanceled);
         } catch (final RuntimeException e) {
             return null;
         }
@@ -327,7 +344,7 @@ public class RoutingStateViewModel extends AndroidViewModel {
         notifiedPassedStopIndices.clear();
         pendingArrivalConfirmations.clear();
         clearSingleStopNavigation();
-        ++distanceCalculationGeneration;
+        distanceCalculationGeneration.incrementAndGet();
         lastCalculatedCoordinates = null;
         lastCalculationSucceeded = false;
         currentRoute.setValue(route);

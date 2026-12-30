@@ -10,6 +10,8 @@ import java.util.function.Consumer;
 
 import app.organicmaps.sdk.OrganicMaps;
 import app.organicmaps.sdk.downloader.MapManager;
+import de.deliveryroutenavigator.DeliveryRouteNavigatorApplication;
+import de.deliveryroutenavigator.organicmaps.routing.db.RoadLegCacheRepository;
 import de.deliveryroutenavigator.settings.SettingsPreferences;
 
 public class OrganicMapsInitializer {
@@ -32,6 +34,10 @@ public class OrganicMapsInitializer {
         final Context appContext = context.getApplicationContext();
         organicMaps.getMapsReadiness().runWhenReady(() -> {
             applyDefaultDownloadServerIfNeeded(appContext);
+            final RoadLegCacheRepository legCache =
+                    DeliveryRouteNavigatorApplication.getInstance(appContext).getRoadLegCacheRepository();
+            legCache.syncWithActiveSdkAsync();
+            legCache.installLiveMapChangeObserver();
             runWhenReady.accept(organicMaps);
         });
     }

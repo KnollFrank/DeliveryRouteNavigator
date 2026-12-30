@@ -15,9 +15,11 @@ import java.util.Objects;
 @Database(
         entities = {
                 RouteEntity.class,
-                RouteStopEntity.class
+                RouteStopEntity.class,
+                RoadLegCacheEntity.class,
+                RoadLegCacheMetaEntity.class
         },
-        version = 2,
+        version = 3,
         exportSchema = true)
 @TypeConverters(RouteConverters.class)
 public abstract class RouteDatabase extends RoomDatabase {
@@ -32,8 +34,35 @@ public abstract class RouteDatabase extends RoomDatabase {
         }
     };
 
+    static final Migration MIGRATION_2_3 = new Migration(2, 3) {
+        @Override
+        public void migrate(@NonNull final SupportSQLiteDatabase db) {
+            db.execSQL("CREATE TABLE IF NOT EXISTS `road_leg_cache` ("
+                    + "`from_lat_e6` INTEGER NOT NULL, "
+                    + "`from_lon_e6` INTEGER NOT NULL, "
+                    + "`to_lat_e6` INTEGER NOT NULL, "
+                    + "`to_lon_e6` INTEGER NOT NULL, "
+                    + "`router_type` TEXT NOT NULL, "
+                    + "`distance_meters` REAL NOT NULL, "
+                    + "`duration_seconds` REAL NOT NULL, "
+                    + "`polyline_blob` BLOB, "
+                    + "`last_used_at` INTEGER NOT NULL, "
+                    + "PRIMARY KEY(`from_lat_e6`, `from_lon_e6`, `to_lat_e6`, `to_lon_e6`, `router_type`))");
+            db.execSQL("CREATE INDEX IF NOT EXISTS `index_road_leg_cache_last_used_at` "
+                    + "ON `road_leg_cache` (`last_used_at`)");
+            db.execSQL("CREATE TABLE IF NOT EXISTS `road_leg_cache_meta` ("
+                    + "`id` INTEGER NOT NULL, "
+                    + "`mwm_fingerprint` TEXT NOT NULL, "
+                    + "`updated_at` INTEGER NOT NULL, "
+                    + "PRIMARY KEY(`id`))");
+        }
+    };
+
     @NonNull
     public abstract RouteDao routeDao();
+
+    @NonNull
+    public abstract RoadLegCacheDao roadLegCacheDao();
 
     @NonNull
     public static RouteDatabase create(@NonNull final Context context) {
@@ -43,7 +72,7 @@ public abstract class RouteDatabase extends RoomDatabase {
                         context.getApplicationContext(),
                         RouteDatabase.class,
                         DATABASE_NAME)
-                .addMigrations(MIGRATION_1_2)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
                 .build();
     }
 }
