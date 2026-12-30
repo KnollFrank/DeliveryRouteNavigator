@@ -69,8 +69,34 @@ public final class RouteOptimizer {
         return stop.deliveryStatus() != DeliveryStatus.PENDING;
     }
 
+    private static boolean isMyPositionStart(@NonNull final Route route) {
+        return route.start() != null && route.start().mapObject().isMyPosition();
+    }
+
+    private static boolean hasSameCoordinates(@NonNull final MapObject first,
+                                              @NonNull final MapObject second) {
+        return Double.compare(first.getLat(), second.getLat()) == 0
+                && Double.compare(first.getLon(), second.getLon()) == 0;
+    }
+
+    @NonNull
+    private static Stop withRefreshedCoordinates(@NonNull final Stop originalStop,
+                                                 @NonNull final Stop currentLocationAnchor) {
+        final MapObject original = originalStop.mapObject();
+        final MapObject anchor = currentLocationAnchor.mapObject();
+        final MapObject refreshedMapObject =
+                MapObject.createMapObject(
+                        MapObject.MY_POSITION,
+                        original.getTitle(),
+                        original.getSubtitle(),
+                        anchor.getLat(),
+                        anchor.getLon());
+        return originalStop.withMapObject(refreshedMapObject);
+    }
+
     private record OptimizationPlan(
             @NonNull Route originalRoute,
+            @Nullable Stop resolvedStart,
             @NonNull List<Stop> completedStops,
             @NonNull List<Stop> pendingStops,
             boolean hasOutOfOrderCompletedStops,
@@ -120,6 +146,7 @@ public final class RouteOptimizer {
             if (!needsPendingOptimization) {
                 return new OptimizationPlan(
                         route,
+                        route.start(),
                         List.copyOf(completedStops),
                         List.copyOf(pendingStops),
                         hasOutOfOrderCompletedStops,
@@ -135,6 +162,7 @@ public final class RouteOptimizer {
             final int[] subRouteOriginalIndices = new int[subRouteNodeCount];
             int cursor = 0;
             boolean usesCurrentLocationAnchor = false;
+            Stop resolvedStart = route.start();
             if (hasCompletedStops) {
                 if (currentLocationAnchor != null) {
                     subRouteStops.add(currentLocationAnchor);
@@ -146,8 +174,17 @@ public final class RouteOptimizer {
                     subRouteOriginalIndices[cursor++] = completedRouteIndices.get(lastCompletedPos);
                 }
             } else if (route.start() != null) {
-                subRouteStops.add(route.start());
-                subRouteOriginalIndices[cursor++] = 0;
+                if (isMyPositionStart(route)
+                        && currentLocationAnchor != null
+                        && !hasSameCoordinates(route.start().mapObject(), currentLocationAnchor.mapObject())) {
+                    resolvedStart = withRefreshedCoordinates(route.start(), currentLocationAnchor);
+                    subRouteStops.add(resolvedStart);
+                    subRouteOriginalIndices[cursor++] = 0;
+                    usesCurrentLocationAnchor = true;
+                } else {
+                    subRouteStops.add(route.start());
+                    subRouteOriginalIndices[cursor++] = 0;
+                }
             }
 
             for (int i = 0; i < pendingStops.size(); i++) {
@@ -162,6 +199,7 @@ public final class RouteOptimizer {
 
             return new OptimizationPlan(
                     route,
+                    resolvedStart,
                     List.copyOf(completedStops),
                     List.copyOf(pendingStops),
                     hasOutOfOrderCompletedStops,
@@ -183,7 +221,7 @@ public final class RouteOptimizer {
                     new ArrayList<>(completedStops.size() + orderedPendingStops.size());
             combinedDeliveryStops.addAll(completedStops);
             combinedDeliveryStops.addAll(orderedPendingStops);
-            return new Route(originalRoute.start(), combinedDeliveryStops, originalRoute.end());
+            return new Route(resolvedStart, combinedDeliveryStops, originalRoute.end());
         }
 
         @NonNull
@@ -225,6 +263,20 @@ public final class RouteOptimizer {
         Objects.requireNonNull(route, "route");
         final OptimizationPlan plan = OptimizationPlan.create(route, null);
         return !plan.completedStops.isEmpty() && plan.needsPendingOptimization;
+    }
+
+    /**
+     * Returns {@code true} if {@code route} has no completed delivery stops yet, uses
+     * {@link MapObject#MY_POSITION} as its start stop, and requires road distance optimization,
+     * meaning the start stop's coordinates should be refreshed to the user's current GPS position
+     * before optimizing.
+     */
+    public static boolean shouldRefreshMyPositionStart(@NonNull final Route route) {
+        Objects.requireNonNull(route, "route");
+        final OptimizationPlan plan = OptimizationPlan.create(route, null);
+        return plan.completedStops.isEmpty()
+                && plan.needsPendingOptimization
+                && isMyPositionStart(route);
     }
 
     /**
@@ -347,16 +399,22 @@ public final class RouteOptimizer {
      * open ({@link DeliveryStatus#PENDING}) stops by road distance using jsprit.
      * <p>
      * When completed stops are present and {@code currentLocationAnchor} is provided, the remaining
-     * open stops are optimized starting from {@code currentLocationAnchor}. If routing from
-     * {@code currentLocationAnchor} fails (and optimization was not canceled), it automatically
-     * falls back to anchoring at the last completed stop.
+     * open stops are optimized starting from {@code currentLocationAnchor} while preserving the
+     * original start stop. When no completed stops exist and the start stop is
+     * {@link MapObject#MY_POSITION}, providing {@code currentLocationAnchor} refreshes the start
+     * stop's coordinates to {@code currentLocationAnchor} for optimization and in the returned
+     * route. If routing from {@code currentLocationAnchor} fails (and optimization was not
+     * canceled), it automatically falls back to anchoring at the last completed stop or original
+     * start stop.
      * <p>
      * If no completed stops exist, {@link Route#hasStart()} keeps the start fixed at the beginning.
      * If {@link Route#hasEnd()} is {@code true}, the end location always stays fixed at the end.
      *
      * @param route                 the route to optimize
      * @param currentLocationAnchor optional current GPS location used as start anchor when
-     *                              re-optimizing a route that already has completed stops
+     *                              re-optimizing a route that already has completed stops, or to
+     *                              refresh a {@link MapObject#MY_POSITION} start stop when no
+     *                              stops are completed yet
      * @param cacheStore            optional persistent cache for directed road legs
      * @param progressListener      receives distance matrix entry progress and route optimization progress
      * @param isCanceled            checked before and during optimization to abort early

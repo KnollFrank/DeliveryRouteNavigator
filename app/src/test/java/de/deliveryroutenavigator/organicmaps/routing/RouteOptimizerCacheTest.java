@@ -2,6 +2,7 @@ package de.deliveryroutenavigator.organicmaps.routing;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
 
 import org.junit.Test;
@@ -272,6 +273,151 @@ public class RouteOptimizerCacheTest {
         assertTrue(optimizedOpt.isPresent());
         assertEquals(List.of("Delivered", "NotDelivered", "Pending"), titlesOf(optimizedOpt.get()));
         assertTrue(routedPairCounts.isEmpty());
+    }
+
+    @Test
+    public void optimizeByRoadDistance_freshRouteWithMyPositionStart_refreshesStartAndKeepsMyPositionEndUnchanged() {
+        final RoadPathCalculatorTest.InMemoryLegCache cache = new RoadPathCalculatorTest.InMemoryLegCache();
+        final List<Integer> routedPairCounts = new ArrayList<>();
+        final RoadLegBatchRouter fakeRouter = create1dLineRouter(routedPairCounts);
+
+        // Old Start and End both at depot (48.00). Driver moved north to 48.052 before starting.
+        // Open-end or round-trip check:
+        // From refreshed start (48.052) -> North(48.05) -> Mid(48.03) -> South(48.01) -> End(48.00):
+        // 0.002 + 0.02 + 0.02 + 0.01 = 0.052
+        // Whereas from old start (48.00) -> South(48.01) -> Mid(48.03) -> North(48.05) -> End(48.00) = 0.10
+        final Stop myPosStart = new Stop(
+                MapObject.createMapObject(MapObject.MY_POSITION, "My position", "StartSub", 48.00, 9.00));
+        final Stop myPosEnd = new Stop(
+                MapObject.createMapObject(MapObject.MY_POSITION, "My position", "EndSub", 48.00, 9.00));
+        final Stop south = stop("South", 48.01, 9.00);
+        final Stop mid = stop("Mid", 48.03, 9.00);
+        final Stop north = stop("North", 48.05, 9.00);
+        final Stop gpsAnchor = new Stop(
+                MapObject.createMapObject(MapObject.MY_POSITION, "Aktueller Standort", "", 48.052, 9.005));
+
+        final Route route = new Route(myPosStart, List.of(south, mid, north), myPosEnd);
+
+        final List<RouteOptimizer.DistanceMatrixEntry> entries =
+                RouteOptimizer.requiredMatrixEntries(route, gpsAnchor);
+        assertEquals(new RouteOptimizer.DistanceMatrixEntry(0, 1), entries.get(0));
+        assertTrue(entries.stream().noneMatch(e -> e.fromStopIndex() == RouteOptimizer.CURRENT_LOCATION_STOP_INDEX));
+
+        final Optional<Route> optimizedOpt =
+                RouteOptimizer.optimizeByRoadDistance(
+                        route, gpsAnchor, cache, fakeRouter, NO_OP_LISTENER, () -> false);
+
+        assertTrue(optimizedOpt.isPresent());
+        final Route optimized = optimizedOpt.orElseThrow();
+        assertEquals(List.of("My position", "North", "Mid", "South", "My position"), titlesOf(optimized));
+
+        // Start was updated to new GPS coordinates while keeping MY_POSITION metadata
+        assertNotNull(optimized.start());
+        assertTrue(optimized.start().mapObject().isMyPosition());
+        assertEquals("My position", optimized.start().mapObject().getTitle());
+        assertEquals("StartSub", optimized.start().mapObject().getSubtitle());
+        assertEquals(48.052, optimized.start().mapObject().getLat(), 1e-6);
+        assertEquals(9.005, optimized.start().mapObject().getLon(), 1e-6);
+
+        // End ("My position" depot) was NOT overwritten!
+        assertNotNull(optimized.end());
+        assertEquals(myPosEnd, optimized.end());
+        assertEquals(48.00, optimized.end().mapObject().getLat(), 1e-6);
+        assertEquals(9.00, optimized.end().mapObject().getLon(), 1e-6);
+    }
+
+    @Test
+    public void optimizeByRoadDistance_freshRouteWithMyPositionStart_fallsBackToOriginalStartWhenGpsRoutingFails() {
+        final RoadPathCalculatorTest.InMemoryLegCache cache = new RoadPathCalculatorTest.InMemoryLegCache();
+        final Stop myPosStart = new Stop(
+                MapObject.createMapObject(MapObject.MY_POSITION, "My position", "", 48.00, 9.00));
+        final Stop far = stop("Far", 48.05, 9.00);
+        final Stop near = stop("Near", 48.01, 9.00);
+        final Stop badGps = new Stop(
+                MapObject.createMapObject(MapObject.MY_POSITION, "Aktueller Standort", "", 52.00, 13.00));
+
+        final Route route = new Route(myPosStart, List.of(far, near), null);
+        final List<Integer> routedPairCounts = new ArrayList<>();
+        final RoadLegBatchRouter failOnGpsRouter = (froms, tos, includePolylines, listener, cancelChecker) -> {
+            routedPairCounts.add(froms.length);
+            for (final app.organicmaps.sdk.location.LatLon from : froms) {
+                if (Math.abs(from.lat() - 52.00) < 0.001) {
+                    return new RoadLegsResult(new double[0], new double[0], List.of(), false);
+                }
+            }
+            final double[] dists = new double[froms.length];
+            final double[] durs = new double[froms.length];
+            for (int i = 0; i < froms.length; i++) {
+                dists[i] = Math.abs(froms[i].lat() - tos[i].lat()) * 100_000.0;
+                durs[i] = dists[i] / 10.0;
+            }
+            return new RoadLegsResult(dists, durs, List.of(), true);
+        };
+
+        final Optional<Route> optimizedOpt =
+                RouteOptimizer.optimizeByRoadDistance(
+                        route, badGps, cache, failOnGpsRouter, NO_OP_LISTENER, () -> false);
+
+        assertTrue(optimizedOpt.isPresent());
+        final Route optimized = optimizedOpt.orElseThrow();
+        assertEquals(List.of("My position", "Near", "Far"), titlesOf(optimized));
+        assertEquals(myPosStart, optimized.start());
+        assertEquals(48.00, optimized.start().mapObject().getLat(), 1e-6);
+        assertEquals(List.of(4, 4), routedPairCounts);
+    }
+
+    @Test
+    public void optimizeByRoadDistance_withCompletedStopsAndMyPositionStart_preservesOriginalStartCoordinates() {
+        final RoadPathCalculatorTest.InMemoryLegCache cache = new RoadPathCalculatorTest.InMemoryLegCache();
+        final List<Integer> routedPairCounts = new ArrayList<>();
+        final RoadLegBatchRouter fakeRouter = create1dLineRouter(routedPairCounts);
+
+        final Stop myPosStart = new Stop(
+                MapObject.createMapObject(MapObject.MY_POSITION, "My position", "", 48.00, 9.00));
+        final Stop delivered = stop("Delivered", 48.01, 9.00, DeliveryStatus.DELIVERED);
+        final Stop south = stop("South", 48.02, 9.00);
+        final Stop north = stop("North", 48.05, 9.00);
+        final Stop gpsAnchor = new Stop(
+                MapObject.createMapObject(MapObject.MY_POSITION, "Aktueller Standort", "", 48.052, 9.00));
+
+        final Route route = new Route(myPosStart, List.of(delivered, south, north), null);
+
+        final Optional<Route> optimizedOpt =
+                RouteOptimizer.optimizeByRoadDistance(
+                        route, gpsAnchor, cache, fakeRouter, NO_OP_LISTENER, () -> false);
+
+        assertTrue(optimizedOpt.isPresent());
+        final Route optimized = optimizedOpt.orElseThrow();
+        // Remaining stops ordered from GPS (48.052): North -> South
+        assertEquals(List.of("My position", "Delivered", "North", "South"), titlesOf(optimized));
+        // Historical start coordinates MUST remain unchanged!
+        assertEquals(myPosStart, optimized.start());
+        assertEquals(48.00, optimized.start().mapObject().getLat(), 1e-6);
+    }
+
+    @Test
+    public void optimizeByRoadDistance_freshRouteWithFixedAddressStart_ignoresGpsAnchor() {
+        final RoadPathCalculatorTest.InMemoryLegCache cache = new RoadPathCalculatorTest.InMemoryLegCache();
+        final List<Integer> routedPairCounts = new ArrayList<>();
+        final RoadLegBatchRouter fakeRouter = create1dLineRouter(routedPairCounts);
+
+        final Stop fixedStart = stop("Depot", 48.00, 9.00);
+        final Stop south = stop("South", 48.01, 9.00);
+        final Stop north = stop("North", 48.05, 9.00);
+        final Stop gpsAnchor = new Stop(
+                MapObject.createMapObject(MapObject.MY_POSITION, "Aktueller Standort", "", 48.052, 9.00));
+
+        final Route route = new Route(fixedStart, List.of(north, south), null);
+
+        final Optional<Route> optimizedOpt =
+                RouteOptimizer.optimizeByRoadDistance(
+                        route, gpsAnchor, cache, fakeRouter, NO_OP_LISTENER, () -> false);
+
+        assertTrue(optimizedOpt.isPresent());
+        final Route optimized = optimizedOpt.orElseThrow();
+        // Sorted from Depot (48.00), NOT from GPS (48.052)
+        assertEquals(List.of("Depot", "South", "North"), titlesOf(optimized));
+        assertEquals(fixedStart, optimized.start());
     }
 
     private static RoadLegBatchRouter create1dLineRouter(final List<Integer> routedPairCounts) {

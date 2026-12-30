@@ -355,7 +355,10 @@ public class StopOverviewFragment extends Fragment {
         routeOptimizationPhaseStarted = false;
         updateActionButtonsState();
 
-        if (!RouteOptimizer.needsCurrentLocationAnchor(routeToOptimize)) {
+        final boolean needsCurrentLocation =
+                RouteOptimizer.needsCurrentLocationAnchor(routeToOptimize)
+                        || RouteOptimizer.shouldRefreshMyPositionStart(routeToOptimize);
+        if (!needsCurrentLocation) {
             startRoadDistanceOptimization(generation, routeToOptimize, null, canceled, false);
             return;
         }
@@ -372,7 +375,7 @@ public class StopOverviewFragment extends Fragment {
                         .getOrganicMaps()
                         .getLocationHelper()
                         .getSavedLocation();
-        if (savedLocation != null) {
+        if (LocationProvider.isFresh(savedLocation)) {
             final Stop anchor = createCurrentLocationAnchorIfMapAvailable(context, savedLocation);
             startRoadDistanceOptimization(generation, routeToOptimize, anchor, canceled, false);
             return;

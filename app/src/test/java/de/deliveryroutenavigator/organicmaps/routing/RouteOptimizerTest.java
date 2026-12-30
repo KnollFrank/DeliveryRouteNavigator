@@ -365,6 +365,40 @@ public class RouteOptimizerTest {
         assertEquals(List.of(delivered, notDelivered, pending), optimized.deliveryStops());
     }
 
+    @Test
+    public void shouldRefreshMyPositionStart_onlyWhenFreshRouteHasMyPositionStartAndNeedsOptimization() {
+        final Stop myPosStart = new Stop(
+                MapObject.createMapObject(MapObject.MY_POSITION, "My position", "", 48.477, 8.934));
+        final Stop myPosEnd = new Stop(
+                MapObject.createMapObject(MapObject.MY_POSITION, "My position", "", 48.477, 8.934));
+        final Stop fixedStart = createStop("Start");
+        final Stop pending1 = createStop("Pending1", DeliveryStatus.PENDING);
+        final Stop pending2 = createStop("Pending2", DeliveryStatus.PENDING);
+        final Stop delivered = createStop("Delivered", DeliveryStatus.DELIVERED);
+
+        // Fresh route with My Position start and >= 2 pending stops -> should refresh
+        assertTrue(RouteOptimizer.shouldRefreshMyPositionStart(
+                new Route(myPosStart, List.of(pending1, pending2), null)));
+        assertTrue(RouteOptimizer.shouldRefreshMyPositionStart(
+                new Route(myPosStart, List.of(pending1, pending2), myPosEnd)));
+
+        // Single pending stop -> not optimizable, should not refresh
+        assertFalse(RouteOptimizer.shouldRefreshMyPositionStart(
+                new Route(myPosStart, List.of(pending1), null)));
+
+        // Non-My-Position start -> should not refresh
+        assertFalse(RouteOptimizer.shouldRefreshMyPositionStart(
+                new Route(fixedStart, List.of(pending1, pending2), myPosEnd)));
+
+        // No start (even if end is My Position) -> should not refresh
+        assertFalse(RouteOptimizer.shouldRefreshMyPositionStart(
+                new Route(null, List.of(pending1, pending2), myPosEnd)));
+
+        // Already has completed stops -> uses currentLocationAnchor instead, must not overwrite start
+        assertFalse(RouteOptimizer.shouldRefreshMyPositionStart(
+                new Route(myPosStart, List.of(delivered, pending1, pending2), null)));
+    }
+
     private static Stop createStop(final String title) {
         return createStop(title, DeliveryStatus.PENDING);
     }
