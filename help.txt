@@ -21,4 +21,19 @@ adb reverse tcp:8080 tcp:80
 
 python3 tools/map_server/publish_map_build.py /pfad/zu/maps_build/<run>/<version>
 
+1:
+mkdir -p ~/.android-keys
+keytool -genkeypair -v \
+  -keystore ~/.android-keys/deliveryroutenavigator-release.jks \
+  -keyalg RSA -keysize 2048 -validity 10000 \
+  -alias deliveryroutenavigator
+
+2:
+./gradlew assembleRelease
+python3 tools/release/prepare_release.py --changelog "Erste Veröffentlichung"
+
+https://knollfrank.github.io/DeliveryRouteNavigator-Releases/
+
+(Wichtig für künftige Updates: Einfach versionCode und versionName in app/build.gradle.kts hochzählen und Schritt 2 wiederholen – alle installierten Apps bekommen das Update dann automatisch angeboten.)
+
 FK-TODO:

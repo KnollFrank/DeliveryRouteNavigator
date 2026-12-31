@@ -72,6 +72,9 @@ android {
     }
     buildTypes {
         release {
+            ndk {
+                abiFilters += "arm64-v8a"
+            }
             signingConfigs.findByName("release")?.let {
                 signingConfig = it
             }
