@@ -3,9 +3,11 @@ package de.deliveryroutenavigator.organicmaps.places.detail;
 import android.content.Context;
 import android.content.res.ColorStateList;
 import android.graphics.Color;
+import android.graphics.Typeface;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
+import android.widget.TextView;
 
 import androidx.annotation.ColorRes;
 import androidx.annotation.NonNull;
@@ -33,6 +35,7 @@ import de.deliveryroutenavigator.organicmaps.routing.DeliveryStatus;
 import de.deliveryroutenavigator.organicmaps.routing.Route;
 import de.deliveryroutenavigator.organicmaps.routing.SingleStopNavigationSession;
 import de.deliveryroutenavigator.organicmaps.routing.Stop;
+import de.deliveryroutenavigator.organicmaps.routing.StopOrder;
 
 class StopDetailPagerAdapter extends RecyclerView.Adapter<StopDetailPagerAdapter.StopDetailViewHolder> {
 
@@ -47,6 +50,8 @@ class StopDetailPagerAdapter extends RecyclerView.Adapter<StopDetailPagerAdapter
         void onSimulateClicked(int stopIndex);
 
         void onDeliveryStatusSelected(int stopIndex, @NonNull DeliveryStatus status);
+
+        void onStopOrderSelected(int stopIndex, @NonNull StopOrder stopOrder);
 
         void onRemoveStopClicked(int stopIndex);
 
@@ -162,6 +167,24 @@ class StopDetailPagerAdapter extends RecyclerView.Adapter<StopDetailPagerAdapter
                     listener.onSimulateClicked(stopIndex);
                 }
             });
+            binding.btnOrderFirst.setOnClickListener(_view -> {
+                final int stopIndex = getBindingAdapterPosition();
+                if (stopIndex != RecyclerView.NO_POSITION) {
+                    listener.onStopOrderSelected(stopIndex, StopOrder.FIRST);
+                }
+            });
+            binding.btnOrderAuto.setOnClickListener(_view -> {
+                final int stopIndex = getBindingAdapterPosition();
+                if (stopIndex != RecyclerView.NO_POSITION) {
+                    listener.onStopOrderSelected(stopIndex, StopOrder.AUTO);
+                }
+            });
+            binding.btnOrderLast.setOnClickListener(_view -> {
+                final int stopIndex = getBindingAdapterPosition();
+                if (stopIndex != RecyclerView.NO_POSITION) {
+                    listener.onStopOrderSelected(stopIndex, StopOrder.LAST);
+                }
+            });
             binding.btnDelivered.setOnClickListener(_view -> {
                 final int stopIndex = getBindingAdapterPosition();
                 if (stopIndex != RecyclerView.NO_POSITION) {
@@ -192,8 +215,9 @@ class StopDetailPagerAdapter extends RecyclerView.Adapter<StopDetailPagerAdapter
             final Stop stop = currentRoute.stops().get(stopIndex);
             bindHeader(currentRoute, stopIndex);
             bindAddress(stop.mapObject());
-            bindDeliveryStatus(stop.deliveryStatus());
             bindNavigationActions(currentRoute, stop, stopIndex);
+            bindStopOrder(currentRoute, stop, stopIndex);
+            bindDeliveryStatus(stop.deliveryStatus());
         }
 
         private void bindHeader(@NonNull final Route currentRoute, final int stopIndex) {
@@ -283,6 +307,48 @@ class StopDetailPagerAdapter extends RecyclerView.Adapter<StopDetailPagerAdapter
                     preparing && session.simulated()
                             ? R.string.stop_detail_navigation_starting
                             : R.string.start_simulation);
+        }
+
+        private void bindStopOrder(
+                @NonNull final Route currentRoute,
+                @NonNull final Stop stop,
+                final int stopIndex) {
+            if (currentRoute.isStartIndex(stopIndex) || currentRoute.isEndIndex(stopIndex)) {
+                binding.cardStopOrder.setVisibility(View.GONE);
+                return;
+            }
+            binding.cardStopOrder.setVisibility(View.VISIBLE);
+            final StopOrder stopOrder = stop.stopOrder();
+            final int iconRes = switch (stopOrder) {
+                case FIRST -> R.drawable.ic_stop_order_first;
+                case AUTO -> R.drawable.ic_stop_order_auto;
+                case LAST -> R.drawable.ic_stop_order_last;
+            };
+            binding.ivStopOrderIcon.setImageResource(iconRes);
+            styleOrderSegment(binding.btnOrderFirst, stopOrder == StopOrder.FIRST);
+            styleOrderSegment(binding.btnOrderAuto, stopOrder == StopOrder.AUTO);
+            styleOrderSegment(binding.btnOrderLast, stopOrder == StopOrder.LAST);
+        }
+
+        private void styleOrderSegment(
+                @NonNull final TextView segment,
+                final boolean selected) {
+            final Context context = binding.getRoot().getContext();
+            segment.setSelected(selected);
+            if (selected) {
+                segment.setBackgroundResource(R.drawable.bg_stop_order_segment_selected);
+                segment.setTextColor(
+                        ContextCompat.getColor(context, R.color.stop_order_segment_selected_text));
+                segment.setTypeface(Typeface.DEFAULT_BOLD);
+            } else {
+                segment.setBackgroundResource(R.drawable.bg_stop_order_segment_unselected);
+                segment.setTextColor(
+                        MaterialColors.getColor(
+                                segment,
+                                android.R.attr.textColorSecondary,
+                                ContextCompat.getColor(context, R.color.black)));
+                segment.setTypeface(Typeface.DEFAULT);
+            }
         }
 
         private void bindDeliveryStatus(@NonNull final DeliveryStatus deliveryStatus) {

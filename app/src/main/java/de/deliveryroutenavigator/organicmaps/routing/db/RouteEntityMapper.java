@@ -63,7 +63,7 @@ public final class RouteEntityMapper {
                             "",
                             RoadWarningMarkType.UNKNOWN.ordinal(),
                             new String[0]);
-            final Stop stop = new Stop(mapObject, entity.deliveryStatus);
+            final Stop stop = new Stop(mapObject, entity.deliveryStatus, entity.stopOrder);
             switch (entity.stopRole) {
                 case START -> {
                     if (start == null) {
@@ -101,7 +101,8 @@ public final class RouteEntityMapper {
                 mapObject.getLat(),
                 mapObject.getLon(),
                 stop.deliveryStatus(),
-                stopRole);
+                stopRole,
+                stop.stopOrder());
     }
 
     @NonNull

@@ -20,6 +20,7 @@ import org.junit.runner.RunWith;
 import java.util.List;
 
 import de.deliveryroutenavigator.organicmaps.routing.DeliveryStatus;
+import de.deliveryroutenavigator.organicmaps.routing.StopOrder;
 import de.deliveryroutenavigator.organicmaps.routing.StopRole;
 
 @RunWith(AndroidJUnit4.class)
@@ -59,6 +60,9 @@ public class RouteDaoTest {
         routeDao.updateActiveRouteStopDeliveryStatus(1, DeliveryStatus.DELIVERED, 2_000L);
         assertEquals(DeliveryStatus.DELIVERED, routeDao.getActiveRouteStops().get(1).deliveryStatus);
 
+        routeDao.updateActiveRouteStopOrder(1, StopOrder.FIRST, 2_500L);
+        assertEquals(StopOrder.FIRST, routeDao.getActiveRouteStops().get(1).stopOrder);
+
         routeDao.saveActiveRoute(List.of(), "Ignored", 3_000L);
         final RouteEntity stillActive = routeDao.getActiveRoute();
         assertNotNull(stillActive);
@@ -95,16 +99,19 @@ public class RouteDaoTest {
     public void duplicateRoute_copiesAllOrOnlyOpenStopsWithResetStatus() {
         final long sourceId = routeDao.createRoute("Stammtour", 1_000L);
         routeDao.insertStops(List.of(
-                new RouteStopEntity(sourceId, 0, false, "Depot", "", "Depotweg 1", 48.50, 9.00, DeliveryStatus.DELIVERED, StopRole.START),
-                new RouteStopEntity(sourceId, 1, false, "Kunde 1", "", "Str 1", 48.51, 9.01, DeliveryStatus.DELIVERED, StopRole.STOP),
-                new RouteStopEntity(sourceId, 2, false, "Kunde 2", "", "Str 2", 48.52, 9.02, DeliveryStatus.NOT_DELIVERED, StopRole.STOP),
-                new RouteStopEntity(sourceId, 3, false, "Kunde 3", "", "Str 3", 48.53, 9.03, DeliveryStatus.PENDING, StopRole.STOP),
-                new RouteStopEntity(sourceId, 4, false, "Ziel", "", "Depotweg 1", 48.50, 9.00, DeliveryStatus.DELIVERED, StopRole.END)));
+                new RouteStopEntity(sourceId, 0, false, "Depot", "", "Depotweg 1", 48.50, 9.00, DeliveryStatus.DELIVERED, StopRole.START, StopOrder.AUTO),
+                new RouteStopEntity(sourceId, 1, false, "Kunde 1", "", "Str 1", 48.51, 9.01, DeliveryStatus.DELIVERED, StopRole.STOP, StopOrder.FIRST),
+                new RouteStopEntity(sourceId, 2, false, "Kunde 2", "", "Str 2", 48.52, 9.02, DeliveryStatus.NOT_DELIVERED, StopRole.STOP, StopOrder.AUTO),
+                new RouteStopEntity(sourceId, 3, false, "Kunde 3", "", "Str 3", 48.53, 9.03, DeliveryStatus.PENDING, StopRole.STOP, StopOrder.LAST),
+                new RouteStopEntity(sourceId, 4, false, "Ziel", "", "Depotweg 1", 48.50, 9.00, DeliveryStatus.DELIVERED, StopRole.END, StopOrder.AUTO)));
 
         final long fullCopyId = routeDao.duplicateRoute(sourceId, "Stammtour (Kopie)", false, 2_000L);
         assertEquals(fullCopyId, routeDao.getActiveRoute().id);
         final List<RouteStopEntity> fullCopyStops = routeDao.getStopsForRoute(fullCopyId);
         assertEquals(5, fullCopyStops.size());
+        assertEquals(StopOrder.FIRST, fullCopyStops.get(1).stopOrder);
+        assertEquals(StopOrder.AUTO, fullCopyStops.get(2).stopOrder);
+        assertEquals(StopOrder.LAST, fullCopyStops.get(3).stopOrder);
         for (int i = 0; i < fullCopyStops.size(); i++) {
             assertEquals(i, fullCopyStops.get(i).position);
             assertEquals(DeliveryStatus.PENDING, fullCopyStops.get(i).deliveryStatus);
@@ -117,7 +124,9 @@ public class RouteDaoTest {
         assertEquals("Depot", openStops.get(0).title);
         assertEquals(StopRole.START, openStops.get(0).stopRole);
         assertEquals("Kunde 2", openStops.get(1).title);
+        assertEquals(StopOrder.AUTO, openStops.get(1).stopOrder);
         assertEquals("Kunde 3", openStops.get(2).title);
+        assertEquals(StopOrder.LAST, openStops.get(2).stopOrder);
         assertEquals("Ziel", openStops.get(3).title);
         assertEquals(StopRole.END, openStops.get(3).stopRole);
         for (int i = 0; i < openStops.size(); i++) {

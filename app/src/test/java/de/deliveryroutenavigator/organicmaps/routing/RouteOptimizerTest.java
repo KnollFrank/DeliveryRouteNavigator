@@ -399,12 +399,124 @@ public class RouteOptimizerTest {
                 new Route(myPosStart, List.of(delivered, pending1, pending2), null)));
     }
 
+    @Test
+    public void optimizeRouteWithMatrix_respectsFirstAutoLastStopOrdersEvenWhenLonger() {
+        final Stop start = createStop("Start");
+        final Stop stopNearLast = createStop("NearLast", DeliveryStatus.PENDING, StopOrder.LAST);
+        final Stop stopMidAuto = createStop("MidAuto", DeliveryStatus.PENDING, StopOrder.AUTO);
+        final Stop stopFarFirst = createStop("FarFirst", DeliveryStatus.PENDING, StopOrder.FIRST);
+        final Stop end = createStop("End");
+
+        // Unconstrained shortest order would be NearLast (100m) -> MidAuto (200m) -> FarFirst (500m),
+        // but StopOrder MUST enforce FarFirst -> MidAuto -> NearLast.
+        final Route route = new Route(start, List.of(stopNearLast, stopMidAuto, stopFarFirst), end);
+        final double[][] matrix = symmetricLineMatrix(new double[]{0.0, 100.0, 200.0, 500.0, 600.0});
+
+        final Optional<Route> optimizedOpt =
+                RouteOptimizer.optimizeRouteWithMatrix(route, matrix, p -> {
+                }, () -> false);
+
+        assertTrue(optimizedOpt.isPresent());
+        final Route optimized = optimizedOpt.orElseThrow();
+        assertEquals(start, optimized.start());
+        assertEquals(end, optimized.end());
+        assertEquals(List.of(stopFarFirst, stopMidAuto, stopNearLast), optimized.deliveryStops());
+    }
+
+    @Test
+    public void optimizeRouteWithMatrix_multipleStopsPerOrderTier_optimizesDistanceWithinEachTier() {
+        final Stop start = createStop("Start");
+        final Stop firstFar = createStop("FirstFar", DeliveryStatus.PENDING, StopOrder.FIRST);
+        final Stop firstNear = createStop("FirstNear", DeliveryStatus.PENDING, StopOrder.FIRST);
+        final Stop autoFar = createStop("AutoFar", DeliveryStatus.PENDING, StopOrder.AUTO);
+        final Stop autoNear = createStop("AutoNear", DeliveryStatus.PENDING, StopOrder.AUTO);
+        final Stop lastFar = createStop("LastFar", DeliveryStatus.PENDING, StopOrder.LAST);
+        final Stop lastNear = createStop("LastNear", DeliveryStatus.PENDING, StopOrder.LAST);
+        final Stop end = createStop("End");
+
+        // Even though lastNear (50m) is right next to start (0m) and firstFar (500m) is far away,
+        // FIRST stops must come first, AUTO stops in the middle, LAST stops at the end,
+        // with each tier ordered optimally by distance.
+        // Positions: Start=0, firstFar=200, firstNear=100, autoFar=400, autoNear=300, lastFar=600, lastNear=500, End=700
+        final Route route = new Route(
+                start,
+                List.of(lastFar, autoFar, firstFar, lastNear, firstNear, autoNear),
+                end);
+        final double[][] matrix =
+                symmetricLineMatrix(new double[]{0.0, 600.0, 400.0, 200.0, 500.0, 100.0, 300.0, 700.0});
+
+        final Optional<Route> optimizedOpt =
+                RouteOptimizer.optimizeRouteWithMatrix(route, matrix, p -> {
+                }, () -> false);
+
+        assertTrue(optimizedOpt.isPresent());
+        final Route optimized = optimizedOpt.orElseThrow();
+        assertEquals(
+                List.of(firstNear, firstFar, autoNear, autoFar, lastNear, lastFar),
+                optimized.deliveryStops());
+    }
+
+    @Test
+    public void optimizeRouteWithMatrix_completedLastStopStaysAtFrontWhilePendingRespectsStopOrder() {
+        final Stop start = createStop("Start");
+        final Stop deliveredLast = createStop("DeliveredLast", DeliveryStatus.DELIVERED, StopOrder.LAST);
+        final Stop pendingLast = createStop("PendingLast", DeliveryStatus.PENDING, StopOrder.LAST);
+        final Stop pendingFirst = createStop("PendingFirst", DeliveryStatus.PENDING, StopOrder.FIRST);
+        final Stop pendingAuto = createStop("PendingAuto", DeliveryStatus.PENDING, StopOrder.AUTO);
+
+        final Route route = new Route(
+                start,
+                List.of(pendingLast, deliveredLast, pendingAuto, pendingFirst),
+                null);
+        final double[][] matrix = symmetricLineMatrix(new double[]{0.0, 100.0, 50.0, 200.0, 400.0});
+
+        final Optional<Route> optimizedOpt =
+                RouteOptimizer.optimizeRouteWithMatrix(route, matrix, p -> {
+                }, () -> false);
+
+        assertTrue(optimizedOpt.isPresent());
+        assertEquals(
+                List.of(deliveredLast, pendingFirst, pendingAuto, pendingLast),
+                optimizedOpt.orElseThrow().deliveryStops());
+    }
+
+    @Test
+    public void canOptimizeAndReorderWithoutRoadDistance_handlesTwoPendingStopsWithStopOrder() {
+        final Stop stopAuto = createStop("Auto", DeliveryStatus.PENDING, StopOrder.AUTO);
+        final Stop stopFirst = createStop("First", DeliveryStatus.PENDING, StopOrder.FIRST);
+        final Stop stopLast = createStop("Last", DeliveryStatus.PENDING, StopOrder.LAST);
+
+        final Route alreadyOrdered = new Route(null, List.of(stopFirst, stopAuto), null);
+        assertFalse(RouteOptimizer.canOptimize(alreadyOrdered));
+        assertFalse(RouteOptimizer.needsRoadDistanceOptimization(alreadyOrdered));
+
+        final Route outOfOrderFirst = new Route(null, List.of(stopAuto, stopFirst), null);
+        assertTrue(RouteOptimizer.canOptimize(outOfOrderFirst));
+        assertFalse(RouteOptimizer.needsRoadDistanceOptimization(outOfOrderFirst));
+        assertEquals(
+                List.of(stopFirst, stopAuto),
+                RouteOptimizer.reorderWithoutRoadDistance(outOfOrderFirst).deliveryStops());
+
+        final Route outOfOrderLast = new Route(null, List.of(stopLast, stopAuto), null);
+        assertTrue(RouteOptimizer.canOptimize(outOfOrderLast));
+        assertFalse(RouteOptimizer.needsRoadDistanceOptimization(outOfOrderLast));
+        assertEquals(
+                List.of(stopAuto, stopLast),
+                RouteOptimizer.reorderWithoutRoadDistance(outOfOrderLast).deliveryStops());
+    }
+
     private static Stop createStop(final String title) {
-        return createStop(title, DeliveryStatus.PENDING);
+        return createStop(title, DeliveryStatus.PENDING, StopOrder.AUTO);
     }
 
     private static Stop createStop(final String title, final DeliveryStatus status) {
-        return new Stop(MapObject.createMapObject(MapObject.SEARCH, title, "", 48.477, 8.934), status);
+        return createStop(title, status, StopOrder.AUTO);
+    }
+
+    private static Stop createStop(final String title,
+                                   final DeliveryStatus status,
+                                   final StopOrder stopOrder) {
+        return new Stop(MapObject.createMapObject(MapObject.SEARCH, title, "", 48.477, 8.934), status, stopOrder);
     }
 
     private static double[][] symmetricLineMatrix(final double[] positions) {

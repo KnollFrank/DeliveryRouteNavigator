@@ -5,6 +5,7 @@ import static org.junit.Assert.assertEquals;
 import org.junit.Test;
 
 import de.deliveryroutenavigator.organicmaps.routing.DeliveryStatus;
+import de.deliveryroutenavigator.organicmaps.routing.StopOrder;
 import de.deliveryroutenavigator.organicmaps.routing.StopRole;
 
 public class RouteConvertersTest {
@@ -45,5 +46,24 @@ public class RouteConvertersTest {
         assertEquals(StopRole.STOP, RouteConverters.toStopRole(null));
         assertEquals(StopRole.STOP, RouteConverters.toStopRole(""));
         assertEquals(StopRole.STOP, RouteConverters.toStopRole("UNKNOWN_ROLE"));
+    }
+
+    @Test
+    public void stopOrder_roundTripsAllValues() {
+        for (final StopOrder order : StopOrder.values()) {
+            assertEquals(order, RouteConverters.toStopOrder(RouteConverters.fromStopOrder(order)));
+        }
+    }
+
+    @Test
+    public void fromStopOrder_nullDefaultsToAuto() {
+        assertEquals("AUTO", RouteConverters.fromStopOrder(null));
+    }
+
+    @Test
+    public void toStopOrder_nullEmptyOrUnknownFallsBackToAuto() {
+        assertEquals(StopOrder.AUTO, RouteConverters.toStopOrder(null));
+        assertEquals(StopOrder.AUTO, RouteConverters.toStopOrder(""));
+        assertEquals(StopOrder.AUTO, RouteConverters.toStopOrder("UNKNOWN_ORDER"));
     }
 }

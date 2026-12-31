@@ -12,6 +12,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 import de.deliveryroutenavigator.organicmaps.routing.DeliveryStatus;
+import de.deliveryroutenavigator.organicmaps.routing.StopOrder;
 import de.deliveryroutenavigator.organicmaps.routing.StopRole;
 
 @Dao
@@ -88,6 +89,9 @@ public interface RouteDao {
     @Query("UPDATE route_stops SET delivery_status = :status WHERE route_id = :routeId AND position = :position")
     void updateStopDeliveryStatus(long routeId, int position, @NonNull DeliveryStatus status);
 
+    @Query("UPDATE route_stops SET stop_order = :stopOrder WHERE route_id = :routeId AND position = :position")
+    void updateStopOrder(long routeId, int position, @NonNull StopOrder stopOrder);
+
     @NonNull
     @Transaction
     default List<RouteStopEntity> getActiveRouteStops() {
@@ -151,7 +155,8 @@ public interface RouteDao {
                     stop.lat,
                     stop.lon,
                     DeliveryStatus.PENDING,
-                    stop.stopRole));
+                    stop.stopRole,
+                    stop.stopOrder));
         }
         if (!copiedStops.isEmpty()) {
             insertStops(copiedStops);
@@ -220,6 +225,18 @@ public interface RouteDao {
             return;
         }
         updateStopDeliveryStatus(activeRoute.id, position, status);
+        updateRouteTimestamp(activeRoute.id, nowMillis);
+    }
+
+    @Transaction
+    default void updateActiveRouteStopOrder(final int position,
+                                            @NonNull final StopOrder stopOrder,
+                                            final long nowMillis) {
+        final RouteEntity activeRoute = getActiveRoute();
+        if (activeRoute == null) {
+            return;
+        }
+        updateStopOrder(activeRoute.id, position, stopOrder);
         updateRouteTimestamp(activeRoute.id, nowMillis);
     }
 }

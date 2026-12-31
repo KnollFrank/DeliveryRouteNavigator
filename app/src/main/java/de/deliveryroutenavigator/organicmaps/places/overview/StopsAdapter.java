@@ -23,6 +23,7 @@ import de.deliveryroutenavigator.databinding.ItemAddStopBinding;
 import de.deliveryroutenavigator.databinding.ItemStopBinding;
 import de.deliveryroutenavigator.organicmaps.routing.Route;
 import de.deliveryroutenavigator.organicmaps.routing.Stop;
+import de.deliveryroutenavigator.organicmaps.routing.StopOrder;
 
 public class StopsAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
 
@@ -152,6 +153,7 @@ public class StopsAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> 
         stopHolder.itemView.setBackgroundResource(
                 resolveStopBackground(stopHolder.itemView.getContext(), isStartRow, isEndRow));
         stopHolder.binding.tvAddress.setText(stop.mapObject().getTitle());
+        stopHolder.setStopOrder(isStartRow || isEndRow ? StopOrder.AUTO : stop.stopOrder());
         stopHolder.setDeliveryStatus(stop.deliveryStatus());
         bindMarker(stopHolder, position, isStartRow, isEndRow);
 

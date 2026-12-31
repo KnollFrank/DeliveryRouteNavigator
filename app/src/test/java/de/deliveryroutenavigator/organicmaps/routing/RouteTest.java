@@ -188,6 +188,31 @@ public class RouteTest {
         assertEquals(-1, Route.empty().findNextNavigableStopIndex());
     }
 
+    @Test
+    public void withStopOrder_updatesDeliveryStopAndIgnoresStartEndOrOutOfBounds() {
+        final Stop start = new Stop(createTestMapObject("Start"));
+        final Stop stopA = new Stop(createTestMapObject("Stop A"), DeliveryStatus.DELIVERED);
+        final Stop stopB = new Stop(createTestMapObject("Stop B"));
+        final Stop end = new Stop(createTestMapObject("End"));
+        final Route route = new Route(start, List.of(stopA, stopB), end);
+
+        assertSame(route, route.withStopOrder(-1, StopOrder.FIRST));
+        assertSame(route, route.withStopOrder(0, StopOrder.FIRST));
+        assertSame(route, route.withStopOrder(3, StopOrder.LAST));
+        assertSame(route, route.withStopOrder(4, StopOrder.LAST));
+
+        final Route updated = route
+                .withStopOrder(1, StopOrder.FIRST)
+                .withStopOrder(2, StopOrder.LAST);
+
+        assertEquals(StopOrder.AUTO, updated.start().stopOrder());
+        assertEquals(StopOrder.FIRST, updated.deliveryStops().get(0).stopOrder());
+        assertEquals(DeliveryStatus.DELIVERED, updated.deliveryStops().get(0).deliveryStatus());
+        assertEquals(StopOrder.LAST, updated.deliveryStops().get(1).stopOrder());
+        assertEquals(StopOrder.AUTO, updated.end().stopOrder());
+        assertEquals(StopOrder.AUTO, route.deliveryStops().get(0).stopOrder());
+    }
+
     private static MapObject createTestMapObject(final String title) {
         return MapObject.createMapObject(MapObject.SEARCH, title, "", 48.477, 8.934);
     }

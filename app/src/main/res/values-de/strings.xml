@@ -57,6 +57,13 @@
     <string name="stop_detail_navigation_starting">Berechne…</string>
     <string name="stop_detail_delivery_status_label">Lieferstatus</string>
     <string name="stop_detail_edit_status_label">Lieferstatus ändern</string>
+    <string name="stop_detail_order_label">Reihenfolge</string>
+    <string name="stop_order_first">Erster</string>
+    <string name="stop_order_auto">Autom.</string>
+    <string name="stop_order_last">Letzter</string>
+    <string name="stop_order_first_content_description">Reihenfolge: Erster</string>
+    <string name="stop_order_auto_content_description">Reihenfolge: Autom.</string>
+    <string name="stop_order_last_content_description">Reihenfolge: Letzter</string>
     <string name="stop_detail_remove_start">Startstandort entfernen</string>
     <string name="stop_detail_remove_stop">Stopp entfernen</string>
     <string name="stop_detail_remove_end">Endstandort entfernen</string>

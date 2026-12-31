@@ -19,6 +19,7 @@ import java.util.function.Consumer;
 import de.deliveryroutenavigator.organicmaps.routing.DeliveryStatus;
 import de.deliveryroutenavigator.organicmaps.routing.Route;
 import de.deliveryroutenavigator.organicmaps.routing.RouteSummary;
+import de.deliveryroutenavigator.organicmaps.routing.StopOrder;
 
 public class RouteRepository {
 
@@ -106,6 +107,13 @@ public class RouteRepository {
                 }
             });
         });
+    }
+
+    public void updateActiveRouteStopOrder(final int stopIndex,
+                                           @NonNull final StopOrder stopOrder) {
+        Objects.requireNonNull(stopOrder, "stopOrder");
+        final long nowMillis = System.currentTimeMillis();
+        dbExecutor.execute(() -> routeDao.updateActiveRouteStopOrder(stopIndex, stopOrder, nowMillis));
     }
 
     public void createRoute(@NonNull final String name, @NonNull final Consumer<Route> onCreated) {

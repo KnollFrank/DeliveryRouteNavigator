@@ -29,4 +29,7 @@
     <color name="overlay_action_return">#FF2558D4</color>
     <color name="overlay_subtitle_text">#E0FFFFFF</color>
     <color name="overlay_circle_stroke">#CCFFFFFF</color>
+    <color name="stop_order_segment_border">#26000000</color>
+    <color name="stop_order_segment_selected_bg">#1A1E88E5</color>
+    <color name="stop_order_segment_selected_text">#FF1565C0</color>
 </resources>

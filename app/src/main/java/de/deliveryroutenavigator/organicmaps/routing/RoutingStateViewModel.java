@@ -429,6 +429,25 @@ public class RoutingStateViewModel extends AndroidViewModel {
         clearActiveArrivalConfirmationIfMatches(stopIndex);
     }
 
+    public void updateStopOrder(final int stopIndex, @NonNull final StopOrder stopOrder) {
+        Objects.requireNonNull(stopOrder, "stopOrder");
+        final Route route = currentRoute.getValue();
+        if (route == null
+                || stopIndex < 0
+                || stopIndex >= route.stops().size()
+                || route.isStartIndex(stopIndex)
+                || route.isEndIndex(stopIndex)) {
+            return;
+        }
+        if (route.stops().get(stopIndex).stopOrder() == stopOrder) {
+            return;
+        }
+        routeEditedBeforeInitialLoad = true;
+        final Route updatedRoute = route.withStopOrder(stopIndex, stopOrder);
+        currentRoute.setValue(updatedRoute);
+        routeRepository.updateActiveRouteStopOrder(stopIndex, stopOrder);
+    }
+
     @NonNull
     public LiveData<StopArrivalEvent> getActiveArrivalConfirmationLiveData() {
         return activeArrivalConfirmation;

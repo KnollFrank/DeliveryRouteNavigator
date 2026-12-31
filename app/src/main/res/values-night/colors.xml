@@ -13,4 +13,7 @@
     <color name="map_control_button_background">#D916181B</color>
     <color name="map_control_button_stroke">#33FFFFFF</color>
     <color name="map_control_button_icon">#FFFFFFFF</color>
+    <color name="stop_order_segment_border">#33FFFFFF</color>
+    <color name="stop_order_segment_selected_bg">#3364B5F6</color>
+    <color name="stop_order_segment_selected_text">#FF90CAF9</color>
 </resources>

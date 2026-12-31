@@ -27,6 +27,7 @@ import de.deliveryroutenavigator.organicmaps.routing.RouteMapDownloadHost;
 import de.deliveryroutenavigator.organicmaps.routing.RoutingStateViewModel;
 import de.deliveryroutenavigator.organicmaps.routing.SingleStopNavigationSession;
 import de.deliveryroutenavigator.organicmaps.routing.Stop;
+import de.deliveryroutenavigator.organicmaps.routing.StopOrder;
 import de.deliveryroutenavigator.organicmaps.routing.ZoomHelper;
 import de.deliveryroutenavigator.settings.SettingsPreferences;
 
@@ -127,6 +128,13 @@ public class StopDetailFragment extends Fragment {
                                     final int stopIndex,
                                     @NonNull final DeliveryStatus status) {
                                 routingViewModel.updateStopDeliveryStatus(stopIndex, status);
+                            }
+
+                            @Override
+                            public void onStopOrderSelected(
+                                    final int stopIndex,
+                                    @NonNull final StopOrder stopOrder) {
+                                routingViewModel.updateStopOrder(stopIndex, stopOrder);
                             }
 
                             @Override

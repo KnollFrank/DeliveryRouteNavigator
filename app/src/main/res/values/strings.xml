@@ -60,6 +60,13 @@
     <string name="stop_detail_navigation_starting">Calculating…</string>
     <string name="stop_detail_delivery_status_label">Delivery status</string>
     <string name="stop_detail_edit_status_label">Change delivery status</string>
+    <string name="stop_detail_order_label">Order</string>
+    <string name="stop_order_first">First</string>
+    <string name="stop_order_auto">Auto</string>
+    <string name="stop_order_last">Last</string>
+    <string name="stop_order_first_content_description">Order: First</string>
+    <string name="stop_order_auto_content_description">Order: Auto</string>
+    <string name="stop_order_last_content_description">Order: Last</string>
     <string name="stop_detail_remove_start">Remove start location</string>
     <string name="stop_detail_remove_stop">Remove stop</string>
     <string name="stop_detail_remove_end">Remove end location</string>

@@ -7,8 +7,10 @@ import androidx.annotation.VisibleForTesting;
 import com.graphhopper.jsprit.core.algorithm.VehicleRoutingAlgorithm;
 import com.graphhopper.jsprit.core.algorithm.box.Jsprit;
 import com.graphhopper.jsprit.core.algorithm.listener.IterationEndsListener;
+import com.graphhopper.jsprit.core.algorithm.state.StateManager;
 import com.graphhopper.jsprit.core.problem.Location;
 import com.graphhopper.jsprit.core.problem.VehicleRoutingProblem;
+import com.graphhopper.jsprit.core.problem.constraint.ConstraintManager;
 import com.graphhopper.jsprit.core.problem.job.Service;
 import com.graphhopper.jsprit.core.problem.solution.VehicleRoutingProblemSolution;
 import com.graphhopper.jsprit.core.problem.solution.route.VehicleRoute;
@@ -21,6 +23,7 @@ import com.graphhopper.jsprit.core.util.Solutions;
 
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -100,6 +103,7 @@ public final class RouteOptimizer {
             @NonNull List<Stop> completedStops,
             @NonNull List<Stop> pendingStops,
             boolean hasOutOfOrderCompletedStops,
+            boolean hasOutOfOrderPendingStopOrders,
             boolean needsPendingOptimization,
             @NonNull List<Stop> subRouteStops,
             int[] subRouteOriginalIndices,
@@ -118,6 +122,8 @@ public final class RouteOptimizer {
             final List<Integer> pendingRouteIndices = new ArrayList<>();
             boolean seenPending = false;
             boolean hasOutOfOrderCompletedStops = false;
+            int maxPendingSequenceOrder = Integer.MIN_VALUE;
+            boolean hasOutOfOrderPendingStopOrders = false;
 
             for (int i = 0; i < deliveryStops.size(); i++) {
                 final Stop stop = deliveryStops.get(i);
@@ -132,6 +138,12 @@ public final class RouteOptimizer {
                     pendingStops.add(stop);
                     pendingRouteIndices.add(routeStopIndex);
                     seenPending = true;
+                    final int sequenceOrder = stop.stopOrder().sequenceOrder();
+                    if (sequenceOrder < maxPendingSequenceOrder) {
+                        hasOutOfOrderPendingStopOrders = true;
+                    } else {
+                        maxPendingSequenceOrder = sequenceOrder;
+                    }
                 }
             }
 
@@ -150,6 +162,7 @@ public final class RouteOptimizer {
                         List.copyOf(completedStops),
                         List.copyOf(pendingStops),
                         hasOutOfOrderCompletedStops,
+                        hasOutOfOrderPendingStopOrders,
                         false,
                         List.of(),
                         new int[0],
@@ -203,6 +216,7 @@ public final class RouteOptimizer {
                     List.copyOf(completedStops),
                     List.copyOf(pendingStops),
                     hasOutOfOrderCompletedStops,
+                    hasOutOfOrderPendingStopOrders,
                     true,
                     List.copyOf(subRouteStops),
                     subRouteOriginalIndices,
@@ -212,7 +226,17 @@ public final class RouteOptimizer {
         }
 
         boolean canOptimize() {
-            return hasOutOfOrderCompletedStops || needsPendingOptimization;
+            return hasOutOfOrderCompletedStops || hasOutOfOrderPendingStopOrders || needsPendingOptimization;
+        }
+
+        @NonNull
+        List<Stop> pendingStopsSortedByOrder() {
+            if (!hasOutOfOrderPendingStopOrders) {
+                return pendingStops;
+            }
+            final List<Stop> sorted = new ArrayList<>(pendingStops);
+            sorted.sort(Comparator.comparingInt(stop -> stop.stopOrder().sequenceOrder()));
+            return List.copyOf(sorted);
         }
 
         @NonNull
@@ -292,6 +316,22 @@ public final class RouteOptimizer {
             return route;
         }
         return plan.buildRouteWithPendingStops(plan.pendingStops);
+    }
+
+    /**
+     * Reorders {@code route}'s delivery stops without road distance routing by placing completed
+     * stops first and stably ordering open ({@link DeliveryStatus#PENDING}) stops by their
+     * configured {@link StopOrder} ({@link StopOrder#FIRST}, {@link StopOrder#AUTO},
+     * {@link StopOrder#LAST}).
+     */
+    @NonNull
+    public static Route reorderWithoutRoadDistance(@NonNull final Route route) {
+        Objects.requireNonNull(route, "route");
+        final OptimizationPlan plan = OptimizationPlan.create(route, null);
+        if (!plan.hasOutOfOrderCompletedStops && !plan.hasOutOfOrderPendingStopOrders) {
+            return route;
+        }
+        return plan.buildRouteWithPendingStops(plan.pendingStopsSortedByOrder());
     }
 
     private record UniqueMissingPair(
@@ -478,7 +518,7 @@ public final class RouteOptimizer {
         }
         if (!plan.needsPendingOptimization) {
             progressListener.onRouteOptimizationProgress(100);
-            return Optional.of(plan.buildRouteWithPendingStops(plan.pendingStops));
+            return Optional.of(plan.buildRouteWithPendingStops(plan.pendingStopsSortedByOrder()));
         }
 
         final Optional<Route> primaryResult =
@@ -662,7 +702,7 @@ public final class RouteOptimizer {
         }
         if (!plan.needsPendingOptimization) {
             progressPercentageListener.accept(100);
-            return Optional.of(plan.buildRouteWithPendingStops(plan.pendingStops));
+            return Optional.of(plan.buildRouteWithPendingStops(plan.pendingStopsSortedByOrder()));
         }
 
         validateSquareMatrix(distancesMeters);
@@ -690,11 +730,16 @@ public final class RouteOptimizer {
             @NonNull final double[][] subDistancesMeters,
             @NonNull final Consumer<Integer> progressPercentageListener,
             @NonNull final BooleanSupplier isCanceled) {
+        final StopOrder[] subStopOrders = new StopOrder[plan.subRouteStops.size()];
+        for (int i = 0; i < plan.subRouteStops.size(); i++) {
+            subStopOrders[i] = plan.subRouteStops.get(i).stopOrder();
+        }
         final List<Integer> optimizedOrder =
                 optimizeStopOrder(
                         subDistancesMeters,
                         plan.fixSubRouteStart,
                         plan.fixSubRouteEnd,
+                        subStopOrders,
                         progressPercentageListener,
                         isCanceled);
         if (isCanceled.getAsBoolean() || optimizedOrder.size() != plan.subRouteStops.size()) {
@@ -771,12 +816,33 @@ public final class RouteOptimizer {
             final boolean fixDestination,
             @NonNull final Consumer<Integer> progressPercentageListener,
             @NonNull final BooleanSupplier isCanceled) {
+        return optimizeStopOrder(
+                distancesMeters,
+                fixStart,
+                fixDestination,
+                null,
+                progressPercentageListener,
+                isCanceled);
+    }
+
+    @NonNull
+    static List<Integer> optimizeStopOrder(
+            @NonNull final double[][] distancesMeters,
+            final boolean fixStart,
+            final boolean fixDestination,
+            @Nullable final StopOrder[] stopOrders,
+            @NonNull final Consumer<Integer> progressPercentageListener,
+            @NonNull final BooleanSupplier isCanceled) {
         Objects.requireNonNull(distancesMeters, "distancesMeters");
         Objects.requireNonNull(progressPercentageListener, "progressPercentageListener");
         Objects.requireNonNull(isCanceled, "isCanceled");
 
         final int stopCount = distancesMeters.length;
         validateSquareMatrix(distancesMeters);
+        if (stopOrders != null && stopOrders.length != stopCount) {
+            throw new IllegalArgumentException(
+                    "stopOrders length (" + stopOrders.length + ") must match stopCount (" + stopCount + ")");
+        }
 
         final int deliveryStopCount = stopCount - (fixStart ? 1 : 0) - (fixDestination ? 1 : 0);
         if (deliveryStopCount < 2 || stopCount < 3) {
@@ -823,19 +889,34 @@ public final class RouteOptimizer {
 
         final int firstJobIndex = fixStart ? 1 : 0;
         final int lastJobIndexExclusive = fixDestination ? stopCount - 1 : stopCount;
+        boolean hasCustomStopOrders = false;
         for (int i = firstJobIndex; i < lastJobIndexExclusive; i++) {
+            final StopOrder stopOrder =
+                    stopOrders != null && stopOrders[i] != null ? stopOrders[i] : StopOrder.AUTO;
+            if (stopOrder != StopOrder.AUTO) {
+                hasCustomStopOrders = true;
+            }
             final Service service =
                     Service.Builder.newInstance(String.valueOf(i))
                             .setLocation(locationFor(i))
+                            .setUserData(stopOrder)
                             .build();
             problemBuilder.addJob(service);
         }
 
         final VehicleRoutingProblem problem = problemBuilder.build();
-        final VehicleRoutingAlgorithm algorithm =
+        final Jsprit.Builder algorithmBuilder =
                 Jsprit.Builder.newInstance(problem)
-                        .setProperty(Jsprit.Parameter.THREADS, "1")
-                        .buildAlgorithm();
+                        .setProperty(Jsprit.Parameter.THREADS, "1");
+        if (hasCustomStopOrders) {
+            final StateManager stateManager = new StateManager(problem);
+            final ConstraintManager constraintManager = new ConstraintManager(problem, stateManager);
+            constraintManager.addConstraint(
+                    new StopOrderConstraint(),
+                    ConstraintManager.Priority.CRITICAL);
+            algorithmBuilder.setStateAndConstraintManager(stateManager, constraintManager);
+        }
+        final VehicleRoutingAlgorithm algorithm = algorithmBuilder.buildAlgorithm();
         algorithm.addTerminationCriterion(discoveredSolution -> isCanceled.getAsBoolean());
         algorithm.addListener(
                 getIterationEndsListener(progressPercentageListener, algorithm.getMaxIterations()));

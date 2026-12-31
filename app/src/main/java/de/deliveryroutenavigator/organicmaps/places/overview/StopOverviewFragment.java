@@ -340,7 +340,7 @@ public class StopOverviewFragment extends Fragment {
             return;
         }
         if (!RouteOptimizer.needsRoadDistanceOptimization(route)) {
-            applyRoute(RouteOptimizer.reorderCompletedStopsFirst(route), true);
+            applyRoute(RouteOptimizer.reorderWithoutRoadDistance(route), true);
             return;
         }
         if (requireActivity() instanceof final RouteMapDownloadHost host

@@ -11,6 +11,7 @@ import androidx.recyclerview.widget.RecyclerView;
 import de.deliveryroutenavigator.R;
 import de.deliveryroutenavigator.databinding.ItemStopBinding;
 import de.deliveryroutenavigator.organicmaps.routing.DeliveryStatus;
+import de.deliveryroutenavigator.organicmaps.routing.StopOrder;
 
 class ViewHolder extends RecyclerView.ViewHolder {
 
@@ -47,6 +48,28 @@ class ViewHolder extends RecyclerView.ViewHolder {
                         ContextCompat.getColorStateList(context, R.color.delivery_status_not_delivered));
                 binding.ivDeliveryStatus.setContentDescription(
                         context.getString(R.string.delivery_status_not_delivered));
+            }
+        }
+    }
+
+    public void setStopOrder(@NonNull final StopOrder stopOrder) {
+        final Context context = itemView.getContext();
+        switch (stopOrder) {
+            case AUTO -> {
+                binding.ivStopOrder.setVisibility(View.GONE);
+                binding.ivStopOrder.setContentDescription(null);
+            }
+            case FIRST -> {
+                binding.ivStopOrder.setVisibility(View.VISIBLE);
+                binding.ivStopOrder.setImageResource(R.drawable.ic_stop_order_first);
+                binding.ivStopOrder.setContentDescription(
+                        context.getString(R.string.stop_order_first_content_description));
+            }
+            case LAST -> {
+                binding.ivStopOrder.setVisibility(View.VISIBLE);
+                binding.ivStopOrder.setImageResource(R.drawable.ic_stop_order_last);
+                binding.ivStopOrder.setContentDescription(
+                        context.getString(R.string.stop_order_last_content_description));
             }
         }
     }

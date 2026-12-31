@@ -158,6 +158,21 @@ public record Route(
     }
 
     @NonNull
+    public Route withStopOrder(final int stopIndex, @NonNull final StopOrder stopOrder) {
+        Objects.requireNonNull(stopOrder, "stopOrder");
+        if (stopIndex < 0 || stopIndex >= size() || isStartIndex(stopIndex) || isEndIndex(stopIndex)) {
+            return this;
+        }
+        final int deliveryIndex = deliveryStopIndexForRouteStopIndex(stopIndex);
+        if (deliveryIndex < 0) {
+            return this;
+        }
+        final List<Stop> updatedStops = new ArrayList<>(deliveryStops);
+        updatedStops.set(deliveryIndex, updatedStops.get(deliveryIndex).withStopOrder(stopOrder));
+        return new Route(start, updatedStops, end);
+    }
+
+    @NonNull
     public Route withoutStop(final int stopIndex) {
         if (stopIndex < 0 || stopIndex >= size()) {
             return this;

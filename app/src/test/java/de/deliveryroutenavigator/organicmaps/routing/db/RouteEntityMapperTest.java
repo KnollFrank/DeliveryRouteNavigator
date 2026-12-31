@@ -14,6 +14,7 @@ import app.organicmaps.sdk.bookmarks.data.RoadWarningMarkType;
 import de.deliveryroutenavigator.organicmaps.routing.DeliveryStatus;
 import de.deliveryroutenavigator.organicmaps.routing.Route;
 import de.deliveryroutenavigator.organicmaps.routing.Stop;
+import de.deliveryroutenavigator.organicmaps.routing.StopOrder;
 import de.deliveryroutenavigator.organicmaps.routing.StopRole;
 
 public class RouteEntityMapperTest {
@@ -85,17 +86,27 @@ public class RouteEntityMapperTest {
 
     @Test
     public void roundTrip_preservesRouteWithoutStartOrEnd() {
-        final Stop stopA = new Stop(MapObject.createMapObject(MapObject.SEARCH, "Stop A", "", 48.52, 9.05));
-        final Stop stopB = new Stop(MapObject.createMapObject(MapObject.SEARCH, "Stop B", "", 48.53, 9.06));
+        final Stop stopA = new Stop(
+                MapObject.createMapObject(MapObject.SEARCH, "Stop A", "", 48.52, 9.05),
+                DeliveryStatus.PENDING,
+                StopOrder.FIRST);
+        final Stop stopB = new Stop(
+                MapObject.createMapObject(MapObject.SEARCH, "Stop B", "", 48.53, 9.06),
+                DeliveryStatus.PENDING,
+                StopOrder.LAST);
         final Route original = new Route(null, List.of(stopA, stopB), null);
 
         final List<RouteStopEntity> entities = RouteEntityMapper.toEntities(original, 7L);
+        assertEquals(StopOrder.FIRST, entities.get(0).stopOrder);
+        assertEquals(StopOrder.LAST, entities.get(1).stopOrder);
         final Route restored = RouteEntityMapper.toRoute(entities);
 
         assertEquals(original, restored);
         assertNull(restored.start());
         assertNull(restored.end());
         assertEquals(2, restored.deliveryStops().size());
+        assertEquals(StopOrder.FIRST, restored.deliveryStops().get(0).stopOrder());
+        assertEquals(StopOrder.LAST, restored.deliveryStops().get(1).stopOrder());
     }
 
     @Test
