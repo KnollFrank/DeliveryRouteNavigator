@@ -84,4 +84,19 @@ public class UiHelperTest {
         assertEquals(0, UiHelper.computeRemainingImeBottomInset(144, 144));
         assertEquals(756, UiHelper.computeRemainingImeBottomInset(900, 144));
     }
+
+    @Test
+    public void computeVisibleMapViewport_usesCurrentObstructionsOrFallsBackToCollapsedSheet() {
+        final var normal = UiHelper.computeVisibleMapViewport(
+                1080, 2400, 72, 180, 72, 360, 1968, 1968, 3.0f).orElseThrow();
+        assertEquals(72, normal.visibleLeftPx());
+        assertEquals(1008, normal.visibleRightPx());
+        assertEquals(180, normal.visibleTopPx());
+        assertEquals(1896, normal.visibleBottomPx());
+
+        final var expandedSheetFallback = UiHelper.computeVisibleMapViewport(
+                1080, 2400, 72, 180, 72, 360, 240, 1968, 3.0f).orElseThrow();
+        assertEquals(180, expandedSheetFallback.visibleTopPx());
+        assertEquals(1896, expandedSheetFallback.visibleBottomPx());
+    }
 }

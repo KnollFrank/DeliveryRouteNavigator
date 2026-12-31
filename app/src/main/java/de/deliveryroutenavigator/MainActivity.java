@@ -315,15 +315,28 @@ public class MainActivity extends AppCompatActivity
     }
 
     private void zoomToFitRoute(@NonNull final Route route) {
+        final RoutingStateViewModel routingStateViewModel = RoutingStateViewModel.of(this);
+        final List<List<LatLon>> legPolylines =
+                route.equals(routingStateViewModel.getCurrentRoute())
+                        ? routingStateViewModel.getRouteLegPolylines().getValue()
+                        : null;
         if (uiHelper != null) {
             uiHelper
                     .getVisibleMapViewport()
                     .ifPresentOrElse(
-                            viewport -> ZoomHelper.zoomToFitRoute(route, viewport),
-                            () -> ZoomHelper.zoomToFitRoute(route));
+                            viewport -> ZoomHelper.zoomToFitRoute(route, legPolylines, viewport),
+                            () -> ZoomHelper.zoomToFitRoute(route, legPolylines, null));
         } else {
-            ZoomHelper.zoomToFitRoute(route);
+            ZoomHelper.zoomToFitRoute(route, legPolylines, null);
         }
+    }
+
+    @Override
+    public void zoomToRoute(@NonNull final Route route) {
+        if (!Map.isEngineCreated() || route.isEmpty()) {
+            return;
+        }
+        zoomToFitRoute(route);
     }
 
     @Override
@@ -546,8 +559,10 @@ public class MainActivity extends AppCompatActivity
                         locationAndCompassTracker::onMyPositionModeChanged,
                         this::requestOverlayPermissionForStop);
         getLifecycle().addObserver(navigationUiController);
-        binding.myPosition.setOnClickListener(
-                view -> LocationState.nativeSwitchToNextMode());
+        binding.myPosition.setOnClickListener(view -> {
+            ZoomHelper.cancelPendingZoom();
+            LocationState.nativeSwitchToNextMode();
+        });
         binding.btnEntireRoute.setOnClickListener(
                 view -> zoomToEntireRoute());
         binding.btnBurgerMenu.setOnClickListener(
@@ -864,6 +879,7 @@ public class MainActivity extends AppCompatActivity
 
     @Override
     protected void onStop() {
+        ZoomHelper.cancelPendingZoom();
         if (mapUpdateCheckInFlight) {
             serverCatalogLoader.cancel();
             mapUpdateCheckInFlight = false;
@@ -964,6 +980,7 @@ public class MainActivity extends AppCompatActivity
 
     @Override
     protected void onDestroy() {
+        ZoomHelper.cancelPendingZoom();
         clearInitialMapLocationListener();
         serverCatalogLoader.shutdown();
         mainHandler.removeCallbacksAndMessages(null);

@@ -30,10 +30,11 @@ class UiHelper {
     private static final int NO_OFFSET = -1;
     private static final int MAP_BUTTONS_GAP_DP = 12;
     private static final float MAP_BUTTONS_INTERACTIVE_ALPHA_THRESHOLD = 0.05f;
-    private static final int FIT_ROUTE_HORIZONTAL_PADDING_DP = 36;
-    private static final int FIT_ROUTE_TOP_PADDING_DP = 64;
-    private static final int FIT_ROUTE_BOTTOM_PADDING_DP = 48;
+    private static final int FIT_ROUTE_HORIZONTAL_PADDING_DP = 24;
+    private static final int FIT_ROUTE_TOP_PADDING_DP = 36;
+    private static final int FIT_ROUTE_BOTTOM_PADDING_DP = 24;
     private static final int FIT_ROUTE_MIN_VISIBLE_HEIGHT_DP = 120;
+    private static final float BASELINE_DENSITY_DPI = 160.0f;
     private static final int STOP_NAV_ARROW_FALLBACK_HEIGHT_DP = 48;
 
     private final ActivityMainBinding binding;
@@ -196,7 +197,7 @@ class UiHelper {
         if (mapHeight <= 0) {
             return Optional.empty();
         }
-        return getVisibleMapViewport(getBottomSheetTop(mapHeight));
+        return getVisibleMapViewport(getMapButtonsAnchorTop(mapHeight));
     }
 
     public Optional<ZoomHelper.Viewport> getVisibleMapViewportAboveHalfExpandedBottomSheet() {
@@ -205,32 +206,54 @@ class UiHelper {
             return Optional.empty();
         }
         final int halfExpandedSheetTop = getHalfExpandedBottomSheetTop(mapHeight);
-        return getVisibleMapViewport(Math.min(getBottomSheetTop(mapHeight), halfExpandedSheetTop));
+        return getVisibleMapViewport(Math.min(getMapButtonsAnchorTop(mapHeight), halfExpandedSheetTop));
     }
 
-    private Optional<ZoomHelper.Viewport> getVisibleMapViewport(final int sheetTop) {
+    private Optional<ZoomHelper.Viewport> getVisibleMapViewport(final int bottomObstructionTop) {
         final int mapWidth = binding.map.getWidth();
         final int mapHeight = binding.map.getHeight();
-        if (mapWidth <= 0 || mapHeight <= 0) {
-            return Optional.empty();
-        }
+        final int topObstructionBottom = getTopObstructionBottom();
         final int horizontalPadding = pixelConverter.dpToPx(FIT_ROUTE_HORIZONTAL_PADDING_DP);
-        final int visibleLeft = Math.min(horizontalPadding, mapWidth / 4);
-        final int visibleRight = Math.max(visibleLeft + 1, mapWidth - visibleLeft);
-        final int topPadding = topInset + pixelConverter.dpToPx(FIT_ROUTE_TOP_PADDING_DP);
+        final int topPadding = topObstructionBottom + pixelConverter.dpToPx(FIT_ROUTE_TOP_PADDING_DP);
         final int bottomPadding = pixelConverter.dpToPx(FIT_ROUTE_BOTTOM_PADDING_DP);
         final int minVisibleHeight = pixelConverter.dpToPx(FIT_ROUTE_MIN_VISIBLE_HEIGHT_DP);
+        final int collapsedSheetTop = mapHeight - getCollapsedBottomSheetHeight();
+        final float density = resolveMapDensity();
+        return computeVisibleMapViewport(
+                mapWidth,
+                mapHeight,
+                horizontalPadding,
+                topPadding,
+                bottomPadding,
+                minVisibleHeight,
+                bottomObstructionTop,
+                collapsedSheetTop,
+                density);
+    }
 
-        final int candidateBottom = sheetTop - bottomPadding;
+    static Optional<ZoomHelper.Viewport> computeVisibleMapViewport(
+            final int mapWidth,
+            final int mapHeight,
+            final int horizontalPadding,
+            final int topPadding,
+            final int bottomPadding,
+            final int minVisibleHeight,
+            final int bottomObstructionTop,
+            final int collapsedSheetTop,
+            final float density) {
+        if (mapWidth <= 0 || mapHeight <= 0 || density <= 0.0f) {
+            return Optional.empty();
+        }
+        final int visibleLeft = Math.min(horizontalPadding, mapWidth / 4);
+        final int visibleRight = Math.max(visibleLeft + 1, mapWidth - visibleLeft);
+        final int candidateBottom = bottomObstructionTop - bottomPadding;
         final int effectiveBottom;
         if (candidateBottom - topPadding >= minVisibleHeight) {
             effectiveBottom = candidateBottom;
         } else {
-            final int collapsedSheetTop = mapHeight - getCollapsedBottomSheetHeight();
             effectiveBottom = Math.max(topPadding + 1, collapsedSheetTop - bottomPadding);
         }
         final int effectiveTop = Math.min(topPadding, effectiveBottom - 1);
-        final float density = binding.getRoot().getResources().getDisplayMetrics().density;
         final ZoomHelper.Viewport viewport =
                 new ZoomHelper.Viewport(
                         mapWidth,
@@ -241,6 +264,21 @@ class UiHelper {
                         effectiveBottom,
                         density);
         return viewport.isValid() ? Optional.of(viewport) : Optional.empty();
+    }
+
+    private int getTopObstructionBottom() {
+        if (binding.navigationBanner.getVisibility() == View.VISIBLE && binding.navigationBanner.getHeight() > 0) {
+            return Math.max(topInset, binding.navigationBanner.getBottom());
+        }
+        return topInset;
+    }
+
+    private float resolveMapDensity() {
+        final int densityDpi = binding.getRoot().getResources().getConfiguration().densityDpi;
+        if (densityDpi > 0) {
+            return densityDpi / BASELINE_DENSITY_DPI;
+        }
+        return binding.getRoot().getResources().getDisplayMetrics().density;
     }
 
     private int getHalfExpandedBottomSheetTop(final int rootHeight) {

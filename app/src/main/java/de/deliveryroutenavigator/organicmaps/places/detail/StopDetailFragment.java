@@ -453,7 +453,11 @@ public class StopDetailFragment extends Fragment {
         routingViewModel.clearNotifiedStops();
         routingViewModel.setCurrentRoute(updatedRoute);
         if (!updatedRoute.stops().isEmpty()) {
-            ZoomHelper.zoomToFitRoute(updatedRoute);
+            if (requireActivity() instanceof final MapZoomHost host) {
+                host.zoomToRoute(updatedRoute);
+            } else {
+                ZoomHelper.zoomToFitRoute(updatedRoute);
+            }
         }
         PlacesNavigatorProvider.getPlacesNavigator(this).goBack();
     }

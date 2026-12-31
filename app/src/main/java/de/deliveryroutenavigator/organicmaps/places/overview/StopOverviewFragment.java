@@ -678,7 +678,11 @@ public class StopOverviewFragment extends Fragment {
         routingViewModel.clearNotifiedStops();
         routingViewModel.setCurrentRoute(route);
         if (zoomToFit && !route.isEmpty()) {
-            ZoomHelper.zoomToFitRoute(route);
+            if (requireActivity() instanceof final MapZoomHost host) {
+                host.zoomToRoute(route);
+            } else {
+                ZoomHelper.zoomToFitRoute(route);
+            }
         }
         if (stopsAdapter != null) {
             stopsAdapter.setRoute(route);
