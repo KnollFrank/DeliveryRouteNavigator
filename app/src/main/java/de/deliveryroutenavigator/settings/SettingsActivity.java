@@ -17,10 +17,12 @@ import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import java.util.List;
 import java.util.Objects;
 
+import de.deliveryroutenavigator.BuildConfig;
 import de.deliveryroutenavigator.R;
 import de.deliveryroutenavigator.databinding.ActivitySettingsBinding;
 import de.deliveryroutenavigator.overlay.NavigationOverlayPermissionHelper;
 import de.deliveryroutenavigator.overlay.NavigationOverlayService;
+import de.deliveryroutenavigator.update.AppUpdateController;
 
 public class SettingsActivity extends AppCompatActivity {
 
@@ -28,6 +30,7 @@ public class SettingsActivity extends AppCompatActivity {
 
     private ActivitySettingsBinding binding;
     private SettingsPreferences settingsPreferences;
+    private AppUpdateController appUpdateController;
     private boolean updatingOverlaySwitch;
 
     public static void start(@NonNull final Context context) {
@@ -41,6 +44,7 @@ public class SettingsActivity extends AppCompatActivity {
         binding = ActivitySettingsBinding.inflate(getLayoutInflater());
         setContentView(binding.getRoot());
         settingsPreferences = SettingsPreferences.of(this);
+        appUpdateController = new AppUpdateController(this);
 
         applyInsets();
         setupToolbar();
@@ -49,8 +53,19 @@ public class SettingsActivity extends AppCompatActivity {
         binding.itemNavigationOverlay.setOnClickListener(view -> onNavigationOverlayRowClicked());
         binding.switchNavigationOverlay.setOnCheckedChangeListener(
                 (buttonView, isChecked) -> onNavigationOverlaySwitchChanged(isChecked));
+        binding.tvAppUpdateSummary.setText(
+                getString(R.string.settings_app_update_summary, BuildConfig.VERSION_NAME));
+        binding.itemAppUpdate.setOnClickListener(view -> appUpdateController.checkManually());
         updateNavigationAppSummary();
         updateNavigationOverlayState();
+    }
+
+    @Override
+    protected void onDestroy() {
+        if (appUpdateController != null) {
+            appUpdateController.destroy();
+        }
+        super.onDestroy();
     }
 
     @Override

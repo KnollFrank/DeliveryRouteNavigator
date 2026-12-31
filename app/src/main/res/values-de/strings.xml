@@ -255,4 +255,28 @@
     <string name="settings_navigation_overlay_disabled">Deaktiviert</string>
     <string name="settings_navigation_overlay_permission_required">Tippen, um „Über anderen Apps einblenden“ zu erlauben</string>
     <string name="settings_navigation_overlay_internal_hint">Nur bei externer Navigations-App aktiv</string>
+
+    <string name="settings_app_update">App-Updates</string>
+    <string name="settings_app_update_summary">Version %1$s · Tippen, um nach Updates zu suchen</string>
+    <string name="app_update_checking">Suche nach Updates…</string>
+    <string name="app_update_up_to_date_title">App ist aktuell</string>
+    <string name="app_update_up_to_date_message">Du verwendest bereits die neueste Version (%1$s).</string>
+    <string name="app_update_available_title">Update verfügbar</string>
+    <string name="app_update_available_message">Version %1$s ist verfügbar (aktuell installiert: %2$s).</string>
+    <string name="app_update_available_size">Downloadgröße: %1$s</string>
+    <string name="app_update_changelog_header">Neuerungen:</string>
+    <string name="app_update_action_update">Aktualisieren</string>
+    <string name="app_update_action_later">Später</string>
+    <string name="app_update_action_retry">Erneut versuchen</string>
+    <string name="app_update_downloading">Version %1$s wird heruntergeladen…</string>
+    <string name="app_update_download_progress_percent">%1$d %%</string>
+    <string name="app_update_download_size_progress">%1$s / %2$s</string>
+    <string name="app_update_error_title">Update-Prüfung fehlgeschlagen</string>
+    <string name="app_update_check_error_message">Updates konnten nicht geprüft werden: %1$s</string>
+    <string name="app_update_download_error_title">Download fehlgeschlagen</string>
+    <string name="app_update_download_error_message">Das Update konnte nicht heruntergeladen werden: %1$s</string>
+    <string name="app_update_permission_title">App-Installation erlauben</string>
+    <string name="app_update_permission_message">Um Updates direkt zu installieren, aktiviere bitte in den Android-Einstellungen „Apps aus dieser Quelle zulassen“ für Lieferrouten-Navigator. Die Installation startet automatisch, sobald du zurückkehrst.</string>
+    <string name="app_update_permission_open_settings">Einstellungen öffnen</string>
+    <string name="app_update_install_error_message">Das Installationsprogramm konnte nicht gestartet werden: %1$s</string>
 </resources>

@@ -260,4 +260,28 @@
     <string name="settings_navigation_overlay_disabled">Disabled</string>
     <string name="settings_navigation_overlay_permission_required">Tap to allow “Display over other apps”</string>
     <string name="settings_navigation_overlay_internal_hint">Only active with an external navigation app</string>
+
+    <string name="settings_app_update">App updates</string>
+    <string name="settings_app_update_summary">Version %1$s · Tap to check for updates</string>
+    <string name="app_update_checking">Checking for updates…</string>
+    <string name="app_update_up_to_date_title">App is up to date</string>
+    <string name="app_update_up_to_date_message">You are already using the latest version (%1$s).</string>
+    <string name="app_update_available_title">Update available</string>
+    <string name="app_update_available_message">Version %1$s is available (currently installed: %2$s).</string>
+    <string name="app_update_available_size">Download size: %1$s</string>
+    <string name="app_update_changelog_header">What’s new:</string>
+    <string name="app_update_action_update">Update</string>
+    <string name="app_update_action_later">Later</string>
+    <string name="app_update_action_retry">Retry</string>
+    <string name="app_update_downloading">Downloading version %1$s…</string>
+    <string name="app_update_download_progress_percent">%1$d%%</string>
+    <string name="app_update_download_size_progress">%1$s / %2$s</string>
+    <string name="app_update_error_title">Update check failed</string>
+    <string name="app_update_check_error_message">Could not check for updates: %1$s</string>
+    <string name="app_update_download_error_title">Download failed</string>
+    <string name="app_update_download_error_message">Could not download the update: %1$s</string>
+    <string name="app_update_permission_title">Allow app installation</string>
+    <string name="app_update_permission_message">To install updates directly, please enable “Allow from this source” for Delivery Route Navigator in Android settings. Installation will continue automatically when you return.</string>
+    <string name="app_update_permission_open_settings">Open settings</string>
+    <string name="app_update_install_error_message">Could not open the installer: %1$s</string>
 </resources>

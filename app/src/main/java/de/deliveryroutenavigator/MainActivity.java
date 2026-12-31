@@ -73,6 +73,7 @@ import de.deliveryroutenavigator.organicmaps.routing.management.RouteManagementH
 import de.deliveryroutenavigator.overlay.NavigationOverlayPermissionHelper;
 import de.deliveryroutenavigator.overlay.NavigationOverlayService;
 import de.deliveryroutenavigator.settings.SettingsActivity;
+import de.deliveryroutenavigator.update.AppUpdateController;
 
 public class MainActivity extends AppCompatActivity
         implements NavigationHost, BottomSheetHost, MapZoomHost, RouteMapDownloadHost, RouteManagementHost {
@@ -102,6 +103,8 @@ public class MainActivity extends AppCompatActivity
     private Location pendingInitialMapPromptLocation;
     @Nullable
     private LocationHelper initialPromptLocationHelper;
+    @Nullable
+    private AppUpdateController appUpdateController;
     private int pendingOverlayPermissionStopIndex = -1;
     private boolean resumeShouldLaunchPendingExternalStop;
     private final ActivityResultLauncher<Intent> overlayPermissionLauncher =
@@ -122,6 +125,7 @@ public class MainActivity extends AppCompatActivity
     protected void onCreate(final Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         EdgeToEdge.enable(this);
+        appUpdateController = new AppUpdateController(this);
         getSupportFragmentManager().addOnBackStackChangedListener(this::syncOverlayFragmentState);
         registerMapDownloadResultListeners();
         final RoutingStateViewModel routingStateViewModel = RoutingStateViewModel.of(this);
@@ -904,6 +908,9 @@ public class MainActivity extends AppCompatActivity
         NavigationOverlayService.stop(this);
         updateDownloadMapsBadge();
         checkForMapUpdatesOnServerIfNeeded();
+        if (appUpdateController != null && !isNavigationActive()) {
+            appUpdateController.checkAutomaticallyIfDue();
+        }
         RoutingStateViewModel.of(this).recalculateRouteDistanceIfNeeded();
         if (resumeShouldLaunchPendingExternalStop) {
             resumeShouldLaunchPendingExternalStop = false;
@@ -983,6 +990,9 @@ public class MainActivity extends AppCompatActivity
         ZoomHelper.cancelPendingZoom();
         clearInitialMapLocationListener();
         serverCatalogLoader.shutdown();
+        if (appUpdateController != null) {
+            appUpdateController.destroy();
+        }
         mainHandler.removeCallbacksAndMessages(null);
         if (organicMapsInitialized) {
             Framework.setCustomPinClickListener(null);

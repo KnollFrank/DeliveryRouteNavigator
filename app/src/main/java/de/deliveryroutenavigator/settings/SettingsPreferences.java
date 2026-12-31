@@ -15,6 +15,8 @@ public class SettingsPreferences {
     private static final String KEY_EXTERNAL_NAV_OVERLAY_ENABLED = "external_navigation_overlay_enabled";
     private static final String KEY_ADDRESS_SCANNER_LANGUAGE = "address_scanner_language";
     private static final String KEY_DOWNLOAD_SERVER_INITIALIZED = "map_download_server_initialized";
+    private static final String KEY_LAST_APP_UPDATE_CHECK_MS = "last_app_update_check_ms";
+    private static final String KEY_DISMISSED_APP_UPDATE_VERSION_CODE = "dismissed_app_update_version_code";
 
     private final SharedPreferences sharedPreferences;
 
@@ -76,5 +78,25 @@ public class SettingsPreferences {
 
     public void markDownloadServerInitialized() {
         sharedPreferences.edit().putBoolean(KEY_DOWNLOAD_SERVER_INITIALIZED, true).apply();
+    }
+
+    public long getLastAppUpdateCheckMs() {
+        return sharedPreferences.getLong(KEY_LAST_APP_UPDATE_CHECK_MS, 0L);
+    }
+
+    public void setLastAppUpdateCheckMs(final long timestampMs) {
+        sharedPreferences.edit().putLong(KEY_LAST_APP_UPDATE_CHECK_MS, timestampMs).apply();
+    }
+
+    public int getDismissedAppUpdateVersionCode() {
+        return sharedPreferences.getInt(KEY_DISMISSED_APP_UPDATE_VERSION_CODE, 0);
+    }
+
+    public void setDismissedAppUpdateVersionCode(final int versionCode) {
+        sharedPreferences.edit().putInt(KEY_DISMISSED_APP_UPDATE_VERSION_CODE, versionCode).apply();
+    }
+
+    public void clearDismissedAppUpdateVersionCode() {
+        sharedPreferences.edit().remove(KEY_DISMISSED_APP_UPDATE_VERSION_CODE).apply();
     }
 }
