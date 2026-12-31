@@ -165,5 +165,47 @@ public class RouteDaoTest {
         assertTrue(lastDelete.activeRouteChanged());
         assertNull(routeDao.getActiveRoute());
         assertTrue(lastDelete.activeStops().isEmpty());
+        assertNull(lastDelete.activeSortedSignature());
+    }
+
+    @Test
+    public void sortedSignature_persistsAcrossEditsSwitchesAndDuplication() {
+        final List<RouteStopEntity> stops = List.of(
+                new RouteStopEntity(0L, 0, false, "Start", "", "Str 0", 48.50, 9.00, DeliveryStatus.PENDING, StopRole.START),
+                new RouteStopEntity(0L, 1, false, "Stop A", "", "Str 1", 48.51, 9.01, DeliveryStatus.PENDING, StopRole.STOP),
+                new RouteStopEntity(0L, 2, false, "Stop B", "", "Str 2", 48.52, 9.02, DeliveryStatus.PENDING, StopRole.STOP));
+
+        routeDao.saveSortedActiveRoute(stops, "Sortierte Tour", "sig-v1", 1_000L);
+        final RouteEntity sortedRoute = routeDao.getActiveRoute();
+        assertNotNull(sortedRoute);
+        assertEquals("sig-v1", sortedRoute.sortedSignature);
+        assertEquals("sig-v1", routeDao.getActiveRouteSnapshot().sortedSignature());
+
+        // Subsequent stop order edit or stop replacement keeps the original sorted signature
+        routeDao.updateActiveRouteStopOrder(1, StopOrder.LAST, 1_500L);
+        assertEquals("sig-v1", routeDao.getActiveRouteSnapshot().sortedSignature());
+
+        final List<RouteStopEntity> editedStops = List.of(
+                new RouteStopEntity(0L, 0, false, "Start", "", "Str 0", 48.50, 9.00, DeliveryStatus.PENDING, StopRole.START),
+                new RouteStopEntity(0L, 1, false, "Stop A neu", "", "Str 1b", 48.55, 9.05, DeliveryStatus.PENDING, StopRole.STOP),
+                new RouteStopEntity(0L, 2, false, "Stop B", "", "Str 2", 48.52, 9.02, DeliveryStatus.DELIVERED, StopRole.STOP));
+        routeDao.saveActiveRoute(editedStops, "Ignored", 2_000L);
+        assertEquals("sig-v1", routeDao.getActiveRouteSnapshot().sortedSignature());
+
+        // Full duplicate preserves sorted signature; open-only duplicate clears it
+        final long fullCopyId = routeDao.duplicateRoute(sortedRoute.id, "Kopie", false, 2_500L);
+        assertEquals("sig-v1", routeDao.getRouteSnapshot(fullCopyId).sortedSignature());
+
+        final long openCopyId = routeDao.duplicateRoute(sortedRoute.id, "Offen", true, 3_000L);
+        assertNull(routeDao.getRouteSnapshot(openCopyId).sortedSignature());
+
+        // Switching back returns original sorted signature
+        final RouteDao.ActiveRouteSnapshot switchedBack =
+                routeDao.switchActiveRouteSnapshot(sortedRoute.id, 3_500L);
+        assertEquals("sig-v1", switchedBack.sortedSignature());
+
+        // Clearing all stops resets sorted signature to null
+        routeDao.saveActiveRoute(List.of(), "Ignored", 4_000L);
+        assertNull(routeDao.getActiveRouteSnapshot().sortedSignature());
     }
 }

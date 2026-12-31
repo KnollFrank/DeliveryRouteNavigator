@@ -2,6 +2,7 @@ package de.deliveryroutenavigator.organicmaps.places.overview;
 
 import android.annotation.SuppressLint;
 import android.content.Context;
+import android.content.res.ColorStateList;
 import android.location.Location;
 import android.os.Bundle;
 import android.os.Handler;
@@ -48,6 +49,7 @@ import de.deliveryroutenavigator.organicmaps.routing.RouteMapDownloadHost;
 import de.deliveryroutenavigator.organicmaps.routing.RouteMissingMapsResolver;
 import de.deliveryroutenavigator.organicmaps.routing.RouteNameFormatter;
 import de.deliveryroutenavigator.organicmaps.routing.RouteOptimizer;
+import de.deliveryroutenavigator.organicmaps.routing.RouteSortState;
 import de.deliveryroutenavigator.organicmaps.routing.RoutingStateViewModel;
 import de.deliveryroutenavigator.organicmaps.routing.SingleStopNavigationSession;
 import de.deliveryroutenavigator.organicmaps.routing.Stop;
@@ -71,6 +73,13 @@ public class StopOverviewFragment extends Fragment {
     private StopsAdapter stopsAdapter;
     private ItemTouchHelper itemTouchHelper;
     private Route route = Route.empty();
+    private RouteSortState routeSortState = RouteSortState.UNSORTED;
+    @Nullable
+    private ColorStateList defaultSortButtonBackgroundTint;
+    @Nullable
+    private ColorStateList defaultSortButtonTextColors;
+    @Nullable
+    private ColorStateList defaultSortButtonIconTint;
     @Nullable
     private List<Stop> dragStartDeliveryStops;
     @Nullable
@@ -200,6 +209,17 @@ public class StopOverviewFragment extends Fragment {
                     }
                 });
         binding.btnSortRoute.setOnClickListener(_view -> sortCurrentRoute());
+        defaultSortButtonBackgroundTint = binding.btnSortRoute.getBackgroundTintList();
+        defaultSortButtonTextColors = binding.btnSortRoute.getTextColors();
+        defaultSortButtonIconTint = binding.btnSortRoute.getIconTint();
+        routingViewModel
+                .getRouteSortStateLiveData()
+                .observe(
+                        getViewLifecycleOwner(),
+                        sortState -> {
+                            routeSortState = sortState != null ? sortState : RouteSortState.UNSORTED;
+                            updateActionButtonsState();
+                        });
         routingViewModel
                 .getSingleStopNavigationSessionLiveData()
                 .observe(
@@ -242,6 +262,9 @@ public class StopOverviewFragment extends Fragment {
         mainHandler.removeCallbacksAndMessages(null);
         dragStartDeliveryStops = null;
         singleStopNavigationSession = null;
+        defaultSortButtonBackgroundTint = null;
+        defaultSortButtonTextColors = null;
+        defaultSortButtonIconTint = null;
         itemTouchHelper = null;
         stopsAdapter = null;
         binding = null;
@@ -309,8 +332,42 @@ public class StopOverviewFragment extends Fragment {
                             : R.string.start_simulation);
         }
 
-        binding.btnSortRoute.setEnabled(!isBusy() && RouteOptimizer.canOptimize(route));
-        binding.btnSortRoute.setText(isOptimizing ? R.string.sorting_route : R.string.sort_route);
+        final boolean canOptimize = RouteOptimizer.canOptimize(route);
+        final boolean needsResort =
+                !isOptimizing && canOptimize && routeSortState == RouteSortState.NEEDS_RESORT;
+        binding.btnSortRoute.setEnabled(!isBusy() && canOptimize);
+        if (isOptimizing) {
+            binding.btnSortRoute.setText(R.string.sorting_route);
+        } else if (needsResort) {
+            binding.btnSortRoute.setText(R.string.resort_route);
+        } else {
+            binding.btnSortRoute.setText(R.string.sort_route);
+        }
+        applySortButtonStyle(needsResort && !isBusy());
+    }
+
+    private void applySortButtonStyle(final boolean highlighted) {
+        if (binding == null) {
+            return;
+        }
+        if (highlighted) {
+            final Context context = requireContext();
+            final int backgroundColor =
+                    ContextCompat.getColor(context, R.color.sort_route_attention_background);
+            final int foregroundColor =
+                    ContextCompat.getColor(context, R.color.sort_route_attention_foreground);
+            binding.btnSortRoute.setBackgroundTintList(ColorStateList.valueOf(backgroundColor));
+            binding.btnSortRoute.setTextColor(foregroundColor);
+            binding.btnSortRoute.setIconTint(ColorStateList.valueOf(foregroundColor));
+            binding.btnSortRoute.setIconResource(R.drawable.ic_update);
+        } else {
+            binding.btnSortRoute.setBackgroundTintList(defaultSortButtonBackgroundTint);
+            if (defaultSortButtonTextColors != null) {
+                binding.btnSortRoute.setTextColor(defaultSortButtonTextColors);
+            }
+            binding.btnSortRoute.setIconTint(defaultSortButtonIconTint);
+            binding.btnSortRoute.setIconResource(R.drawable.ic_sort);
+        }
     }
 
     private void updateRouteLength() {
@@ -340,7 +397,7 @@ public class StopOverviewFragment extends Fragment {
             return;
         }
         if (!RouteOptimizer.needsRoadDistanceOptimization(route)) {
-            applyRoute(RouteOptimizer.reorderWithoutRoadDistance(route), true);
+            applyRoute(RouteOptimizer.reorderWithoutRoadDistance(route), true, true);
             return;
         }
         if (requireActivity() instanceof final RouteMapDownloadHost host
@@ -621,7 +678,7 @@ public class StopOverviewFragment extends Fragment {
             return;
         }
         if (optimizedRoute != null) {
-            applyRoute(optimizedRoute, true);
+            applyRoute(optimizedRoute, true, true);
         } else {
             updateActionButtonsState();
             final boolean promptedMissingMaps =
@@ -670,13 +727,23 @@ public class StopOverviewFragment extends Fragment {
     }
 
     private void applyRoute(@NonNull final Route updatedRoute, final boolean zoomToFit) {
+        applyRoute(updatedRoute, zoomToFit, false);
+    }
+
+    private void applyRoute(@NonNull final Route updatedRoute,
+                            final boolean zoomToFit,
+                            final boolean markAsSorted) {
         route = updatedRoute;
         if (requireActivity() instanceof final NavigationHost host) {
             host.cancelPendingStopNavigation();
         }
         final RoutingStateViewModel routingViewModel = RoutingStateViewModel.of(requireActivity());
         routingViewModel.clearNotifiedStops();
-        routingViewModel.setCurrentRoute(route);
+        if (markAsSorted) {
+            routingViewModel.setSortedCurrentRoute(route);
+        } else {
+            routingViewModel.setCurrentRoute(route);
+        }
         if (zoomToFit && !route.isEmpty()) {
             if (requireActivity() instanceof final MapZoomHost host) {
                 host.zoomToRoute(route);

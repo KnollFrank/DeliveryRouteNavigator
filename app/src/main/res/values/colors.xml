@@ -32,4 +32,6 @@
     <color name="stop_order_segment_border">#26000000</color>
     <color name="stop_order_segment_selected_bg">#1A1E88E5</color>
     <color name="stop_order_segment_selected_text">#FF1565C0</color>
+    <color name="sort_route_attention_background">#FFB85400</color>
+    <color name="sort_route_attention_foreground">#FFFFFFFF</color>
 </resources>

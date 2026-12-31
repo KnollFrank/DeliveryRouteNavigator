@@ -53,6 +53,7 @@ public class RoutingStateViewModel extends AndroidViewModel {
     private final MutableLiveData<List<List<LatLon>>> routeLegPolylines = new MutableLiveData<>(List.of());
     private final MutableLiveData<RoadPathFailure> roadPathFailure = new MutableLiveData<>(null);
     private final MutableLiveData<Route> currentRoute = new MutableLiveData<>();
+    private final MutableLiveData<RouteSortState> routeSortState = new MutableLiveData<>(RouteSortState.UNSORTED);
     private final MutableLiveData<SingleStopNavigationSession> singleStopNavigationSession = new MutableLiveData<>(null);
     private final MutableLiveData<StopArrivalEvent> activeArrivalConfirmation = new MutableLiveData<>(null);
     private final Set<Integer> notifiedPassedStopIndices = new HashSet<>();
@@ -60,6 +61,8 @@ public class RoutingStateViewModel extends AndroidViewModel {
     private final AtomicInteger distanceCalculationGeneration = new AtomicInteger();
     private boolean routeEditedBeforeInitialLoad;
     private boolean simulating;
+    @Nullable
+    private String activeRouteSortedSignature;
     @Nullable
     private List<LatLon> lastCalculatedCoordinates;
     private boolean lastCalculationSucceeded;
@@ -80,7 +83,9 @@ public class RoutingStateViewModel extends AndroidViewModel {
         this.roadLegCacheRepository.addInvalidationListener(roadLegCacheInvalidationListener);
         this.routeRepository.loadActiveRoute(loadedRoute -> {
             if (!routeEditedBeforeInitialLoad) {
-                currentRoute.setValue(loadedRoute);
+                activeRouteSortedSignature = loadedRoute.sortedSignature();
+                currentRoute.setValue(loadedRoute.route());
+                updateRouteSortState(loadedRoute.route());
                 recalculateRouteDistanceIfNeeded();
             }
         });
@@ -256,12 +261,25 @@ public class RoutingStateViewModel extends AndroidViewModel {
     }
 
     public void setCurrentRoute(@Nullable final Route route) {
+        updateActiveRoute(route, false);
+    }
+
+    public void setSortedCurrentRoute(@NonNull final Route route) {
+        Objects.requireNonNull(route, "route");
+        updateActiveRoute(route, true);
+    }
+
+    private void updateActiveRoute(@Nullable final Route route, final boolean markAsSorted) {
         routeEditedBeforeInitialLoad = true;
         final Route safeRoute = route != null ? route : Route.empty();
         if (safeRoute.isEmpty()) {
+            activeRouteSortedSignature = null;
             dismissedMissingMapIds.clear();
             clearActiveArrivalConfirmation();
         } else {
+            if (markAsSorted) {
+                activeRouteSortedSignature = RouteSortFingerprint.of(safeRoute);
+            }
             final StopArrivalEvent currentArrival = activeArrivalConfirmation.getValue();
             if (currentArrival != null
                     && (currentArrival.stopIndex() < 0
@@ -270,9 +288,13 @@ public class RoutingStateViewModel extends AndroidViewModel {
             }
         }
         currentRoute.setValue(safeRoute);
-        routeRepository.saveActiveRoute(
-                safeRoute,
-                RouteNameFormatter.defaultRouteName(System.currentTimeMillis()));
+        updateRouteSortState(safeRoute);
+        final String defaultName = RouteNameFormatter.defaultRouteName(System.currentTimeMillis());
+        if (markAsSorted) {
+            routeRepository.saveSortedActiveRoute(safeRoute, defaultName, activeRouteSortedSignature);
+        } else {
+            routeRepository.saveActiveRoute(safeRoute, defaultName);
+        }
         recalculateRouteDistanceIfNeeded();
     }
 
@@ -291,7 +313,7 @@ public class RoutingStateViewModel extends AndroidViewModel {
         routeRepository.createRoute(
                 normalizedName,
                 createdRoute -> {
-                    applySwitchedRoute(createdRoute);
+                    applySwitchedRoute(createdRoute.route(), createdRoute.sortedSignature());
                     if (onCreated != null) {
                         onCreated.run();
                     }
@@ -302,9 +324,9 @@ public class RoutingStateViewModel extends AndroidViewModel {
         routeRepository.switchActiveRoute(
                 routeId,
                 switchedRoute -> {
-                    applySwitchedRoute(switchedRoute);
+                    applySwitchedRoute(switchedRoute.route(), switchedRoute.sortedSignature());
                     if (onSwitched != null) {
-                        onSwitched.accept(switchedRoute);
+                        onSwitched.accept(switchedRoute.route());
                     }
                 });
     }
@@ -323,9 +345,9 @@ public class RoutingStateViewModel extends AndroidViewModel {
                 normalizedName,
                 onlyOpenStops,
                 duplicatedRoute -> {
-                    applySwitchedRoute(duplicatedRoute);
+                    applySwitchedRoute(duplicatedRoute.route(), duplicatedRoute.sortedSignature());
                     if (onDuplicated != null) {
-                        onDuplicated.accept(duplicatedRoute);
+                        onDuplicated.accept(duplicatedRoute.route());
                     }
                 });
     }
@@ -336,7 +358,7 @@ public class RoutingStateViewModel extends AndroidViewModel {
                 routeId,
                 result -> {
                     if (result.activeRouteChanged()) {
-                        applySwitchedRoute(result.activeRoute());
+                        applySwitchedRoute(result.activeRoute(), result.activeSortedSignature());
                     }
                     if (onDeleted != null) {
                         onDeleted.accept(result);
@@ -344,8 +366,10 @@ public class RoutingStateViewModel extends AndroidViewModel {
                 });
     }
 
-    private void applySwitchedRoute(@NonNull final Route route) {
+    private void applySwitchedRoute(@NonNull final Route route,
+                                    @Nullable final String sortedSignature) {
         routeEditedBeforeInitialLoad = true;
+        activeRouteSortedSignature = sortedSignature;
         dismissedMissingMapIds.clear();
         notifiedPassedStopIndices.clear();
         clearActiveArrivalConfirmation();
@@ -354,7 +378,16 @@ public class RoutingStateViewModel extends AndroidViewModel {
         lastCalculatedCoordinates = null;
         lastCalculationSucceeded = false;
         currentRoute.setValue(route);
+        updateRouteSortState(route);
         recalculateRouteDistanceIfNeeded();
+    }
+
+    private void updateRouteSortState(@NonNull final Route route) {
+        final RouteSortState nextState =
+                RouteSortFingerprint.evaluate(route, activeRouteSortedSignature);
+        if (routeSortState.getValue() != nextState) {
+            routeSortState.setValue(nextState);
+        }
     }
 
     @NonNull
@@ -396,6 +429,11 @@ public class RoutingStateViewModel extends AndroidViewModel {
 
     public LiveData<Route> getCurrentRouteLiveData() {
         return currentRoute;
+    }
+
+    @NonNull
+    public LiveData<RouteSortState> getRouteSortStateLiveData() {
+        return routeSortState;
     }
 
     public LiveData<SingleStopNavigationSession> getSingleStopNavigationSessionLiveData() {
@@ -445,6 +483,7 @@ public class RoutingStateViewModel extends AndroidViewModel {
         routeEditedBeforeInitialLoad = true;
         final Route updatedRoute = route.withStopOrder(stopIndex, stopOrder);
         currentRoute.setValue(updatedRoute);
+        updateRouteSortState(updatedRoute);
         routeRepository.updateActiveRouteStopOrder(stopIndex, stopOrder);
     }
 

@@ -17,6 +17,7 @@
     <string name="start_navigation">Start navigation</string>
     <string name="start_simulation">Simulation</string>
     <string name="sort_route">Sort route</string>
+    <string name="resort_route">Re-sort route</string>
     <string name="sorting_route">Sorting route…</string>
     <string name="route_sort_distance_matrix_progress">Calculating distances (%1$d/%2$d)…</string>
     <string name="route_sort_distance_pair_to" translatable="false">→ %1$s</string>

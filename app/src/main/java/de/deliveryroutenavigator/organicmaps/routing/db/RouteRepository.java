@@ -4,6 +4,7 @@ import android.os.Handler;
 import android.os.Looper;
 
 import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
 import androidx.lifecycle.LiveData;
 import androidx.lifecycle.MediatorLiveData;
 
@@ -28,9 +29,15 @@ public class RouteRepository {
         void onStopDeliveryStatusUpdated(int stopIndex, @NonNull DeliveryStatus deliveryStatus);
     }
 
+    public record LoadedRoute(
+            @NonNull Route route,
+            @Nullable String sortedSignature) {
+    }
+
     public record DeleteRouteResult(
             boolean activeRouteChanged,
-            @NonNull Route activeRoute) {
+            @NonNull Route activeRoute,
+            @Nullable String activeSortedSignature) {
     }
 
     private final RouteDao routeDao;
@@ -68,12 +75,14 @@ public class RouteRepository {
         return routeSummariesLiveData;
     }
 
-    public void loadActiveRoute(@NonNull final Consumer<Route> onLoaded) {
+    public void loadActiveRoute(@NonNull final Consumer<LoadedRoute> onLoaded) {
         Objects.requireNonNull(onLoaded, "onLoaded");
         dbExecutor.execute(() -> {
-            final List<RouteStopEntity> stopEntities = routeDao.getActiveRouteStops();
-            final Route route = RouteEntityMapper.toRoute(stopEntities);
-            mainHandler.post(() -> onLoaded.accept(route));
+            final RouteDao.ActiveRouteSnapshot snapshot = routeDao.getActiveRouteSnapshot();
+            final LoadedRoute loaded = new LoadedRoute(
+                    RouteEntityMapper.toRoute(snapshot.stops()),
+                    snapshot.sortedSignature());
+            mainHandler.post(() -> onLoaded.accept(loaded));
         });
     }
 
@@ -83,6 +92,16 @@ public class RouteRepository {
         final List<RouteStopEntity> entities = RouteEntityMapper.toEntities(route, 0L);
         final long nowMillis = System.currentTimeMillis();
         dbExecutor.execute(() -> routeDao.saveActiveRoute(entities, defaultName, nowMillis));
+    }
+
+    public void saveSortedActiveRoute(@NonNull final Route route,
+                                      @NonNull final String defaultName,
+                                      @Nullable final String sortedSignature) {
+        Objects.requireNonNull(route, "route");
+        Objects.requireNonNull(defaultName, "defaultName");
+        final List<RouteStopEntity> entities = RouteEntityMapper.toEntities(route, 0L);
+        final long nowMillis = System.currentTimeMillis();
+        dbExecutor.execute(() -> routeDao.saveSortedActiveRoute(entities, defaultName, sortedSignature, nowMillis));
     }
 
     public void addStopDeliveryStatusListener(
@@ -116,23 +135,26 @@ public class RouteRepository {
         dbExecutor.execute(() -> routeDao.updateActiveRouteStopOrder(stopIndex, stopOrder, nowMillis));
     }
 
-    public void createRoute(@NonNull final String name, @NonNull final Consumer<Route> onCreated) {
+    public void createRoute(@NonNull final String name, @NonNull final Consumer<LoadedRoute> onCreated) {
         Objects.requireNonNull(name, "name");
         Objects.requireNonNull(onCreated, "onCreated");
         final long nowMillis = System.currentTimeMillis();
         dbExecutor.execute(() -> {
             routeDao.createRoute(name, nowMillis);
-            mainHandler.post(() -> onCreated.accept(Route.empty()));
+            mainHandler.post(() -> onCreated.accept(new LoadedRoute(Route.empty(), null)));
         });
     }
 
-    public void switchActiveRoute(final long routeId, @NonNull final Consumer<Route> onSwitched) {
+    public void switchActiveRoute(final long routeId, @NonNull final Consumer<LoadedRoute> onSwitched) {
         Objects.requireNonNull(onSwitched, "onSwitched");
         final long nowMillis = System.currentTimeMillis();
         dbExecutor.execute(() -> {
-            final List<RouteStopEntity> stopEntities = routeDao.switchActiveRoute(routeId, nowMillis);
-            final Route route = RouteEntityMapper.toRoute(stopEntities);
-            mainHandler.post(() -> onSwitched.accept(route));
+            final RouteDao.ActiveRouteSnapshot snapshot =
+                    routeDao.switchActiveRouteSnapshot(routeId, nowMillis);
+            final LoadedRoute loaded = new LoadedRoute(
+                    RouteEntityMapper.toRoute(snapshot.stops()),
+                    snapshot.sortedSignature());
+            mainHandler.post(() -> onSwitched.accept(loaded));
         });
     }
 
@@ -145,19 +167,21 @@ public class RouteRepository {
     public void duplicateRoute(final long sourceRouteId,
                                @NonNull final String newName,
                                final boolean onlyOpenStops,
-                               @NonNull final Consumer<Route> onDuplicated) {
+                               @NonNull final Consumer<LoadedRoute> onDuplicated) {
         Objects.requireNonNull(newName, "newName");
         Objects.requireNonNull(onDuplicated, "onDuplicated");
         final long nowMillis = System.currentTimeMillis();
         dbExecutor.execute(() -> {
             final long newRouteId =
                     routeDao.duplicateRoute(sourceRouteId, newName, onlyOpenStops, nowMillis);
-            final List<RouteStopEntity> stopEntities =
+            final RouteDao.ActiveRouteSnapshot snapshot =
                     newRouteId > 0L
-                            ? routeDao.getStopsForRoute(newRouteId)
-                            : routeDao.getActiveRouteStops();
-            final Route route = RouteEntityMapper.toRoute(stopEntities);
-            mainHandler.post(() -> onDuplicated.accept(route));
+                            ? routeDao.getRouteSnapshot(newRouteId)
+                            : routeDao.getActiveRouteSnapshot();
+            final LoadedRoute loaded = new LoadedRoute(
+                    RouteEntityMapper.toRoute(snapshot.stops()),
+                    snapshot.sortedSignature());
+            mainHandler.post(() -> onDuplicated.accept(loaded));
         });
     }
 
@@ -170,7 +194,10 @@ public class RouteRepository {
                     routeDao.deleteRouteAndEnsureActive(routeId, nowMillis);
             final Route activeRoute = RouteEntityMapper.toRoute(outcome.activeStops());
             mainHandler.post(() -> onDeleted.accept(
-                    new DeleteRouteResult(outcome.activeRouteChanged(), activeRoute)));
+                    new DeleteRouteResult(
+                            outcome.activeRouteChanged(),
+                            activeRoute,
+                            outcome.activeSortedSignature())));
         });
     }
 }

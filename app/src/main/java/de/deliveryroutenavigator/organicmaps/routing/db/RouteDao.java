@@ -18,9 +18,15 @@ import de.deliveryroutenavigator.organicmaps.routing.StopRole;
 @Dao
 public interface RouteDao {
 
+    record ActiveRouteSnapshot(
+            @NonNull List<RouteStopEntity> stops,
+            @Nullable String sortedSignature) {
+    }
+
     record DeleteRouteOutcome(
             boolean activeRouteChanged,
-            @NonNull List<RouteStopEntity> activeStops) {
+            @NonNull List<RouteStopEntity> activeStops,
+            @Nullable String activeSortedSignature) {
     }
 
     @Nullable
@@ -71,6 +77,9 @@ public interface RouteDao {
     @Query("UPDATE routes SET name = :name, updated_at = :updatedAt WHERE id = :routeId")
     void updateRouteName(long routeId, @NonNull String name, long updatedAt);
 
+    @Query("UPDATE routes SET sorted_signature = :sortedSignature, updated_at = :updatedAt WHERE id = :routeId")
+    void updateRouteSortedSignature(long routeId, @Nullable String sortedSignature, long updatedAt);
+
     @Query("UPDATE routes SET is_active = 0 WHERE is_active = 1")
     void deactivateAllRoutes();
 
@@ -102,6 +111,26 @@ public interface RouteDao {
         return getStopsForRoute(activeRoute.id);
     }
 
+    @NonNull
+    @Transaction
+    default ActiveRouteSnapshot getActiveRouteSnapshot() {
+        final RouteEntity activeRoute = getActiveRoute();
+        if (activeRoute == null) {
+            return new ActiveRouteSnapshot(List.of(), null);
+        }
+        return new ActiveRouteSnapshot(getStopsForRoute(activeRoute.id), activeRoute.sortedSignature);
+    }
+
+    @NonNull
+    @Transaction
+    default ActiveRouteSnapshot getRouteSnapshot(final long routeId) {
+        final RouteEntity route = getRouteById(routeId);
+        if (route == null) {
+            return getActiveRouteSnapshot();
+        }
+        return new ActiveRouteSnapshot(getStopsForRoute(routeId), route.sortedSignature);
+    }
+
     @Transaction
     default long createRoute(@NonNull final String name, final long nowMillis) {
         deactivateAllRoutes();
@@ -117,13 +146,19 @@ public interface RouteDao {
     @NonNull
     @Transaction
     default List<RouteStopEntity> switchActiveRoute(final long routeId, final long nowMillis) {
+        return switchActiveRouteSnapshot(routeId, nowMillis).stops();
+    }
+
+    @NonNull
+    @Transaction
+    default ActiveRouteSnapshot switchActiveRouteSnapshot(final long routeId, final long nowMillis) {
         final RouteEntity target = getRouteById(routeId);
         if (target == null) {
-            return getActiveRouteStops();
+            return getActiveRouteSnapshot();
         }
         deactivateAllRoutes();
         activateRoute(routeId, nowMillis);
-        return getStopsForRoute(routeId);
+        return new ActiveRouteSnapshot(getStopsForRoute(routeId), target.sortedSignature);
     }
 
     @Transaction
@@ -136,7 +171,10 @@ public interface RouteDao {
             return -1L;
         }
         final List<RouteStopEntity> sourceStops = getStopsForRoute(sourceRouteId);
-        final long newRouteId = createRoute(newName, nowMillis);
+        final String copiedSortedSignature = onlyOpenStops ? null : source.sortedSignature;
+        deactivateAllRoutes();
+        final long newRouteId = insertRoute(
+                new RouteEntity(newName, nowMillis, nowMillis, true, copiedSortedSignature));
         final List<RouteStopEntity> copiedStops = new ArrayList<>(sourceStops.size());
         int position = 0;
         for (final RouteStopEntity stop : sourceStops) {
@@ -169,7 +207,8 @@ public interface RouteDao {
     default DeleteRouteOutcome deleteRouteAndEnsureActive(final long routeId, final long nowMillis) {
         final RouteEntity target = getRouteById(routeId);
         if (target == null) {
-            return new DeleteRouteOutcome(false, getActiveRouteStops());
+            final ActiveRouteSnapshot snapshot = getActiveRouteSnapshot();
+            return new DeleteRouteOutcome(false, snapshot.stops(), snapshot.sortedSignature());
         }
         final boolean wasActive = target.isActive;
         deleteRouteById(routeId);
@@ -177,11 +216,15 @@ public interface RouteDao {
             final RouteEntity fallback = getMostRecentRoute();
             if (fallback != null) {
                 activateRoute(fallback.id, nowMillis);
-                return new DeleteRouteOutcome(true, getStopsForRoute(fallback.id));
+                return new DeleteRouteOutcome(
+                        true,
+                        getStopsForRoute(fallback.id),
+                        fallback.sortedSignature);
             }
-            return new DeleteRouteOutcome(true, List.of());
+            return new DeleteRouteOutcome(true, List.of(), null);
         }
-        return new DeleteRouteOutcome(false, getActiveRouteStops());
+        final ActiveRouteSnapshot snapshot = getActiveRouteSnapshot();
+        return new DeleteRouteOutcome(false, snapshot.stops(), snapshot.sortedSignature());
     }
 
     @Transaction
@@ -197,7 +240,7 @@ public interface RouteDao {
         if (stops.isEmpty()) {
             if (activeRoute != null) {
                 deleteStopsForRoute(activeRoute.id);
-                updateRouteTimestamp(activeRoute.id, nowMillis);
+                updateRouteSortedSignature(activeRoute.id, null, nowMillis);
             }
             return;
         }
@@ -208,6 +251,35 @@ public interface RouteDao {
         } else {
             deactivateAllRoutes();
             routeId = insertRoute(new RouteEntity(defaultName, nowMillis, nowMillis, true));
+        }
+        deleteStopsForRoute(routeId);
+        for (final RouteStopEntity stop : stops) {
+            stop.routeId = routeId;
+        }
+        insertStops(stops);
+    }
+
+    @Transaction
+    default void saveSortedActiveRoute(@NonNull final List<RouteStopEntity> stops,
+                                       @NonNull final String defaultName,
+                                       @Nullable final String sortedSignature,
+                                       final long nowMillis) {
+        final RouteEntity activeRoute = getActiveRoute();
+        if (stops.isEmpty()) {
+            if (activeRoute != null) {
+                deleteStopsForRoute(activeRoute.id);
+                updateRouteSortedSignature(activeRoute.id, null, nowMillis);
+            }
+            return;
+        }
+        final long routeId;
+        if (activeRoute != null) {
+            routeId = activeRoute.id;
+            updateRouteSortedSignature(routeId, sortedSignature, nowMillis);
+        } else {
+            deactivateAllRoutes();
+            routeId = insertRoute(
+                    new RouteEntity(defaultName, nowMillis, nowMillis, true, sortedSignature));
         }
         deleteStopsForRoute(routeId);
         for (final RouteStopEntity stop : stops) {

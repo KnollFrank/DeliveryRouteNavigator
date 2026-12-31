@@ -1,6 +1,7 @@
 package de.deliveryroutenavigator.organicmaps.routing.db;
 
 import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
 import androidx.room.ColumnInfo;
 import androidx.room.Entity;
 import androidx.room.Ignore;
@@ -27,16 +28,31 @@ public class RouteEntity {
     @ColumnInfo(name = "is_active")
     public boolean isActive;
 
+    @Nullable
+    @ColumnInfo(name = "sorted_signature")
+    public String sortedSignature;
+
     public RouteEntity(final long id,
                        @NonNull final String name,
                        final long createdAt,
                        final long updatedAt,
-                       final boolean isActive) {
+                       final boolean isActive,
+                       @Nullable final String sortedSignature) {
         this.id = id;
         this.name = Objects.requireNonNull(name, "name");
         this.createdAt = createdAt;
         this.updatedAt = updatedAt;
         this.isActive = isActive;
+        this.sortedSignature = sortedSignature;
+    }
+
+    @Ignore
+    public RouteEntity(final long id,
+                       @NonNull final String name,
+                       final long createdAt,
+                       final long updatedAt,
+                       final boolean isActive) {
+        this(id, name, createdAt, updatedAt, isActive, null);
     }
 
     @Ignore
@@ -44,6 +60,15 @@ public class RouteEntity {
                        final long createdAt,
                        final long updatedAt,
                        final boolean isActive) {
-        this(0L, name, createdAt, updatedAt, isActive);
+        this(0L, name, createdAt, updatedAt, isActive, null);
+    }
+
+    @Ignore
+    public RouteEntity(@NonNull final String name,
+                       final long createdAt,
+                       final long updatedAt,
+                       final boolean isActive,
+                       @Nullable final String sortedSignature) {
+        this(0L, name, createdAt, updatedAt, isActive, sortedSignature);
     }
 }
