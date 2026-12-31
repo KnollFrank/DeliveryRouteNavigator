@@ -153,6 +153,11 @@
     <string name="search_minute">min</string>
     <string name="search_not_found">Keine Ergebnisse gefunden</string>
     <string name="search_not_found_hint">Versuche es mit einer anderen Eingabe.</string>
+    <string name="search_recent_header">Zuletzt gesucht</string>
+    <string name="search_recent_show_more">Mehr aus meinem Verlauf</string>
+    <string name="search_recent_delete_title">Aus Verlauf entfernen?</string>
+    <string name="search_recent_delete_message">Möchtest du „%1$s“ aus den letzten Suchanfragen entfernen?</string>
+    <string name="search_recent_delete_confirm">Entfernen</string>
 
     <string name="scanner_title">Adresse scannen</string>
     <string name="scanner_close">Scanner schließen</string>

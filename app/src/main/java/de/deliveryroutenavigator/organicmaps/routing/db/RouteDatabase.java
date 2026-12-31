@@ -17,9 +17,10 @@ import java.util.Objects;
                 RouteEntity.class,
                 RouteStopEntity.class,
                 RoadLegCacheEntity.class,
-                RoadLegCacheMetaEntity.class
+                RoadLegCacheMetaEntity.class,
+                AddressHistoryEntity.class
         },
-        version = 3,
+        version = 4,
         exportSchema = true)
 @TypeConverters(RouteConverters.class)
 public abstract class RouteDatabase extends RoomDatabase {
@@ -58,11 +59,48 @@ public abstract class RouteDatabase extends RoomDatabase {
         }
     };
 
+    static final Migration MIGRATION_3_4 = new Migration(3, 4) {
+        @Override
+        public void migrate(@NonNull final SupportSQLiteDatabase db) {
+            db.execSQL("CREATE TABLE IF NOT EXISTS `address_history` ("
+                    + "`dedup_key` TEXT NOT NULL, "
+                    + "`title` TEXT NOT NULL, "
+                    + "`subtitle` TEXT NOT NULL, "
+                    + "`address` TEXT NOT NULL, "
+                    + "`lat` REAL NOT NULL, "
+                    + "`lon` REAL NOT NULL, "
+                    + "`last_used_at` INTEGER NOT NULL, "
+                    + "PRIMARY KEY(`dedup_key`))");
+            db.execSQL("CREATE INDEX IF NOT EXISTS `index_address_history_last_used_at` "
+                    + "ON `address_history` (`last_used_at`)");
+            db.execSQL("INSERT OR REPLACE INTO `address_history` ("
+                    + "`dedup_key`, `title`, `subtitle`, `address`, `lat`, `lon`, `last_used_at`) "
+                    + "SELECT "
+                    + "REPLACE(REPLACE(REPLACE(LOWER(TRIM(s.title)), 'Ä', 'ä'), 'Ö', 'ö'), 'Ü', 'ü') "
+                    + "|| '|' || "
+                    + "REPLACE(REPLACE(REPLACE(LOWER(TRIM(s.address)), 'Ä', 'ä'), 'Ö', 'ö'), 'Ü', 'ü') AS dedup_key, "
+                    + "TRIM(s.title), "
+                    + "TRIM(s.subtitle), "
+                    + "TRIM(s.address), "
+                    + "s.lat, "
+                    + "s.lon, "
+                    + "MAX(r.updated_at) "
+                    + "FROM `route_stops` s "
+                    + "INNER JOIN `routes` r ON r.id = s.route_id "
+                    + "WHERE s.is_my_position = 0 "
+                    + "AND (TRIM(s.title) != '' OR TRIM(s.address) != '') "
+                    + "GROUP BY dedup_key");
+        }
+    };
+
     @NonNull
     public abstract RouteDao routeDao();
 
     @NonNull
     public abstract RoadLegCacheDao roadLegCacheDao();
+
+    @NonNull
+    public abstract AddressHistoryDao addressHistoryDao();
 
     @NonNull
     public static RouteDatabase create(@NonNull final Context context) {
@@ -72,7 +110,7 @@ public abstract class RouteDatabase extends RoomDatabase {
                         context.getApplicationContext(),
                         RouteDatabase.class,
                         DATABASE_NAME)
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
                 .build();
     }
 }

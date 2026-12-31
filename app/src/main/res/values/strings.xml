@@ -156,6 +156,11 @@
     <string name="search_minute">min</string>
     <string name="search_not_found">No results found</string>
     <string name="search_not_found_hint">Try a different query.</string>
+    <string name="search_recent_header">Recent searches</string>
+    <string name="search_recent_show_more">More from recent history</string>
+    <string name="search_recent_delete_title">Remove from history?</string>
+    <string name="search_recent_delete_message">Remove “%1$s” from recent searches?</string>
+    <string name="search_recent_delete_confirm">Remove</string>
 
     <string name="scanner_title">Scan address</string>
     <string name="scanner_close">Close scanner</string>

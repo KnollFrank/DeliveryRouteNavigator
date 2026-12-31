@@ -4,6 +4,7 @@
     <color name="white">#FFFFFFFF</color>
     <color name="search_bar_hint">#9CA3AF</color>
     <color name="search_field_background">#14000000</color>
+    <color name="search_history_icon_background">#14000000</color>
     <color name="search_status_open">#FF558B2F</color>
     <color name="search_status_closing_soon">#FFB26A00</color>
     <color name="search_status_closed">#FFD32F2F</color>

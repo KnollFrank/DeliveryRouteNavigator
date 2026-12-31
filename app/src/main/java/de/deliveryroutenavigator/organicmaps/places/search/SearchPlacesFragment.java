@@ -23,31 +23,42 @@ import androidx.annotation.Nullable;
 import androidx.fragment.app.Fragment;
 import androidx.recyclerview.widget.LinearLayoutManager;
 
-import com.google.android.material.divider.MaterialDividerItemDecoration;
+import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 
 import app.organicmaps.sdk.bookmarks.data.MapObject;
 import app.organicmaps.sdk.bookmarks.data.RoadWarningMarkType;
 import app.organicmaps.sdk.search.SearchResult;
+import de.deliveryroutenavigator.DeliveryRouteNavigatorApplication;
 import de.deliveryroutenavigator.R;
 import de.deliveryroutenavigator.common.location.LocationProvider;
 import de.deliveryroutenavigator.databinding.FragmentSearchPlacesBinding;
 import de.deliveryroutenavigator.organicmaps.places.navigation.PlacesNavigatorProvider;
+import de.deliveryroutenavigator.organicmaps.routing.db.AddressHistoryRepository;
 
 public class SearchPlacesFragment extends Fragment {
 
     private static final String ARG_REQUEST_KEY = "arg_request_key";
     private static final String ARG_ALLOW_CURRENT_LOCATION = "arg_allow_current_location";
     private static final String ARG_INITIAL_QUERY = "arg_initial_query";
+    private static final String STATE_HISTORY_EXPANDED = "state_history_expanded";
     private static final long SEARCH_DEBOUNCE_MS = 250L;
+    private static final int INITIAL_HISTORY_VISIBLE_COUNT = 6;
+    private static final int MAX_TYPING_HISTORY_SUGGESTIONS = 5;
 
     private FragmentSearchPlacesBinding binding;
     private PlacesSearchAdapter adapter;
+    private AddressHistoryRepository addressHistoryRepository;
     private Runnable searchRunnable;
     private final Handler searchHandler = new Handler(Looper.getMainLooper());
+    private List<AddressHistoryEntry> allHistory = List.of();
+    private List<SearchResult> latestSearchResults = List.of();
     private String activeQuery = "";
+    private boolean searchCompletedForActiveQuery;
+    private boolean historyExpanded;
     private boolean fetchingCurrentLocation;
 
     private final ActivityResultLauncher<Intent> scanAddressLauncher =
@@ -99,8 +110,14 @@ public class SearchPlacesFragment extends Fragment {
     @Override
     public void onViewCreated(final @NonNull View view, final @Nullable Bundle savedInstanceState) {
         super.onViewCreated(view, savedInstanceState);
+        if (savedInstanceState != null) {
+            historyExpanded = savedInstanceState.getBoolean(STATE_HISTORY_EXPANDED, false);
+        }
+        addressHistoryRepository =
+                DeliveryRouteNavigatorApplication.getInstance(requireContext()).getAddressHistoryRepository();
         setupRecyclerView();
         setupSearchControls();
+        observeAddressHistory();
         updateCurrentLocationVisibility("");
         if (savedInstanceState == null) {
             final String initialQuery = getInitialQuery();
@@ -108,24 +125,40 @@ public class SearchPlacesFragment extends Fragment {
                 binding.editTextSearch.setText(initialQuery);
                 binding.editTextSearch.setSelection(initialQuery.length());
                 binding.editTextSearch.requestFocus();
+            } else {
+                renderList();
             }
         }
     }
 
+    @Override
+    public void onSaveInstanceState(final @NonNull Bundle outState) {
+        super.onSaveInstanceState(outState);
+        outState.putBoolean(STATE_HISTORY_EXPANDED, historyExpanded);
+    }
+
     private void setupRecyclerView() {
         binding.recyclerViewSuggestions.setLayoutManager(new LinearLayoutManager(requireContext()));
-        final MaterialDividerItemDecoration divider =
-                new MaterialDividerItemDecoration(requireContext(), MaterialDividerItemDecoration.VERTICAL);
-        final int inset = getResources().getDimensionPixelSize(R.dimen.search_margin_base);
-        divider.setDividerInsetStart(inset);
-        divider.setDividerInsetEnd(inset);
-        divider.setLastItemDecorated(false);
-        binding.recyclerViewSuggestions.addItemDecoration(divider);
+        binding.recyclerViewSuggestions.addItemDecoration(new SearchDividerItemDecoration(requireContext()));
 
         adapter = new PlacesSearchAdapter(
-                searchResult -> deliverResultAndGoBack(toMapObject(searchResult)),
-                this::applySuggestion);
+                searchResult -> selectAndRecordPlace(toMapObject(searchResult)),
+                this::applySuggestion,
+                historyEntry -> selectAndRecordPlace(historyEntry.toMapObject()),
+                this::confirmDeleteHistoryEntry,
+                this::expandHistory);
         binding.recyclerViewSuggestions.setAdapter(adapter);
+    }
+
+    private void observeAddressHistory() {
+        addressHistoryRepository
+                .observeRecentHistory()
+                .observe(
+                        getViewLifecycleOwner(),
+                        entries -> {
+                            allHistory = entries != null ? entries : List.of();
+                            renderList();
+                        });
     }
 
     private void setupSearchControls() {
@@ -167,6 +200,10 @@ public class SearchPlacesFragment extends Fragment {
                             return;
                         }
 
+                        activeQuery = query;
+                        latestSearchResults = List.of();
+                        searchCompletedForActiveQuery = false;
+                        renderList();
                         searchRunnable = () -> performSearch(query);
                         searchHandler.postDelayed(searchRunnable, SEARCH_DEBOUNCE_MS);
                     }
@@ -211,6 +248,36 @@ public class SearchPlacesFragment extends Fragment {
                                     location.getLongitude());
                     deliverResultAndGoBack(myPosition);
                 });
+    }
+
+    private void selectAndRecordPlace(@NonNull final MapObject mapObject) {
+        if (addressHistoryRepository != null) {
+            addressHistoryRepository.recordPlace(mapObject);
+        }
+        deliverResultAndGoBack(mapObject);
+    }
+
+    private void confirmDeleteHistoryEntry(@NonNull final AddressHistoryEntry entry) {
+        if (!isAdded()) {
+            return;
+        }
+        new MaterialAlertDialogBuilder(requireContext())
+                .setTitle(R.string.search_recent_delete_title)
+                .setMessage(getString(R.string.search_recent_delete_message, entry.displayTitle()))
+                .setPositiveButton(
+                        R.string.search_recent_delete_confirm,
+                        (dialog, which) -> {
+                            if (addressHistoryRepository != null) {
+                                addressHistoryRepository.deleteEntry(entry.dedupKey());
+                            }
+                        })
+                .setNegativeButton(R.string.cancel, null)
+                .show();
+    }
+
+    private void expandHistory() {
+        historyExpanded = true;
+        renderList();
     }
 
     private void deliverResultAndGoBack(@NonNull final MapObject mapObject) {
@@ -267,17 +334,68 @@ public class SearchPlacesFragment extends Fragment {
 
     private void clearResults() {
         activeQuery = "";
-        adapter.setSearchResults(List.of());
+        latestSearchResults = List.of();
+        searchCompletedForActiveQuery = false;
         if (binding != null) {
             binding.progressSearch.setVisibility(View.GONE);
-            binding.layoutSearchEmpty.setVisibility(View.GONE);
         }
+        renderList();
+    }
+
+    private void renderList() {
+        if (binding == null || adapter == null) {
+            return;
+        }
+        if (activeQuery.isEmpty()) {
+            final int visibleCount = historyExpanded
+                    ? allHistory.size()
+                    : Math.min(allHistory.size(), INITIAL_HISTORY_VISIBLE_COUNT);
+            final boolean hasMore = !historyExpanded && allHistory.size() > INITIAL_HISTORY_VISIBLE_COUNT;
+            adapter.showHistory(allHistory.subList(0, visibleCount), hasMore);
+            binding.layoutSearchEmpty.setVisibility(View.GONE);
+            return;
+        }
+
+        final List<AddressHistoryEntry> matchingHistory =
+                AddressHistoryMatcher.filter(allHistory, activeQuery, MAX_TYPING_HISTORY_SUGGESTIONS);
+        final List<SearchResult> deduplicatedResults =
+                filterDuplicateSearchResults(latestSearchResults, matchingHistory);
+        adapter.showQueryResults(activeQuery, matchingHistory, deduplicatedResults);
+        final boolean showEmpty =
+                searchCompletedForActiveQuery
+                        && matchingHistory.isEmpty()
+                        && deduplicatedResults.isEmpty();
+        binding.layoutSearchEmpty.setVisibility(showEmpty ? View.VISIBLE : View.GONE);
+    }
+
+    @NonNull
+    private static List<SearchResult> filterDuplicateSearchResults(
+            @NonNull final List<SearchResult> results,
+            @NonNull final List<AddressHistoryEntry> displayedHistory) {
+        if (results.isEmpty() || displayedHistory.isEmpty()) {
+            return results;
+        }
+        final List<SearchResult> filtered = new ArrayList<>(results.size());
+        for (final SearchResult result : results) {
+            if (result.type == SearchResult.TYPE_SUGGEST || result.type == SearchResult.TYPE_PURE_SUGGEST) {
+                filtered.add(result);
+                continue;
+            }
+            final String title = extractTitle(result);
+            final String address = extractAddress(result);
+            if (!AddressHistoryMatcher.isDuplicatePlace(title, address, result.lat, result.lon, displayedHistory)) {
+                filtered.add(result);
+            }
+        }
+        return filtered;
     }
 
     @Override
     public void onDestroyView() {
         cancelPendingSearch();
         activeQuery = "";
+        latestSearchResults = List.of();
+        searchCompletedForActiveQuery = false;
         fetchingCurrentLocation = false;
         super.onDestroyView();
         binding = null;
@@ -303,26 +421,41 @@ public class SearchPlacesFragment extends Fragment {
             return;
         }
         activeQuery = query;
+        searchCompletedForActiveQuery = false;
         binding.progressSearch.setVisibility(View.VISIBLE);
-        binding.layoutSearchEmpty.setVisibility(View.GONE);
+        renderList();
         new PlacesSearch(requireContext()).search(query, results -> {
             if (binding == null || !query.equals(activeQuery)) {
                 return;
             }
             binding.progressSearch.setVisibility(View.GONE);
-            adapter.setSearchResults(results);
-            binding.layoutSearchEmpty.setVisibility(results.isEmpty() ? View.VISIBLE : View.GONE);
+            latestSearchResults = results;
+            searchCompletedForActiveQuery = true;
+            renderList();
         });
+    }
+
+    @NonNull
+    private static String extractTitle(@NonNull final SearchResult searchResult) {
+        final String subtitle = searchResult.description != null && searchResult.description.localizedFeatureType != null
+                ? searchResult.description.localizedFeatureType
+                : "";
+        return !TextUtils.isEmpty(searchResult.name) ? searchResult.name : subtitle;
+    }
+
+    @NonNull
+    private static String extractAddress(@NonNull final SearchResult searchResult) {
+        return searchResult.description != null && searchResult.description.region != null
+                ? searchResult.description.region
+                : "";
     }
 
     private static MapObject toMapObject(final SearchResult searchResult) {
         final String subtitle = searchResult.description != null && searchResult.description.localizedFeatureType != null
                 ? searchResult.description.localizedFeatureType
                 : "";
-        final String title = !TextUtils.isEmpty(searchResult.name) ? searchResult.name : subtitle;
-        final String address = searchResult.description != null && searchResult.description.region != null
-                ? searchResult.description.region
-                : "";
+        final String title = extractTitle(searchResult);
+        final String address = extractAddress(searchResult);
         return new MapObject(
                 MapObject.SEARCH,
                 title,

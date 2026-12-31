@@ -10,6 +10,9 @@
     <dimen name="dialog_map_title_bottom_padding">8dp</dimen>
 
     <dimen name="search_item_height">56dp</dimen>
+    <dimen name="search_history_item_height">64dp</dimen>
+    <dimen name="search_history_icon_container_size">36dp</dimen>
+    <dimen name="search_history_divider_inset_start">68dp</dimen>
     <dimen name="search_input_height">48dp</dimen>
     <dimen name="search_margin_quarter">4dp</dimen>
     <dimen name="search_margin_half">8dp</dimen>
