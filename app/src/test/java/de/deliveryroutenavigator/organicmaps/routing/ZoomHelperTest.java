@@ -232,4 +232,149 @@ public class ZoomHelperTest {
             assertEquals(lat, ZoomHelper.mercatorYToLat(y), 1e-9);
         }
     }
+
+    @Test
+    public void calculateCameraTarget_rotatedMap_fillsVisibleViewportExactlyAfterFractionalScale() {
+        final List<LatLon> stops = List.of(
+                new LatLon(52.5000, 13.3500),
+                new LatLon(52.5350, 13.4100),
+                new LatLon(52.5150, 13.4650),
+                new LatLon(52.5450, 13.4400));
+        // Asymmetric viewport (bottom sheet + wider left margin) to verify rotated center offset too.
+        final ZoomHelper.Viewport viewport =
+                new ZoomHelper.Viewport(1080, 2400, 120, 180, 1008, 1320, 3.0f);
+        final double[] anglesDeg = {0.0, 30.0, 45.0, 90.0, 135.0, 180.0, -65.0, -135.0};
+
+        for (final double angleDeg : anglesDeg) {
+            final double angleRad = Math.toRadians(angleDeg);
+            final ZoomHelper.CameraTarget target =
+                    ZoomHelper.calculateCameraTarget(stops, viewport, angleRad).orElseThrow();
+
+            // Simulate Organic Maps ScreenBase::UpdateDependentParameters + ApplyScale at m_Angle = angleRad.
+            final double cosA = Math.cos(angleRad);
+            final double sinA = Math.sin(angleRad);
+            final double baseMercatorPerPx =
+                    360.0 / (256.0 * Math.pow(2.0, target.zoom()) * viewport.density());
+            final double mapCenterX = viewport.mapWidthPx() / 2.0;
+            final double mapCenterY = viewport.mapHeightPx() / 2.0;
+            final double baseOrgX = target.center().lon();
+            final double baseOrgY = ZoomHelper.latToMercatorY(target.center().lat());
+
+            // PtoG(focusX, focusY) before Map.onScale:
+            final double dxFocus = target.focusXPx() - mapCenterX;
+            final double dyFocus = target.focusYPx() - mapCenterY;
+            final double anchorX = baseOrgX + baseMercatorPerPx * (dxFocus * cosA + dyFocus * sinA);
+            final double anchorY = baseOrgY + baseMercatorPerPx * (dxFocus * sinA - dyFocus * cosA);
+            final double finalMercatorPerPx = baseMercatorPerPx / target.scaleFactor();
+
+            // After Map.onScale(scaleFactor, focusX, focusY), PtoG(focusX, focusY) remains (anchorX, anchorY).
+            final double finalOrgX = anchorX - finalMercatorPerPx * (dxFocus * cosA + dyFocus * sinA);
+            final double finalOrgY = anchorY - finalMercatorPerPx * (dxFocus * sinA - dyFocus * cosA);
+
+            double minScreenX = Double.POSITIVE_INFINITY;
+            double maxScreenX = Double.NEGATIVE_INFINITY;
+            double minScreenY = Double.POSITIVE_INFINITY;
+            double maxScreenY = Double.NEGATIVE_INFINITY;
+
+            for (final LatLon stop : stops) {
+                final double rx = stop.lon() - finalOrgX;
+                final double ry = ZoomHelper.latToMercatorY(stop.lat()) - finalOrgY;
+                // GtoP(x, y):
+                final double screenX = mapCenterX + (rx * cosA + ry * sinA) / finalMercatorPerPx;
+                final double screenY = mapCenterY + (rx * sinA - ry * cosA) / finalMercatorPerPx;
+                assertTrue(
+                        "angle=" + angleDeg + " screenX out of left bound: " + screenX,
+                        screenX >= viewport.visibleLeftPx() - 1e-3);
+                assertTrue(
+                        "angle=" + angleDeg + " screenX out of right bound: " + screenX,
+                        screenX <= viewport.visibleRightPx() + 1e-3);
+                assertTrue(
+                        "angle=" + angleDeg + " screenY out of top bound: " + screenY,
+                        screenY >= viewport.visibleTopPx() - 1e-3);
+                assertTrue(
+                        "angle=" + angleDeg + " screenY out of bottom bound: " + screenY,
+                        screenY <= viewport.visibleBottomPx() + 1e-3);
+                minScreenX = Math.min(minScreenX, screenX);
+                maxScreenX = Math.max(maxScreenX, screenX);
+                minScreenY = Math.min(minScreenY, screenY);
+                maxScreenY = Math.max(maxScreenY, screenY);
+            }
+
+            final double visibleWidth = viewport.visibleRightPx() - viewport.visibleLeftPx();
+            final double visibleHeight = viewport.visibleBottomPx() - viewport.visibleTopPx();
+            final double widthFill = (maxScreenX - minScreenX) / visibleWidth;
+            final double heightFill = (maxScreenY - minScreenY) / visibleHeight;
+            assertEquals(
+                    "angle=" + angleDeg + ": limiting axis should fill 100% of visible viewport",
+                    1.0,
+                    Math.max(widthFill, heightFill),
+                    1e-4);
+            assertEquals(
+                    "angle=" + angleDeg + ": rotated bbox center X should land on focusX",
+                    target.focusXPx(),
+                    (minScreenX + maxScreenX) / 2.0,
+                    1e-3);
+            assertEquals(
+                    "angle=" + angleDeg + ": rotated bbox center Y should land on focusY",
+                    target.focusYPx(),
+                    (minScreenY + maxScreenY) / 2.0,
+                    1e-3);
+        }
+    }
+
+    @Test
+    public void calculateCameraTarget_eastWestRouteRotated90Degrees_zoomsCloserOnPortraitViewport() {
+        final List<LatLon> eastWestStops = List.of(
+                new LatLon(52.5200, 13.3000),
+                new LatLon(52.5200, 13.5000));
+        // Tall portrait visible area: width = 936, height = 1620.
+        final ZoomHelper.Viewport portraitViewport =
+                new ZoomHelper.Viewport(1080, 2400, 72, 180, 1008, 1800, 3.0f);
+
+        final ZoomHelper.CameraTarget northUp =
+                ZoomHelper.calculateCameraTarget(eastWestStops, portraitViewport, 0.0).orElseThrow();
+        final ZoomHelper.CameraTarget rotated90 =
+                ZoomHelper.calculateCameraTarget(eastWestStops, portraitViewport, Math.PI / 2.0).orElseThrow();
+
+        final double expectedZoomDelta = Math.log(1620.0 / 936.0) / Math.log(2.0);
+        assertEquals(expectedZoomDelta, rotated90.exactZoom() - northUp.exactZoom(), 1e-4);
+    }
+
+    @Test
+    public void calculateCameraTarget_diagonalRouteRotated45Degrees_zoomsCloserThanNorthUpBbox() {
+        // Line oriented at +45 degrees in Mercator space: screen-aligned when rotated by 45 degrees.
+        final double centerLat = 52.5200;
+        final double centerY = ZoomHelper.latToMercatorY(centerLat);
+        final double halfDelta = 0.02;
+        final List<LatLon> diagonalStops = List.of(
+                new LatLon(ZoomHelper.mercatorYToLat(centerY - halfDelta), 13.4000 - halfDelta),
+                new LatLon(ZoomHelper.mercatorYToLat(centerY + halfDelta), 13.4000 + halfDelta));
+        // Portrait visible area: height (1620) > width (936).
+        final ZoomHelper.Viewport portraitViewport =
+                new ZoomHelper.Viewport(1080, 2400, 72, 180, 1008, 1800, 3.0f);
+
+        final ZoomHelper.CameraTarget northUp =
+                ZoomHelper.calculateCameraTarget(diagonalStops, portraitViewport, 0.0).orElseThrow();
+        final ZoomHelper.CameraTarget alignedVertical =
+                ZoomHelper.calculateCameraTarget(diagonalStops, portraitViewport, -Math.PI / 4.0).orElseThrow();
+
+        assertTrue(
+                "Aligning diagonal route along portrait height should zoom closer than North-up",
+                alignedVertical.exactZoom() > northUp.exactZoom() + 0.25);
+    }
+
+    @Test
+    public void calculateCameraTarget_singlePointRotated180Degrees_shiftsCenterNorthForBottomSheet() {
+        final LatLon point = new LatLon(52.5200, 13.4050);
+        final ZoomHelper.Viewport halfSheetViewport =
+                new ZoomHelper.Viewport(1080, 2400, 108, 288, 972, 1056, 3.0f);
+
+        final ZoomHelper.CameraTarget target =
+                ZoomHelper.calculateCameraTarget(List.of(point), halfSheetViewport, Math.PI).orElseThrow();
+
+        assertTrue(
+                "When map is upside-down, camera center must shift north so stop renders above bottom sheet",
+                target.center().lat() > point.lat());
+        assertEquals(point.lon(), target.center().lon(), 1e-6);
+    }
 }

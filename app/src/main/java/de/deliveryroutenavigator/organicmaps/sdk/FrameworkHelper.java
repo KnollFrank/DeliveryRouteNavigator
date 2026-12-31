@@ -28,6 +28,10 @@ public class FrameworkHelper {
         return Framework.nativeGetDrawScale();
     }
 
+    public static double nativeGetMapAngle() {
+        return Framework.nativeGetMapAngle();
+    }
+
     @Nullable
     public static double[] nativeGetScreenRectCenter() {
         return Framework.nativeGetScreenRectCenter();

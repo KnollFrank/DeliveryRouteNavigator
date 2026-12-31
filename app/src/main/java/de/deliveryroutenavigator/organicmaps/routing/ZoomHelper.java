@@ -121,13 +121,13 @@ public class ZoomHelper {
         if (legPolylines == null || legPolylines.isEmpty()) {
             return stopPoints;
         }
-        int totalSize = stopPoints.size();
+        int capacity = stopPoints.size();
         for (final List<LatLon> leg : legPolylines) {
             if (leg != null) {
-                totalSize += leg.size();
+                capacity += leg.size();
             }
         }
-        final List<LatLon> combined = new ArrayList<>(totalSize);
+        final List<LatLon> combined = new ArrayList<>(capacity);
         combined.addAll(stopPoints);
         for (final List<LatLon> leg : legPolylines) {
             if (leg == null) {
@@ -145,8 +145,16 @@ public class ZoomHelper {
     private static void zoomToFitPoints(@NonNull final List<LatLon> points,
                                         @Nullable final Viewport viewport) {
         ZoomHelper
-                .calculateCameraTarget(points, viewport)
+                .calculateCameraTarget(points, viewport, readCurrentMapAngleRad())
                 .ifPresent(ZoomHelper::applyCameraTarget);
+    }
+
+    private static double readCurrentMapAngleRad() {
+        if (!Map.isEngineCreated()) {
+            return 0.0;
+        }
+        final double angleRad = FrameworkHelper.nativeGetMapAngle();
+        return Double.isFinite(angleRad) ? angleRad : 0.0;
     }
 
     private static void applyCameraTarget(@NonNull final CameraTarget target) {
@@ -159,13 +167,13 @@ public class ZoomHelper {
         final long generation = pendingZoomGeneration;
         final boolean alreadyAtBase = isAtBaseTarget(target);
         FrameworkHelper.nativeZoomToPoint(target.center(), target.zoom(), false);
-        scheduleFractionalScaleRefinement(target, generation, alreadyAtBase, 0);
+        scheduleFractionalScale(target, generation, alreadyAtBase, 0);
     }
 
-    private static void scheduleFractionalScaleRefinement(@NonNull final CameraTarget target,
-                                                          final long generation,
-                                                          final boolean alreadyAtBase,
-                                                          final int attempt) {
+    private static void scheduleFractionalScale(@NonNull final CameraTarget target,
+                                                final long generation,
+                                                final boolean alreadyAtBase,
+                                                final int attempt) {
         final Handler handler = getMainHandler();
         final Runnable runnable = () -> {
             if (generation != pendingZoomGeneration || !Map.isEngineCreated()) {
@@ -183,7 +191,7 @@ public class ZoomHelper {
                 return;
             }
             if (nextAttempt < MAX_REFINE_ATTEMPTS) {
-                scheduleFractionalScaleRefinement(target, generation, alreadyAtBase, nextAttempt);
+                scheduleFractionalScale(target, generation, alreadyAtBase, nextAttempt);
             } else {
                 pendingRefineRunnable = null;
             }
@@ -217,13 +225,22 @@ public class ZoomHelper {
         final double tolerance = Math.max(
                 MIN_CENTER_MATCH_TOLERANCE_MERCATOR,
                 CENTER_MATCH_TOLERANCE_PX * Math.max(0.0, mercatorPerPx));
-        final double rawDeltaLon = Math.abs(
+        final double deltaX = Math.abs(wrapDeltaLon(
                 clamp(currentLon, -MERCATOR_MAX_ABS, MERCATOR_MAX_ABS)
-                        - clamp(targetCenter.lon(), -MERCATOR_MAX_ABS, MERCATOR_MAX_ABS));
-        final double deltaX = Math.min(rawDeltaLon, MERCATOR_RANGE_X - rawDeltaLon);
+                        - clamp(targetCenter.lon(), -MERCATOR_MAX_ABS, MERCATOR_MAX_ABS)));
         final double deltaY = Math.abs(
                 latToMercatorY(currentLat) - latToMercatorY(targetCenter.lat()));
         return deltaX <= tolerance && deltaY <= tolerance;
+    }
+
+    private static double wrapDeltaLon(final double deltaLon) {
+        if (deltaLon > MERCATOR_MAX_ABS) {
+            return deltaLon - MERCATOR_RANGE_X;
+        }
+        if (deltaLon < -MERCATOR_MAX_ABS) {
+            return deltaLon + MERCATOR_RANGE_X;
+        }
+        return deltaLon;
     }
 
     @NonNull
@@ -236,20 +253,34 @@ public class ZoomHelper {
 
     static Optional<CameraTarget> calculateCameraTarget(@NonNull final List<LatLon> points,
                                                         @Nullable final Viewport viewport) {
+        return calculateCameraTarget(points, viewport, 0.0);
+    }
+
+    static Optional<CameraTarget> calculateCameraTarget(@NonNull final List<LatLon> points,
+                                                        @Nullable final Viewport viewport,
+                                                        final double mapAngleRad) {
         if (points.isEmpty()) {
             return Optional.empty();
         }
-        final DoubleSummaryStatistics xStats = new DoubleSummaryStatistics();
-        final DoubleSummaryStatistics yStats = new DoubleSummaryStatistics();
+        final double cosA = Math.cos(mapAngleRad);
+        final double sinA = Math.sin(mapAngleRad);
+        final DoubleSummaryStatistics uStats = new DoubleSummaryStatistics();
+        final DoubleSummaryStatistics vStats = new DoubleSummaryStatistics();
         for (final LatLon point : points) {
-            xStats.accept(clamp(point.lon(), -MERCATOR_MAX_ABS, MERCATOR_MAX_ABS));
-            yStats.accept(latToMercatorY(point.lat()));
+            final double x = clamp(point.lon(), -MERCATOR_MAX_ABS, MERCATOR_MAX_ABS);
+            final double y = latToMercatorY(point.lat());
+            // Project onto screen-aligned axes matching Organic Maps' ScreenBase::UpdateDependentParameters:
+            // screen-right = (cosA, sinA), screen-up = (-sinA, cosA).
+            uStats.accept(x * cosA + y * sinA);
+            vStats.accept(-x * sinA + y * cosA);
         }
 
-        final double spanX = xStats.getMax() - xStats.getMin();
-        final double spanY = yStats.getMax() - yStats.getMin();
-        final double centerX = (xStats.getMin() + xStats.getMax()) / 2.0;
-        final double centerY = (yStats.getMin() + yStats.getMax()) / 2.0;
+        final double spanU = uStats.getMax() - uStats.getMin();
+        final double spanV = vStats.getMax() - vStats.getMin();
+        final double centerU = (uStats.getMin() + uStats.getMax()) / 2.0;
+        final double centerV = (vStats.getMin() + vStats.getMax()) / 2.0;
+        final double centerX = clamp(centerU * cosA - centerV * sinA, -MERCATOR_MAX_ABS, MERCATOR_MAX_ABS);
+        final double centerY = clamp(centerU * sinA + centerV * cosA, -MERCATOR_MAX_ABS, MERCATOR_MAX_ABS);
 
         final boolean hasActualViewport = viewport != null && viewport.isValid();
         final Viewport effectiveViewport = hasActualViewport ? viewport : DEFAULT_VIEWPORT;
@@ -262,14 +293,14 @@ public class ZoomHelper {
         final double exactZoom;
         final int baseZoom;
         final double scaleFactor;
-        if (spanX <= 0.0 && spanY <= 0.0) {
+        if (spanU <= 0.0 && spanV <= 0.0) {
             exactZoom = SINGLE_STOP_ZOOM;
             baseZoom = SINGLE_STOP_ZOOM;
             scaleFactor = 1.0;
         } else {
             final double requiredMercatorPerVisualPx = Math.max(
-                    spanX / visibleWidthVisualPx,
-                    spanY / visibleHeightVisualPx);
+                    spanU / visibleWidthVisualPx,
+                    spanV / visibleHeightVisualPx);
             final double rawZoom =
                     Math.log(MERCATOR_RANGE_X / (BASE_TILE_SIZE_DP * requiredMercatorPerVisualPx)) / Math.log(2.0);
             if (hasActualViewport) {
@@ -296,8 +327,14 @@ public class ZoomHelper {
             focusY = (viewport.visibleTopPx() + viewport.visibleBottomPx()) / 2.0;
             final double pixelOffsetX = mapCenterXPx - focusX;
             final double pixelOffsetY = mapCenterYPx - focusY;
-            targetX = clamp(centerX + pixelOffsetX * baseMercatorPerPx, -MERCATOR_MAX_ABS, MERCATOR_MAX_ABS);
-            targetY = clamp(centerY - pixelOffsetY * baseMercatorPerPx, -MERCATOR_MAX_ABS, MERCATOR_MAX_ABS);
+            targetX = clamp(
+                    centerX + baseMercatorPerPx * (pixelOffsetX * cosA + pixelOffsetY * sinA),
+                    -MERCATOR_MAX_ABS,
+                    MERCATOR_MAX_ABS);
+            targetY = clamp(
+                    centerY + baseMercatorPerPx * (pixelOffsetX * sinA - pixelOffsetY * cosA),
+                    -MERCATOR_MAX_ABS,
+                    MERCATOR_MAX_ABS);
         } else {
             focusX = effectiveViewport.mapWidthPx() / 2.0;
             focusY = effectiveViewport.mapHeightPx() / 2.0;
