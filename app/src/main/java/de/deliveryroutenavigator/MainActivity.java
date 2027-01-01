@@ -23,7 +23,6 @@ import androidx.fragment.app.FragmentManager;
 import androidx.lifecycle.Lifecycle;
 
 import com.google.android.material.bottomsheet.BottomSheetBehavior;
-import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 
 import java.util.List;
 
@@ -48,7 +47,6 @@ import de.deliveryroutenavigator.common.location.LocationProvider;
 import de.deliveryroutenavigator.common.ui.BottomSheetHost;
 import de.deliveryroutenavigator.common.ui.BottomSheetScrollable;
 import de.deliveryroutenavigator.databinding.ActivityMainBinding;
-import de.deliveryroutenavigator.legal.LegalActivity;
 import de.deliveryroutenavigator.legal.LegalLinks;
 import de.deliveryroutenavigator.organicmaps.LocationAndCompassTracker;
 import de.deliveryroutenavigator.organicmaps.OrganicMapsInitializer;
@@ -593,8 +591,6 @@ public class MainActivity extends AppCompatActivity
         });
         binding.btnEntireRoute.setOnClickListener(
                 view -> zoomToEntireRoute());
-        binding.tvMapAttribution.setOnClickListener(
-                view -> showMapAttributionDialog());
         binding.btnBurgerMenu.setOnClickListener(
                 view -> binding.drawerLayout.open());
         binding.drawerContent.drawerItemRoutes.setOnClickListener(view -> {
@@ -629,20 +625,6 @@ public class MainActivity extends AppCompatActivity
                 .observe(
                         this,
                         searchResult -> Log.i(TAG, searchResult.getTitle(this) + " selected"));
-    }
-
-    private void showMapAttributionDialog() {
-        new MaterialAlertDialogBuilder(this)
-                .setTitle(R.string.map_attribution_dialog_title)
-                .setMessage(R.string.map_attribution_dialog_message)
-                .setPositiveButton(
-                        R.string.legal_action_osm_copyright,
-                        (dialog, which) -> LegalLinks.openUrl(this, LegalLinks.OSM_COPYRIGHT_URL))
-                .setNeutralButton(
-                        R.string.legal_title,
-                        (dialog, which) -> LegalActivity.start(this))
-                .setNegativeButton(R.string.ok, null)
-                .show();
     }
 
     private void registerMapDownloadResultListeners() {

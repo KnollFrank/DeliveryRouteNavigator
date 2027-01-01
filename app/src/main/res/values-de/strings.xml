@@ -280,11 +280,6 @@
     <string name="app_update_permission_open_settings">Einstellungen öffnen</string>
     <string name="app_update_install_error_message">Das Installationsprogramm konnte nicht gestartet werden: %1$s</string>
 
-    <string name="map_attribution_osm">© OpenStreetMap</string>
-    <string name="map_attribution_content_description">Kartendaten Copyright OpenStreetMap-Mitwirkende</string>
-    <string name="map_attribution_dialog_title">Kartendaten &amp; Nachweise</string>
-    <string name="map_attribution_dialog_message">Kartendaten © OpenStreetMap-Mitwirkende, verfügbar unter der Open Database License (ODbL).\n\nKartendarstellung und Offline-Routing basieren auf dem Organic Maps SDK (Apache-Lizenz 2.0).</string>
-
     <string name="legal_title">Rechtliches &amp; Lizenzen</string>
     <string name="settings_legal_summary">OpenStreetMap, Open-Source-Lizenzen, Impressum &amp; Datenschutz</string>
     <string name="legal_open_link_error">Kein Webbrowser zum Öffnen des Links verfügbar.</string>

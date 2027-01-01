@@ -285,11 +285,6 @@
     <string name="app_update_permission_open_settings">Open settings</string>
     <string name="app_update_install_error_message">Could not open the installer: %1$s</string>
 
-    <string name="map_attribution_osm">© OpenStreetMap</string>
-    <string name="map_attribution_content_description">Map data copyright OpenStreetMap contributors</string>
-    <string name="map_attribution_dialog_title">Map data &amp; Attribution</string>
-    <string name="map_attribution_dialog_message">Map data © OpenStreetMap contributors, available under the Open Database License (ODbL).\n\nMap rendering and offline routing are powered by the Organic Maps SDK (Apache License 2.0).</string>
-
     <string name="legal_title">Legal &amp; Licenses</string>
     <string name="settings_legal_summary">OpenStreetMap, open-source licenses, imprint &amp; privacy</string>
     <string name="legal_open_link_error">No web browser available to open this link.</string>
