@@ -36,4 +36,115 @@ https://knollfrank.github.io/DeliveryRouteNavigator-Releases/
 
 (Wichtig für künftige Updates: Einfach versionCode und versionName in app/build.gradle.kts hochzählen und Schritt 2 wiederholen – alle installierten Apps bekommen das Update dann automatisch angeboten.)
 
-FK-TODO:
+================================================================================
+FK-TODO 1: Stopp-Notizen, Paketanzahl, Stopp-Typ (Zustellung/Abholung) & Paket-Finder
+================================================================================
+Ziel:
+Fahrer sollen pro Stopp Zusatzinformationen erfassen und beim Anfahren sofort sehen können:
+1. Freitext-Notiz (z. B. Klingelname, Türcode, Ablagehinweis, Telefonnummer – Telefonnummern/Links in der Anzeige optional anklickbar).
+2. Paketanzahl (Integer >= 1, Default 1) und Stopp-Typ: DELIVERY (Default) oder PICKUP.
+3. Paket-Finder (Ladeplatz im Fahrzeug): Position im Fahrzeug (z. B. NONE, FRONT, MIDDLE, BACK), Seite (NONE, LEFT, RIGHT), Ebene (NONE, FLOOR, SHELF) und Größe (NONE, SMALL, MEDIUM, LARGE) – alles optional, kompakt als Chips/Segmente wählbar.
+4. Dauerhafte Adress-Notiz (Bonus): Option „Notiz für diese Adresse merken“, sodass beim künftigen Hinzufügen derselben Adresse über AddressHistory die gemerkte Notiz automatisch vorbefüllt wird (jederzeit pro Stopp überschreibbar).
+
+Datenmodell & Persistenz:
+- `Stop` (Record), `RouteStopEntity`, `RouteEntityMapper`, `RouteConverters` um die neuen Felder erweitern (alle mit abwärtskompatiblen Defaults).
+- `AddressHistoryEntity` + `AddressHistoryDao` / `AddressHistoryRepository` um ein optionales `defaultNote`-Feld erweitern.
+- Saubere Room-`Migration` in `RouteDatabase` (Schema-Version erhöhen, `exportSchema = true` beachten, `schemas/` aktualisieren).
+- Beim Duplizieren einer Route oder „Offene Stopps kopieren“ (`RouteRepository` / `Routes`) müssen Notiz, Paketanzahl, Stopp-Typ und Paket-Finder sinnvoll übernommen werden (Paket-Finder optional zurücksetzbar oder mitkopiert – klar definieren).
+
+UI & Integration:
+- `StopDetailPagerAdapter` / `StopDetailFragment`: Kompakte Bearbeitungs- und Anzeige-Sektion für Notiz, Paketanzahl (+/- Stepper), Zustellung/Abholung-Umschalter und Paket-Finder (eingeklappt/dezent, wenn leer, damit die Karte nicht überladen wird).
+- `StopsAdapter` (`StopOverviewFragment`): Kompakte Badges/Unterzeile bei Stopps mit Notiz, >1 Paket, Abholung oder Paket-Finder-Angabe.
+- `NavigationUiController` (interne Navigation) & `NavigationOverlayService` / `NavigationOverlayData` (Overlay für externes Navi): Notiz, Paketanzahl, Stopp-Typ und Paket-Finder beim aktuellen Stopp anzeigen.
+- Vollständige Lokalisierung in `res/values/strings.xml` (EN) und `res/values-de/strings.xml` (DE).
+
+Tests & Verifikation:
+- Unit-Tests für `RouteEntityMapper`, `RouteConverters`, `AddressHistoryRepository` (Vorbelegung der gemerkten Notiz), `NavigationOverlayData` und Route-Kopie.
+- `./gradlew testDebugUnitTest` und `./gradlew assembleDebug` müssen grün durchlaufen.
+
+
+================================================================================
+FK-TODO 2: Zeitfenster (Time Windows), Stopp-Dauer, Startzeit & ETA pro Stopp
+================================================================================
+Ziel:
+Die Routenoptimierung und -anzeige soll Zeitfenster, Auslade-/Stoppdauer und geschätzte Ankunftszeiten (ETA) unterstützen – vollständig offline auf Basis der bereits vorhandenen Straßendaten:
+1. Pro Stopp optionales Zeitfenster: „Frühestens ab“ (`earliestArrivalMinuteOfDay`, nullable) und/oder „Spätestens bis“ (`latestArrivalMinuteOfDay`, nullable), sowie optionale individuelle Stopp-Dauer (`serviceDurationSeconds`, nullable -> fällt sonst auf Routen-/App-Default zurück, z. B. 120 s).
+2. Pro Route optionale geplante Startzeit (`plannedStartEpochMs` oder Minute-of-Day, Default: „Jetzt“ beim Optimieren/Anzeigen) sowie Standard-Stoppdauer in den Einstellungen (`SettingsPreferences`).
+3. Berechnung & Anzeige der geschätzten Ankunftszeit (ETA) an jedem Stopp, der Fahrzeit zum nächsten Stopp sowie der gesamten voraussichtlichen Endzeit der Route.
+4. Optimierung mit `jsprit` unter Berücksichtigung von Zeitfenstern und Servicezeiten.
+
+Routing & Optimierung:
+- Wichtig: `RoadLegCacheEntity` speichert bereits `duration_seconds`! Prüfen und sicherstellen, dass `RoadLegBatchRouter` / `RoadPathCalculator` / `RoadLegCacheRepository` `duration_seconds` zuverlässig liefern und cachen.
+- `RouteOptimizer`: Neben der Distanzmatrix auch eine Zeitmatrix (`duration_seconds`) an `FastVehicleRoutingTransportCostsMatrix` übergeben (`addTransportTime` + `addTransportDistance`), `Service.Builder.addTimeWindow(...)` und `.setServiceTime(...)` setzen.
+- Umgang mit nicht einhaltbaren Zeitfenstern (kritischer Randfall!): Unassigned Jobs aus jsprit dürfen NICHT stillschweigend aus der Route verschwinden! Sie müssen in der Route bleiben (bestmöglich einsortiert oder am Ende) und klar als „Zeitfenster verfehlt / Warnung“ markiert werden.
+- `RouteSortFingerprint` so erweitern, dass Änderungen an Zeitfenstern, Startzeit oder Stopp-Dauer eine veraltete Sortierung erkennen.
+
+Datenmodell, UI & Tests:
+- Erweiterung von `Stop`, `RouteStopEntity`, `RouteEntity` + Room-`Migration` in `RouteDatabase`.
+- UI: Zeitfenster-Picker (MaterialTimePicker) + Stopp-Dauer in `StopDetailPagerAdapter`; Startzeit & Gesamt-ETA/Dauer im Header von `StopOverviewFragment`; ETA pro Stopp in `StopsAdapter` inkl. Warn-Hervorhebung bei verpasstem Zeitfenster; Default-Stoppdauer in `SettingsActivity`.
+- Strings in EN (`values/strings.xml`) und DE (`values-de/strings.xml`).
+- Umfangreiche Unit-Tests in `RouteOptimizerTest`, `RouteOptimizerCacheTest`, `RouteSortFingerprintTest` (inkl. verpasster Zeitfenster, gemischter `FIRST`/`LAST`-Pins mit Zeitfenstern, Startzeit-Berechnung) sowie `./gradlew testDebugUnitTest` + `./gradlew assembleDebug`.
+
+
+================================================================================
+FK-TODO 3: Massenimport von Adressen (CSV / Excel + Copy & Paste mehrerer Zeilen)
+================================================================================
+Ziel:
+Fahrer sollen 20–150+ Stopps in einem Schritt in eine bestehende oder neue Route importieren können, ohne jede Adresse einzeln einzutippen:
+1. Datei-Import via Android Storage Access Framework (`ACTION_OPEN_DOCUMENT`) für CSV (UTF-8 / ISO-8859-1, Trennzeichen `,`, `;`, `\t` automatisch erkennen) und optional `.xlsx` (leichtgewichtiger ZIP+XML-Parser ohne schwere Apache-POI-Abhängigkeit, um APK-Größe klein zu halten).
+2. Text-Import („Liste einfügen“): Mehrzeiliges Textfeld, in das der Nutzer eine einfache Adressliste per Copy & Paste einfügt (eine Adresse pro Zeile).
+3. Vorschau & Spalten-Mapping (bei CSV/XLSX): Automatische Erkennung gängiger Spaltennamen (DE & EN: Straße/Street, Hausnummer, PLZ/Zip, Ort/City, Adresse/Address, Notiz/Note, Pakete/Packages etc.) mit Möglichkeit zur manuellen Korrektur.
+4. Batch-Geocoding offline über die bestehende Organic-Maps-Suche (`PlacesSearch`) mit Fortschrittsanzeige und Abbruchmöglichkeit.
+
+Fehlerbehandlung & Randfälle:
+- Nicht eindeutig oder gar nicht gefundene Adressen dürfen den Import nicht abbrechen: Am Ende eine übersichtliche Import-Zusammenfassung anzeigen (*X erfolgreich importiert, Y nicht gefunden / mehrdeutig*), sodass der Nutzer die fehlgeschlagenen Zeilen direkt nachbearbeiten oder über `SearchPlacesFragment` manuell auflösen kann.
+- Duplikate erkennen (Hinweis oder Option zum Überspringen/Trotzdem hinzufügen).
+- Fehlende Offline-Karten für erkannte Zielregionen analog zu `RouteMissingMapsResolver` / `MapDownloadHelper` behandeln.
+
+UI, Architektur & Tests:
+- Einstiegspunkte: Im Routen-Menü von `StopOverviewFragment` („Stopps importieren“) und in `RouteManagementFragment` („Neue Route importieren“).
+- Saubere Trennung zwischen reinem Java-Parser/Spalten-Mapper (leicht unit-testbar ohne Android-Framework) und UI/Geocoding-Coordinator.
+- Strings in EN und DE.
+- Unit-Tests für CSV-Parsing (Quotes, Semikolon/Komma, UTF-8-BOM, leere Zeilen), XLSX-Parsing (falls umgesetzt), Spalten-Auto-Mapping und Zeilen-Normalisierung; `./gradlew testDebugUnitTest` + `./gradlew assembleDebug`.
+
+
+================================================================================
+FK-TODO 4: Spracheingabe (Voice Input) bei der Adresssuche
+================================================================================
+Ziel:
+Fahrer sollen Adressen beim Beladen freihändig per Mikrofon diktieren können, als schnelle Alternative zu Tippen und Kamera-Scanner:
+1. Mikrofon-Button im Suchfeld von `SearchPlacesFragment` (neben dem bestehenden Kamera-Scanner-Button).
+2. Start der Android-Spracherkennung (`RecognizerIntent.ACTION_RECOGNIZE_SPEECH` mit `LANGUAGE_MODEL_FREE_FORM`, aktueller App-/Gerätesprache oder konfigurierbarer Scanner-Sprache aus `SettingsPreferences`).
+3. Das erkannte Ergebnis wird ins Suchfeld übernommen und löst sofort die normale Offline-Adresssuche (`performSearch`) aus.
+4. Optionaler Nachbearbeitungs-/Normalisierungsschritt für typische diktierte Adressmuster (z. B. ausgeschriebene Hausnummern oder „Straße“/„Str.“-Varianten, soweit sinnvoll).
+
+Randfälle & UX:
+- Prüfen, ob auf dem Gerät überhaupt eine Spracherkennungs-Activity verfügbar ist (`resolveActivity` / `PackageManager`): Falls nicht (z. B. Geräte ohne Google-App/Speech-Service), den Mikrofon-Button ausblenden oder einen klaren Hinweis anzeigen – niemals abstürzen.
+- Sauberes Handling bei Abbruch durch den Nutzer, fehlender Mikrofon-Erlaubnis oder Offline-Erkennungsfehler (verständliche Toast/Snackbar-Meldung).
+- Kein Eingriff in die bestehenden Kamera-Scanner- und Adressverlaufs-Flows.
+
+Strings & Tests:
+- Strings + ContentDescriptions in `values/strings.xml` und `values-de/strings.xml`.
+- Unit-Tests für ggf. eingeführte Text-Normalisierung / Intent-Erstellung sowie Build-/Test-Verifikation (`./gradlew testDebugUnitTest`, `./gradlew assembleDebug`).
+
+
+================================================================================
+FK-TODO 5: Zustell-Details (Fehlschlag-Grund, Ablagefoto, Tourenbericht) & Stopp-Farben / Adress-Gruppierung
+================================================================================
+Hinweis: Dieses Feature ist groß – bei Umsetzung ggf. in Teil A (Zustell-Details & Bericht) und Teil B (Stopp-Farben & Adress-Gruppierung) aufteilen.
+
+Teil A – Zustell-Details & Tourenbericht:
+1. Fehlschlag-Grund: Beim Setzen von `DeliveryStatus.FAILED` (in `StopDetailPagerAdapter` und optional im `NavigationOverlayService`) eine schnelle Auswahl vordefinierter Gründe (z. B. *Empfänger nicht angetroffen, Annahme verweigert, Adresse nicht gefunden, Kein Zugang, Sonstiges*) + optionales Freitextfeld anbieten; auch „Ohne Grund“ mit 1 Tipp erlauben, um schnelle Bedienung nicht auszubremsen.
+2. Abschluss-Zeitstempel (`completedAtEpochMs`) beim Markieren als `DELIVERED` oder `FAILED` speichern.
+3. Optionales Ablagefoto (Proof of Delivery): Foto per Kamera aufnehmen und app-intern (`Context.getFilesDir()/pod/...`) speichern, Vorschau in `StopDetailPagerAdapter`, automatisches Aufräumen der Bilddatei beim Löschen des Stopps/der Route.
+4. Tourenbericht exportieren/teilen: Aus `RouteManagementFragment` oder `StopOverviewFragment` eine abgeschlossene/laufende Tour als saubere Zusammenfassung (CSV und/oder PDF via `android.graphics.pdf.PdfDocument`, ohne fremdes Branding) über `FileProvider` + `ACTION_SEND` teilen (Stopp-Liste, Status, Zeitstempel, Fehlschlag-Grund, Gesamtstrecke).
+
+Teil B – Stopp-Farben & Gruppierung gleicher Adressen:
+1. Stopp-Farbmarkierung (`StopColor` Enum mit 5–6 klaren Material-Farben, z. B. Default, Rot/Express, Blau/Abholung, Grün, Orange, Lila): Auswahl in `StopDetailPagerAdapter`, Anzeige am Stopp-Badge in `StopsAdapter` und auf den Karten-Pins (sofern das Organic-Maps-SDK farbige Marker/Styles erlaubt – vorab im SDK prüfen).
+2. Gruppierung / Hinweis bei mehreren Stopps an derselben Adresse (gleiche normalisierte Adresse bzw. Koordinaten innerhalb weniger Meter): Sichtbare Kennzeichnung in `StopsAdapter` und `StopDetailPagerAdapter` (z. B. „2 Stopps an dieser Adresse“), optional gemeinsames Abhaken.
+
+Datenmodell, i18n & Tests:
+- Erweiterung von `Stop` / `RouteStopEntity` + Room-`Migration` in `RouteDatabase`.
+- `FileProvider` in `AndroidManifest.xml` (falls noch nicht vorhanden) + `file_paths.xml` für Bericht-/Foto-Export.
+- Strings in EN und DE.
+- Unit-Tests für Report-/CSV-Generator, Adress-Gruppierungslogik, Dateibereinigung und Entity-Mapping; `./gradlew testDebugUnitTest` + `./gradlew assembleDebug`.
