@@ -7,78 +7,10 @@
     android:orientation="vertical"
     android:paddingBottom="8dp">
 
-    <LinearLayout
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:gravity="center_vertical"
-        android:orientation="horizontal">
-
-        <ImageButton
-            android:id="@+id/btn_back"
-            android:layout_width="48dp"
-            android:layout_height="48dp"
-            android:background="?attr/selectableItemBackgroundBorderless"
-            android:contentDescription="@string/downloader_navigate_up"
-            android:scaleType="center"
-            app:srcCompat="@drawable/ic_arrow_back"
-            app:tint="?android:attr/textColorPrimary" />
-
-        <FrameLayout
-            android:id="@+id/marker_container"
-            android:layout_width="32dp"
-            android:layout_height="32dp"
-            android:layout_marginStart="4dp">
-
-            <TextView
-                android:id="@+id/tv_index_letter"
-                android:layout_width="match_parent"
-                android:layout_height="match_parent"
-                android:background="@drawable/bg_stop_marker"
-                android:gravity="center"
-                android:textColor="@android:color/white"
-                android:textSize="14sp"
-                android:textStyle="bold"
-                android:visibility="gone"
-                tools:text="A"
-                tools:visibility="visible" />
-
-            <ImageView
-                android:id="@+id/iv_origin_marker"
-                android:layout_width="24dp"
-                android:layout_height="24dp"
-                android:layout_gravity="center"
-                android:contentDescription="@null"
-                android:visibility="gone"
-                app:srcCompat="@drawable/ic_home"
-                app:tint="?attr/colorPrimary" />
-
-            <ImageView
-                android:id="@+id/iv_destination_marker"
-                android:layout_width="24dp"
-                android:layout_height="24dp"
-                android:layout_gravity="center"
-                android:contentDescription="@null"
-                android:visibility="gone"
-                app:srcCompat="@drawable/ic_flag"
-                app:tint="?attr/colorPrimary" />
-        </FrameLayout>
-
-        <TextView
-            android:id="@+id/tv_header_title"
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_marginStart="12dp"
-            android:layout_weight="1"
-            android:textAppearance="?attr/textAppearanceTitleMedium"
-            android:textColor="?android:attr/textColorPrimary"
-            android:textStyle="bold"
-            tools:text="Stopp A" />
-    </LinearLayout>
-
     <com.google.android.material.card.MaterialCardView
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="12dp"
+        android:layout_marginTop="8dp"
         app:cardCornerRadius="12dp"
         app:cardElevation="1dp">
 

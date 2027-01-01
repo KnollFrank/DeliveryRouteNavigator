@@ -14,10 +14,13 @@ import androidx.viewpager2.widget.ViewPager2;
 import app.organicmaps.sdk.Map;
 import app.organicmaps.sdk.bookmarks.data.MapObject;
 import app.organicmaps.sdk.routing.RoutingController;
+import de.deliveryroutenavigator.R;
 import de.deliveryroutenavigator.common.PixelConverter;
 import de.deliveryroutenavigator.common.ui.BottomSheetHost;
+import de.deliveryroutenavigator.common.ui.BottomSheetScrollable;
 import de.deliveryroutenavigator.databinding.FragmentStopDetailBinding;
 import de.deliveryroutenavigator.organicmaps.places.navigation.PlacesNavigatorProvider;
+import de.deliveryroutenavigator.organicmaps.places.overview.StopIndexFormatter;
 import de.deliveryroutenavigator.organicmaps.places.search.SearchPlacesResultHelper;
 import de.deliveryroutenavigator.organicmaps.routing.DeliveryStatus;
 import de.deliveryroutenavigator.organicmaps.routing.MapZoomHost;
@@ -31,7 +34,7 @@ import de.deliveryroutenavigator.organicmaps.routing.StopOrder;
 import de.deliveryroutenavigator.organicmaps.routing.ZoomHelper;
 import de.deliveryroutenavigator.settings.SettingsPreferences;
 
-public class StopDetailFragment extends Fragment {
+public class StopDetailFragment extends Fragment implements BottomSheetScrollable {
 
     private static final String ARG_STOP_INDEX = "arg_stop_index";
     private static final String REQUEST_KEY_EDIT_STOP_ADDRESS = "request_key_edit_stop_address";
@@ -54,6 +57,8 @@ public class StopDetailFragment extends Fragment {
     private int suppressedSideEffectStopIndex = StopDetailNavigation.NO_STOP_INDEX;
     private boolean initialPageApplied;
     private boolean removingStop;
+    private int baseScrollPaddingBottom;
+    private int bottomSheetBottomInsetPx;
 
     public static StopDetailFragment newInstance(final int stopIndex) {
         final Bundle args = new Bundle();
@@ -90,19 +95,20 @@ public class StopDetailFragment extends Fragment {
     @Override
     public void onViewCreated(@NonNull final View view, @Nullable final Bundle savedInstanceState) {
         super.onViewCreated(view, savedInstanceState);
+        baseScrollPaddingBottom = binding.stopDetailScrollContent.getPaddingBottom();
+        updateScrollBottomPadding();
         final RoutingStateViewModel routingViewModel = RoutingStateViewModel.of(requireActivity());
+
+        binding.btnBack.setOnClickListener(_view -> {
+            if (requireActivity() instanceof final NavigationHost host) {
+                host.cancelPendingStopNavigation();
+            }
+            PlacesNavigatorProvider.getPlacesNavigator(StopDetailFragment.this).goBack();
+        });
 
         pagerAdapter =
                 new StopDetailPagerAdapter(
                         new StopDetailPagerAdapter.StopDetailListener() {
-
-                            @Override
-                            public void onBackClicked() {
-                                if (requireActivity() instanceof final NavigationHost host) {
-                                    host.cancelPendingStopNavigation();
-                                }
-                                PlacesNavigatorProvider.getPlacesNavigator(StopDetailFragment.this).goBack();
-                            }
 
                             @Override
                             public void onChangeAddressClicked(final int stopIndex) {
@@ -198,6 +204,7 @@ public class StopDetailFragment extends Fragment {
                                 initialPageApplied = true;
                                 setPagerCurrentItemWithoutSideEffects(currentStopIndex, false);
                             }
+                            updateHeader();
                             updateFloatingArrows();
                         });
 
@@ -258,7 +265,40 @@ public class StopDetailFragment extends Fragment {
         suppressedSideEffectStopIndex = StopDetailNavigation.NO_STOP_INDEX;
         initialPageApplied = false;
         removingStop = false;
+        baseScrollPaddingBottom = 0;
         super.onDestroyView();
+    }
+
+    @Override
+    public void applyBottomSheetBottomInset(final int bottomInsetPx) {
+        bottomSheetBottomInsetPx = Math.max(0, bottomInsetPx);
+        updateScrollBottomPadding();
+    }
+
+    @Override
+    public void scrollToTop() {
+        if (binding != null) {
+            binding.stopDetailScroll.scrollTo(0, 0);
+        }
+    }
+
+    private void updateScrollBottomPadding() {
+        if (binding == null) {
+            return;
+        }
+        final int desiredPaddingBottom = baseScrollPaddingBottom + bottomSheetBottomInsetPx;
+        if (binding.stopDetailScrollContent.getPaddingBottom() == desiredPaddingBottom) {
+            return;
+        }
+        if (binding.stopDetailScrollContent.isInLayout()) {
+            binding.stopDetailScrollContent.post(this::updateScrollBottomPadding);
+            return;
+        }
+        binding.stopDetailScrollContent.setPadding(
+                binding.stopDetailScrollContent.getPaddingLeft(),
+                binding.stopDetailScrollContent.getPaddingTop(),
+                binding.stopDetailScrollContent.getPaddingRight(),
+                desiredPaddingBottom);
     }
 
     @Override
@@ -298,6 +338,7 @@ public class StopDetailFragment extends Fragment {
             host.cancelPendingStopNavigation();
         }
         setPagerCurrentItemWithoutSideEffects(stopIndex, true);
+        updateHeader();
         updateFloatingArrows();
     }
 
@@ -346,6 +387,7 @@ public class StopDetailFragment extends Fragment {
         suppressedSideEffectStopIndex = StopDetailNavigation.NO_STOP_INDEX;
         final boolean stopChanged = position != currentStopIndex;
         currentStopIndex = position;
+        updateHeader();
         updateFloatingArrows();
         if (suppressSideEffects || !stopChanged || removingStop || !isAdded()) {
             return;
@@ -363,6 +405,34 @@ public class StopDetailFragment extends Fragment {
                 }
             }
         }
+    }
+
+    private void updateHeader() {
+        if (binding == null || currentRoute == null) {
+            return;
+        }
+        final int stopCount = currentRoute.stops().size();
+        if (currentStopIndex < 0 || currentStopIndex >= stopCount) {
+            return;
+        }
+        binding.ivOriginMarker.setVisibility(View.GONE);
+        binding.ivDestinationMarker.setVisibility(View.GONE);
+        binding.tvIndexLetter.setVisibility(View.GONE);
+        if (currentRoute.isStartIndex(currentStopIndex)) {
+            binding.ivOriginMarker.setVisibility(View.VISIBLE);
+            binding.tvHeaderTitle.setText(R.string.stop_detail_title_start);
+            return;
+        }
+        if (currentRoute.isEndIndex(currentStopIndex)) {
+            binding.ivDestinationMarker.setVisibility(View.VISIBLE);
+            binding.tvHeaderTitle.setText(R.string.stop_detail_title_end);
+            return;
+        }
+        final int deliveryIndex = currentRoute.deliveryStopIndexForRouteStopIndex(currentStopIndex);
+        final String letter = StopIndexFormatter.getIndexLetter(Math.max(0, deliveryIndex));
+        binding.tvIndexLetter.setVisibility(View.VISIBLE);
+        binding.tvIndexLetter.setText(letter);
+        binding.tvHeaderTitle.setText(getString(R.string.stop_detail_title_stop, letter));
     }
 
     private void updateFloatingArrows() {

@@ -398,29 +398,12 @@
                     android:layout_height="0dp"
                     android:layout_weight="1">
 
-                    <androidx.core.widget.NestedScrollView
-                        android:id="@+id/bottom_sheet_scroll"
+                    <androidx.fragment.app.FragmentContainerView
+                        android:id="@+id/search_fragment_container"
+                        android:name="de.deliveryroutenavigator.organicmaps.places.overview.StopOverviewFragment"
                         android:layout_width="match_parent"
                         android:layout_height="match_parent"
-                        android:fillViewport="true">
-
-                        <LinearLayout
-                            android:id="@+id/bottom_sheet_content"
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:orientation="vertical"
-                            android:paddingHorizontal="16dp"
-                            android:paddingBottom="16dp">
-
-                            <androidx.fragment.app.FragmentContainerView
-                                android:id="@+id/search_fragment_container"
-                                android:name="de.deliveryroutenavigator.organicmaps.places.overview.StopOverviewFragment"
-                                android:layout_width="match_parent"
-                                android:layout_height="wrap_content"
-                                android:layout_marginBottom="12dp"
-                                android:visibility="visible" />
-                        </LinearLayout>
-                    </androidx.core.widget.NestedScrollView>
+                        android:visibility="visible" />
 
                     <ImageButton
                         android:id="@+id/btn_bottom_sheet_previous_stop"

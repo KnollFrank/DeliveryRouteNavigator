@@ -18,6 +18,7 @@ import androidx.annotation.Nullable;
 import androidx.annotation.RequiresPermission;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.drawerlayout.widget.DrawerLayout;
+import androidx.fragment.app.Fragment;
 import androidx.fragment.app.FragmentManager;
 import androidx.lifecycle.Lifecycle;
 
@@ -45,6 +46,7 @@ import de.deliveryroutenavigator.common.PixelConverter;
 import de.deliveryroutenavigator.common.location.LocationPermissionRequester;
 import de.deliveryroutenavigator.common.location.LocationProvider;
 import de.deliveryroutenavigator.common.ui.BottomSheetHost;
+import de.deliveryroutenavigator.common.ui.BottomSheetScrollable;
 import de.deliveryroutenavigator.databinding.ActivityMainBinding;
 import de.deliveryroutenavigator.legal.LegalActivity;
 import de.deliveryroutenavigator.legal.LegalLinks;
@@ -130,6 +132,24 @@ public class MainActivity extends AppCompatActivity
         EdgeToEdge.enable(this);
         appUpdateController = new AppUpdateController(this);
         getSupportFragmentManager().addOnBackStackChangedListener(this::syncOverlayFragmentState);
+        getSupportFragmentManager().registerFragmentLifecycleCallbacks(
+                new FragmentManager.FragmentLifecycleCallbacks() {
+
+                    @Override
+                    public void onFragmentViewCreated(
+                            @NonNull final FragmentManager fm,
+                            @NonNull final Fragment f,
+                            @NonNull final View v,
+                            @Nullable final Bundle savedInstanceState) {
+                        if (f.getId() == R.id.search_fragment_container
+                                && f instanceof final BottomSheetScrollable scrollable
+                                && uiHelper != null) {
+                            scrollable.applyBottomSheetBottomInset(
+                                    uiHelper.getBottomSheetContentBottomInsetPx());
+                        }
+                    }
+                },
+                false);
         registerMapDownloadResultListeners();
         final RoutingStateViewModel routingStateViewModel = RoutingStateViewModel.of(this);
         final boolean isFreshStart = savedInstanceState == null;
@@ -410,7 +430,7 @@ public class MainActivity extends AppCompatActivity
         if (binding == null) {
             return;
         }
-        binding.bottomSheetScroll.scrollTo(0, 0);
+        scrollCurrentBottomSheetFragmentToTop();
         final BottomSheetBehavior<?> bottomSheetBehavior = BottomSheetBehavior.from(binding.bottomSheet);
         final int state = bottomSheetBehavior.getState();
         if (state == BottomSheetBehavior.STATE_COLLAPSED || state == BottomSheetBehavior.STATE_HIDDEN) {
@@ -531,7 +551,8 @@ public class MainActivity extends AppCompatActivity
                 new UiHelper(
                         binding,
                         mapController,
-                        PixelConverter.of(getResources().getDisplayMetrics()));
+                        PixelConverter.of(getResources().getDisplayMetrics()),
+                        this::dispatchBottomSheetBottomInset);
         // FK-TODO: inline BottomSheetBehavior.from(binding.bottomSheet) and compute via UiHelper.binding
         uiHelper.keepMapVisibleAboveBottomSheet(BottomSheetBehavior.from(binding.bottomSheet));
         navigationUiController =
@@ -973,8 +994,30 @@ public class MainActivity extends AppCompatActivity
         if (binding == null) {
             return;
         }
-        binding.bottomSheetScroll.scrollTo(0, 0);
+        scrollCurrentBottomSheetFragmentToTop();
         BottomSheetBehavior.from(binding.bottomSheet).setState(BottomSheetBehavior.STATE_EXPANDED);
+    }
+
+    private void dispatchBottomSheetBottomInset(final int bottomInsetPx) {
+        if (isFinishing() || isDestroyed()) {
+            return;
+        }
+        final Fragment currentFragment =
+                getSupportFragmentManager().findFragmentById(R.id.search_fragment_container);
+        if (currentFragment instanceof final BottomSheetScrollable scrollable) {
+            scrollable.applyBottomSheetBottomInset(bottomInsetPx);
+        }
+    }
+
+    private void scrollCurrentBottomSheetFragmentToTop() {
+        if (isFinishing() || isDestroyed()) {
+            return;
+        }
+        final Fragment currentFragment =
+                getSupportFragmentManager().findFragmentById(R.id.search_fragment_container);
+        if (currentFragment instanceof final BottomSheetScrollable scrollable) {
+            scrollable.scrollToTop();
+        }
     }
 
     @Override

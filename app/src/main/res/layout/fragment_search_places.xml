@@ -3,7 +3,7 @@
     xmlns:app="http://schemas.android.com/apk/res-auto"
     xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="match_parent"
-    android:layout_height="wrap_content"
+    android:layout_height="match_parent"
     android:orientation="vertical"
     tools:context=".organicmaps.places.search.SearchPlacesFragment">
 
@@ -11,6 +11,7 @@
         android:id="@+id/search_container"
         android:layout_width="match_parent"
         android:layout_height="@dimen/search_input_height"
+        android:layout_marginHorizontal="16dp"
         android:layout_marginTop="@dimen/search_margin_half"
         android:layout_marginBottom="@dimen/search_margin_half"
         android:background="@drawable/bg_search_rounded_rect"
@@ -72,78 +73,96 @@
         android:id="@+id/progress_search"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
+        android:layout_marginHorizontal="16dp"
         android:indeterminate="true"
         android:visibility="gone"
         tools:visibility="visible" />
 
-    <LinearLayout
-        android:id="@+id/btn_use_current_location"
+    <androidx.core.widget.NestedScrollView
+        android:id="@+id/search_places_scroll"
         android:layout_width="match_parent"
-        android:layout_height="52dp"
-        android:background="?attr/selectableItemBackground"
-        android:clickable="true"
-        android:focusable="true"
-        android:gravity="center_vertical"
-        android:orientation="horizontal"
-        android:paddingHorizontal="@dimen/search_margin_base"
-        android:visibility="gone"
-        tools:visibility="visible">
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:fillViewport="true">
 
-        <ImageView
-            android:layout_width="24dp"
-            android:layout_height="24dp"
-            android:importantForAccessibility="no"
-            app:srcCompat="@drawable/ic_my_location"
-            app:tint="?attr/colorPrimary" />
-
-        <TextView
-            android:layout_width="0dp"
+        <LinearLayout
+            android:id="@+id/search_places_scroll_content"
+            android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginStart="12dp"
-            android:layout_weight="1"
-            android:ellipsize="end"
-            android:maxLines="1"
-            android:text="@string/search_use_current_location"
-            android:textColor="?attr/colorPrimary"
-            android:textSize="@dimen/search_text_size_title"
-            android:textStyle="bold" />
-    </LinearLayout>
+            android:orientation="vertical"
+            android:paddingHorizontal="16dp"
+            android:paddingBottom="28dp">
 
-    <androidx.recyclerview.widget.RecyclerView
-        android:id="@+id/recycler_view_suggestions"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:clipToPadding="false"
-        android:nestedScrollingEnabled="false"
-        android:scrollbars="vertical"
-        tools:listitem="@layout/item_place" />
+            <LinearLayout
+                android:id="@+id/btn_use_current_location"
+                android:layout_width="match_parent"
+                android:layout_height="52dp"
+                android:background="?attr/selectableItemBackground"
+                android:clickable="true"
+                android:focusable="true"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:paddingHorizontal="@dimen/search_margin_base"
+                android:visibility="gone"
+                tools:visibility="visible">
 
-    <LinearLayout
-        android:id="@+id/layout_search_empty"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:gravity="center_horizontal"
-        android:orientation="vertical"
-        android:paddingHorizontal="@dimen/search_margin_base_plus"
-        android:paddingVertical="32dp"
-        android:visibility="gone"
-        tools:visibility="visible">
+                <ImageView
+                    android:layout_width="24dp"
+                    android:layout_height="24dp"
+                    android:importantForAccessibility="no"
+                    app:srcCompat="@drawable/ic_my_location"
+                    app:tint="?attr/colorPrimary" />
 
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:gravity="center"
-            android:text="@string/search_not_found"
-            android:textAppearance="?attr/textAppearanceTitleMedium"
-            android:textColor="?android:attr/textColorPrimary" />
+                <TextView
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="12dp"
+                    android:layout_weight="1"
+                    android:ellipsize="end"
+                    android:maxLines="1"
+                    android:text="@string/search_use_current_location"
+                    android:textColor="?attr/colorPrimary"
+                    android:textSize="@dimen/search_text_size_title"
+                    android:textStyle="bold" />
+            </LinearLayout>
 
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="@dimen/search_margin_half"
-            android:gravity="center"
-            android:text="@string/search_not_found_hint"
-            android:textColor="?android:attr/textColorSecondary"
-            android:textSize="@dimen/search_text_size_secondary" />
-    </LinearLayout>
+            <androidx.recyclerview.widget.RecyclerView
+                android:id="@+id/recycler_view_suggestions"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:clipToPadding="false"
+                android:nestedScrollingEnabled="false"
+                android:scrollbars="vertical"
+                tools:listitem="@layout/item_place" />
+
+            <LinearLayout
+                android:id="@+id/layout_search_empty"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:gravity="center_horizontal"
+                android:orientation="vertical"
+                android:paddingHorizontal="@dimen/search_margin_base_plus"
+                android:paddingVertical="32dp"
+                android:visibility="gone"
+                tools:visibility="visible">
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:gravity="center"
+                    android:text="@string/search_not_found"
+                    android:textAppearance="?attr/textAppearanceTitleMedium"
+                    android:textColor="?android:attr/textColorPrimary" />
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="@dimen/search_margin_half"
+                    android:gravity="center"
+                    android:text="@string/search_not_found_hint"
+                    android:textColor="?android:attr/textColorSecondary"
+                    android:textSize="@dimen/search_text_size_secondary" />
+            </LinearLayout>
+        </LinearLayout>
+    </androidx.core.widget.NestedScrollView>
 </LinearLayout>

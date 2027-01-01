@@ -19,6 +19,7 @@ import com.google.android.material.bottomsheet.BottomSheetBehavior;
 import org.jspecify.annotations.NonNull;
 
 import java.util.Optional;
+import java.util.function.IntConsumer;
 
 import app.organicmaps.sdk.MapController;
 import de.deliveryroutenavigator.common.PixelConverter;
@@ -41,8 +42,9 @@ class UiHelper {
     private final ActivityMainBinding binding;
     private final MapController mapController;
     private final PixelConverter pixelConverter;
+    private final IntConsumer onBottomSheetContentBottomInsetChanged;
     private BottomSheetBehavior<?> bottomSheetBehavior;
-    private int baseBottomSheetContentPaddingBottom;
+    private int bottomSheetContentBottomInsetPx = NO_OFFSET;
     private boolean routeHasStops;
     private int topInset;
     private int imeBottomInset;
@@ -60,10 +62,16 @@ class UiHelper {
 
     public UiHelper(final ActivityMainBinding binding,
                     final MapController mapController,
-                    final PixelConverter pixelConverter) {
+                    final PixelConverter pixelConverter,
+                    final IntConsumer onBottomSheetContentBottomInsetChanged) {
         this.binding = binding;
         this.mapController = mapController;
         this.pixelConverter = pixelConverter;
+        this.onBottomSheetContentBottomInsetChanged = onBottomSheetContentBottomInsetChanged;
+    }
+
+    public int getBottomSheetContentBottomInsetPx() {
+        return Math.max(0, bottomSheetContentBottomInsetPx);
     }
 
     public void setRouteHasStops(final boolean routeHasStops) {
@@ -75,7 +83,6 @@ class UiHelper {
     public void keepMapVisibleAboveBottomSheet(final BottomSheetBehavior<?> bottomSheetBehavior) {
         this.bottomSheetBehavior = bottomSheetBehavior;
         final int baseExpandedOffset = bottomSheetBehavior.getExpandedOffset();
-        this.baseBottomSheetContentPaddingBottom = binding.bottomSheetContent.getPaddingBottom();
         if (binding.mapButtons.getLayoutParams() instanceof final CoordinatorLayout.LayoutParams params) {
             params.setBehavior(new CoordinatorLayout.Behavior<>() {
 
@@ -308,19 +315,12 @@ class UiHelper {
             return;
         }
         final int hiddenBottomPx = binding.bottomSheet.getHeight() > 0 ? Math.max(0, binding.bottomSheet.getTop()) : 0;
-        final int desiredPaddingBottom = baseBottomSheetContentPaddingBottom + imeBottomInset + hiddenBottomPx;
-        if (binding.bottomSheetContent.getPaddingBottom() == desiredPaddingBottom) {
+        final int desiredBottomInsetPx = imeBottomInset + hiddenBottomPx;
+        if (bottomSheetContentBottomInsetPx == desiredBottomInsetPx) {
             return;
         }
-        if (binding.bottomSheetContent.isInLayout()) {
-            binding.bottomSheetContent.post(this::updateBottomSheetContentBottomPadding);
-            return;
-        }
-        binding.bottomSheetContent.setPadding(
-                binding.bottomSheetContent.getPaddingLeft(),
-                binding.bottomSheetContent.getPaddingTop(),
-                binding.bottomSheetContent.getPaddingRight(),
-                desiredPaddingBottom);
+        bottomSheetContentBottomInsetPx = desiredBottomInsetPx;
+        onBottomSheetContentBottomInsetChanged.accept(desiredBottomInsetPx);
     }
 
     public void makeMapVisibleAboveBottomSheet() {

@@ -38,6 +38,7 @@ import de.deliveryroutenavigator.common.PixelConverter;
 import de.deliveryroutenavigator.common.location.LocationPermissionRequester;
 import de.deliveryroutenavigator.common.location.LocationProvider;
 import de.deliveryroutenavigator.common.ui.BottomSheetHost;
+import de.deliveryroutenavigator.common.ui.BottomSheetScrollable;
 import de.deliveryroutenavigator.databinding.FragmentStopOverviewBinding;
 import de.deliveryroutenavigator.organicmaps.places.navigation.PlacesNavigatorProvider;
 import de.deliveryroutenavigator.organicmaps.places.search.SearchPlacesResultHelper;
@@ -58,7 +59,7 @@ import de.deliveryroutenavigator.organicmaps.routing.db.RoadLegCacheRepository;
 import de.deliveryroutenavigator.organicmaps.routing.management.RouteManagementHost;
 import de.deliveryroutenavigator.settings.SettingsPreferences;
 
-public class StopOverviewFragment extends Fragment {
+public class StopOverviewFragment extends Fragment implements BottomSheetScrollable {
 
     private static final String REQUEST_KEY_SEARCH_START = "request_key_search_start";
     private static final String REQUEST_KEY_SEARCH_STOP = "request_key_search_stop";
@@ -92,6 +93,8 @@ public class StopOverviewFragment extends Fragment {
     private int optimizationGeneration;
     @Nullable
     private AtomicBoolean activeOptimizationCanceled;
+    private int baseScrollPaddingBottom;
+    private int bottomSheetBottomInsetPx;
 
     @Nullable
     @Override
@@ -105,6 +108,8 @@ public class StopOverviewFragment extends Fragment {
     @Override
     public void onViewCreated(final @NonNull View view, final @Nullable Bundle savedInstanceState) {
         super.onViewCreated(view, savedInstanceState);
+        baseScrollPaddingBottom = binding.stopOverviewScrollContent.getPaddingBottom();
+        updateScrollBottomPadding();
         final Context context = requireContext();
         stopsAdapter = new StopsAdapter(new StopsAdapter.StopsListener() {
 
@@ -267,7 +272,40 @@ public class StopOverviewFragment extends Fragment {
         defaultSortButtonIconTint = null;
         itemTouchHelper = null;
         stopsAdapter = null;
+        baseScrollPaddingBottom = 0;
         binding = null;
+    }
+
+    @Override
+    public void applyBottomSheetBottomInset(final int bottomInsetPx) {
+        bottomSheetBottomInsetPx = Math.max(0, bottomInsetPx);
+        updateScrollBottomPadding();
+    }
+
+    @Override
+    public void scrollToTop() {
+        if (binding != null) {
+            binding.stopOverviewScroll.scrollTo(0, 0);
+        }
+    }
+
+    private void updateScrollBottomPadding() {
+        if (binding == null) {
+            return;
+        }
+        final int desiredPaddingBottom = baseScrollPaddingBottom + bottomSheetBottomInsetPx;
+        if (binding.stopOverviewScrollContent.getPaddingBottom() == desiredPaddingBottom) {
+            return;
+        }
+        if (binding.stopOverviewScrollContent.isInLayout()) {
+            binding.stopOverviewScrollContent.post(this::updateScrollBottomPadding);
+            return;
+        }
+        binding.stopOverviewScrollContent.setPadding(
+                binding.stopOverviewScrollContent.getPaddingLeft(),
+                binding.stopOverviewScrollContent.getPaddingTop(),
+                binding.stopOverviewScrollContent.getPaddingRight(),
+                desiredPaddingBottom);
     }
 
     @Override

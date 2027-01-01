@@ -30,7 +30,6 @@ import app.organicmaps.sdk.bookmarks.data.MapObject;
 import de.deliveryroutenavigator.R;
 import de.deliveryroutenavigator.common.PixelConverter;
 import de.deliveryroutenavigator.databinding.ItemStopDetailPageBinding;
-import de.deliveryroutenavigator.organicmaps.places.overview.StopIndexFormatter;
 import de.deliveryroutenavigator.organicmaps.routing.DeliveryStatus;
 import de.deliveryroutenavigator.organicmaps.routing.Route;
 import de.deliveryroutenavigator.organicmaps.routing.SingleStopNavigationSession;
@@ -40,8 +39,6 @@ import de.deliveryroutenavigator.organicmaps.routing.StopOrder;
 class StopDetailPagerAdapter extends RecyclerView.Adapter<StopDetailPagerAdapter.StopDetailViewHolder> {
 
     interface StopDetailListener {
-
-        void onBackClicked();
 
         void onChangeAddressClicked(int stopIndex);
 
@@ -148,7 +145,6 @@ class StopDetailPagerAdapter extends RecyclerView.Adapter<StopDetailPagerAdapter
             super(binding.getRoot());
             this.binding = binding;
 
-            binding.btnBack.setOnClickListener(_view -> listener.onBackClicked());
             binding.btnChangeAddress.setOnClickListener(_view -> {
                 final int stopIndex = getBindingAdapterPosition();
                 if (stopIndex != RecyclerView.NO_POSITION) {
@@ -213,35 +209,22 @@ class StopDetailPagerAdapter extends RecyclerView.Adapter<StopDetailPagerAdapter
 
         void bind(@NonNull final Route currentRoute, final int stopIndex) {
             final Stop stop = currentRoute.stops().get(stopIndex);
-            bindHeader(currentRoute, stopIndex);
             bindAddress(stop.mapObject());
             bindNavigationActions(currentRoute, stop, stopIndex);
             bindStopOrder(currentRoute, stop, stopIndex);
             bindDeliveryStatus(stop.deliveryStatus());
+            bindRemoveButton(currentRoute, stopIndex);
         }
 
-        private void bindHeader(@NonNull final Route currentRoute, final int stopIndex) {
-            final Context context = binding.getRoot().getContext();
-            binding.ivOriginMarker.setVisibility(View.GONE);
-            binding.ivDestinationMarker.setVisibility(View.GONE);
-            binding.tvIndexLetter.setVisibility(View.GONE);
+        private void bindRemoveButton(@NonNull final Route currentRoute, final int stopIndex) {
             if (currentRoute.isStartIndex(stopIndex)) {
-                binding.ivOriginMarker.setVisibility(View.VISIBLE);
-                binding.tvHeaderTitle.setText(R.string.stop_detail_title_start);
                 binding.btnRemoveStop.setText(R.string.stop_detail_remove_start);
                 return;
             }
             if (currentRoute.isEndIndex(stopIndex)) {
-                binding.ivDestinationMarker.setVisibility(View.VISIBLE);
-                binding.tvHeaderTitle.setText(R.string.stop_detail_title_end);
                 binding.btnRemoveStop.setText(R.string.stop_detail_remove_end);
                 return;
             }
-            final int deliveryIndex = currentRoute.deliveryStopIndexForRouteStopIndex(stopIndex);
-            final String letter = StopIndexFormatter.getIndexLetter(Math.max(0, deliveryIndex));
-            binding.tvIndexLetter.setVisibility(View.VISIBLE);
-            binding.tvIndexLetter.setText(letter);
-            binding.tvHeaderTitle.setText(context.getString(R.string.stop_detail_title_stop, letter));
             binding.btnRemoveStop.setText(R.string.stop_detail_remove_stop);
         }
 

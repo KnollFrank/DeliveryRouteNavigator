@@ -35,11 +35,12 @@ import app.organicmaps.sdk.search.SearchResult;
 import de.deliveryroutenavigator.DeliveryRouteNavigatorApplication;
 import de.deliveryroutenavigator.R;
 import de.deliveryroutenavigator.common.location.LocationProvider;
+import de.deliveryroutenavigator.common.ui.BottomSheetScrollable;
 import de.deliveryroutenavigator.databinding.FragmentSearchPlacesBinding;
 import de.deliveryroutenavigator.organicmaps.places.navigation.PlacesNavigatorProvider;
 import de.deliveryroutenavigator.organicmaps.routing.db.AddressHistoryRepository;
 
-public class SearchPlacesFragment extends Fragment {
+public class SearchPlacesFragment extends Fragment implements BottomSheetScrollable {
 
     private static final String ARG_REQUEST_KEY = "arg_request_key";
     private static final String ARG_ALLOW_CURRENT_LOCATION = "arg_allow_current_location";
@@ -60,6 +61,8 @@ public class SearchPlacesFragment extends Fragment {
     private boolean searchCompletedForActiveQuery;
     private boolean historyExpanded;
     private boolean fetchingCurrentLocation;
+    private int baseScrollPaddingBottom;
+    private int bottomSheetBottomInsetPx;
 
     private final ActivityResultLauncher<Intent> scanAddressLauncher =
             registerForActivityResult(
@@ -110,6 +113,8 @@ public class SearchPlacesFragment extends Fragment {
     @Override
     public void onViewCreated(final @NonNull View view, final @Nullable Bundle savedInstanceState) {
         super.onViewCreated(view, savedInstanceState);
+        baseScrollPaddingBottom = binding.searchPlacesScrollContent.getPaddingBottom();
+        updateScrollBottomPadding();
         if (savedInstanceState != null) {
             historyExpanded = savedInstanceState.getBoolean(STATE_HISTORY_EXPANDED, false);
         }
@@ -397,8 +402,41 @@ public class SearchPlacesFragment extends Fragment {
         latestSearchResults = List.of();
         searchCompletedForActiveQuery = false;
         fetchingCurrentLocation = false;
+        baseScrollPaddingBottom = 0;
         super.onDestroyView();
         binding = null;
+    }
+
+    @Override
+    public void applyBottomSheetBottomInset(final int bottomInsetPx) {
+        bottomSheetBottomInsetPx = Math.max(0, bottomInsetPx);
+        updateScrollBottomPadding();
+    }
+
+    @Override
+    public void scrollToTop() {
+        if (binding != null) {
+            binding.searchPlacesScroll.scrollTo(0, 0);
+        }
+    }
+
+    private void updateScrollBottomPadding() {
+        if (binding == null) {
+            return;
+        }
+        final int desiredPaddingBottom = baseScrollPaddingBottom + bottomSheetBottomInsetPx;
+        if (binding.searchPlacesScrollContent.getPaddingBottom() == desiredPaddingBottom) {
+            return;
+        }
+        if (binding.searchPlacesScrollContent.isInLayout()) {
+            binding.searchPlacesScrollContent.post(this::updateScrollBottomPadding);
+            return;
+        }
+        binding.searchPlacesScrollContent.setPadding(
+                binding.searchPlacesScrollContent.getPaddingLeft(),
+                binding.searchPlacesScrollContent.getPaddingTop(),
+                binding.searchPlacesScrollContent.getPaddingRight(),
+                desiredPaddingBottom);
     }
 
     private String getRequestKey() {
