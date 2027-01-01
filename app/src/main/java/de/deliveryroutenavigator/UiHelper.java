@@ -29,6 +29,7 @@ class UiHelper {
 
     private static final int NO_OFFSET = -1;
     private static final int MAP_BUTTONS_GAP_DP = 12;
+    private static final int MAP_ATTRIBUTION_GAP_DP = 8;
     private static final float MAP_BUTTONS_INTERACTIVE_ALPHA_THRESHOLD = 0.05f;
     private static final int FIT_ROUTE_HORIZONTAL_PADDING_DP = 24;
     private static final int FIT_ROUTE_TOP_PADDING_DP = 36;
@@ -126,6 +127,15 @@ class UiHelper {
         binding.mapButtons.addOnLayoutChangeListener(
                 (view, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom) ->
                         updateMapButtonsPosition());
+        binding.tvMapAttribution.addOnLayoutChangeListener(
+                (view, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom) ->
+                        updateMapAttributionPosition());
+        binding.btnRecenter.addOnLayoutChangeListener(
+                (view, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom) ->
+                        updateMapAttributionPosition());
+        binding.btnBurgerMenu.addOnLayoutChangeListener(
+                (view, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom) ->
+                        updateMapAttributionPosition());
         binding.navigationBanner.addOnLayoutChangeListener(
                 (view, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom) -> updateCompassOffset());
         binding.navigationPanel.addOnLayoutChangeListener(
@@ -171,6 +181,7 @@ class UiHelper {
                         bottomSheetBehavior.setExpandedOffset(Math.max(baseExpandedOffset, topInset));
                         updateCompassOffset();
                         updateMapButtonsPosition();
+                        updateMapAttributionPosition();
                     }
 
                     private void setImeBottomInset(final int imeBottomInset) {
@@ -316,6 +327,7 @@ class UiHelper {
         updateCompassOffset();
         updateEntireRouteButtonVisibility();
         updateMapButtonsPosition();
+        updateMapAttributionPosition();
         updateStopNavigationArrowsPosition();
         if (updateNavigationBottomContainerMargin()) {
             return;
@@ -371,6 +383,52 @@ class UiHelper {
         binding.myPosition.setFocusable(placement.interactive());
         binding.btnEntireRoute.setClickable(placement.interactive());
         binding.btnEntireRoute.setFocusable(placement.interactive());
+        updateMapAttributionPosition();
+    }
+
+    private void updateMapAttributionPosition() {
+        if (binding.tvMapAttribution.getVisibility() != View.VISIBLE) {
+            return;
+        }
+        final int rootHeight = binding.main.getHeight();
+        final int attributionHeight = binding.tvMapAttribution.getHeight();
+        if (rootHeight <= 0 || attributionHeight <= 0) {
+            return;
+        }
+        final int gapPx = pixelConverter.dpToPx(MAP_ATTRIBUTION_GAP_DP);
+        final int anchorTop = getMapAttributionAnchorTop(rootHeight);
+        final int minTop = getMapAttributionMinTop(gapPx);
+        final MapButtonsPlacement placement =
+                computeMapButtonsPlacement(
+                        binding.tvMapAttribution.getTop(),
+                        attributionHeight,
+                        anchorTop,
+                        minTop,
+                        gapPx);
+        binding.tvMapAttribution.setTranslationY(placement.translationY());
+        binding.tvMapAttribution.setAlpha(placement.alpha());
+        binding.tvMapAttribution.setClickable(placement.interactive());
+        binding.tvMapAttribution.setFocusable(placement.interactive());
+    }
+
+    private int getMapAttributionAnchorTop(final int rootHeight) {
+        final int baseAnchorTop = getMapButtonsAnchorTop(rootHeight);
+        if (binding.btnRecenter.getVisibility() == View.VISIBLE
+                && binding.btnRecenter.getHeight() > 0
+                && binding.navigationBottomContainer.getHeight() > 0) {
+            final int recenterTopInMain =
+                    binding.navigationBottomContainer.getTop() + binding.btnRecenter.getTop();
+            return Math.min(baseAnchorTop, recenterTopInMain);
+        }
+        return baseAnchorTop;
+    }
+
+    private int getMapAttributionMinTop(final int gapPx) {
+        final int baseMinTop = topInset + gapPx;
+        if (binding.btnBurgerMenu.getVisibility() == View.VISIBLE && binding.btnBurgerMenu.getBottom() > 0) {
+            return Math.max(baseMinTop, binding.btnBurgerMenu.getBottom() + gapPx);
+        }
+        return baseMinTop;
     }
 
     static MapButtonsPlacement computeMapButtonsPlacement(

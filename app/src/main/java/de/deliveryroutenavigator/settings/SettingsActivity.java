@@ -20,6 +20,8 @@ import java.util.Objects;
 import de.deliveryroutenavigator.BuildConfig;
 import de.deliveryroutenavigator.R;
 import de.deliveryroutenavigator.databinding.ActivitySettingsBinding;
+import de.deliveryroutenavigator.legal.LegalActivity;
+import de.deliveryroutenavigator.legal.LegalLinks;
 import de.deliveryroutenavigator.overlay.NavigationOverlayPermissionHelper;
 import de.deliveryroutenavigator.overlay.NavigationOverlayService;
 import de.deliveryroutenavigator.update.AppUpdateController;
@@ -56,6 +58,10 @@ public class SettingsActivity extends AppCompatActivity {
         binding.tvAppUpdateSummary.setText(
                 getString(R.string.settings_app_update_summary, BuildConfig.VERSION_NAME));
         binding.itemAppUpdate.setOnClickListener(view -> appUpdateController.checkManually());
+        binding.itemCoffee.setOnClickListener(
+                view -> LegalLinks.openUrl(this, LegalLinks.PAYPAL_COFFEE_URL));
+        binding.itemLegal.setOnClickListener(view -> LegalActivity.start(this));
+
         updateNavigationAppSummary();
         updateNavigationOverlayState();
     }

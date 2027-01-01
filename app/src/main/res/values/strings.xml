@@ -284,4 +284,34 @@
     <string name="app_update_permission_message">To install updates directly, please enable “Allow from this source” for Delivery Route Navigator in Android settings. Installation will continue automatically when you return.</string>
     <string name="app_update_permission_open_settings">Open settings</string>
     <string name="app_update_install_error_message">Could not open the installer: %1$s</string>
+
+    <string name="map_attribution_osm">© OpenStreetMap</string>
+    <string name="map_attribution_content_description">Map data copyright OpenStreetMap contributors</string>
+    <string name="map_attribution_dialog_title">Map data &amp; Attribution</string>
+    <string name="map_attribution_dialog_message">Map data © OpenStreetMap contributors, available under the Open Database License (ODbL).\n\nMap rendering and offline routing are powered by the Organic Maps SDK (Apache License 2.0).</string>
+
+    <string name="legal_title">Legal &amp; Licenses</string>
+    <string name="settings_legal_summary">OpenStreetMap, open-source licenses, imprint &amp; privacy</string>
+    <string name="legal_open_link_error">No web browser available to open this link.</string>
+    <string name="legal_section_map_data">Map data</string>
+    <string name="legal_osm_description">Map data © OpenStreetMap contributors, licensed under the Open Database License (ODbL 1.0). Offline map packages are generated from OpenStreetMap data extracts (Geofabrik).</string>
+    <string name="legal_action_osm_copyright">OSM Copyright</string>
+    <string name="legal_action_odbl">ODbL 1.0</string>
+    <string name="legal_section_legal_info">Legal information</string>
+    <string name="legal_impressum">Imprint</string>
+    <string name="legal_privacy_policy">Privacy Policy</string>
+    <string name="legal_section_open_source">Open-source &amp; third-party software</string>
+    <string name="legal_organic_maps_title">Organic Maps Project &amp; SDK</string>
+    <string name="legal_organic_maps_notice">Map rendering, offline search, offline routing, and map generation are based on the Organic Maps Project, licensed under the Apache License, Version 2.0.</string>
+    <string name="legal_action_organic_maps_website">organicmaps.app</string>
+    <string name="legal_jsprit_title">jsprit (GraphHopper / Stefan Schröder)</string>
+    <string name="legal_jsprit_notice">Route sequence optimization uses jsprit-core, licensed under the Apache License, Version 2.0.</string>
+    <string name="legal_action_jsprit_website">github.com/graphhopper/jsprit</string>
+    <string name="legal_other_libraries_title">Additional libraries</string>
+    <string name="legal_other_libraries_notice">This app also uses AndroidX / Jetpack (AppCompat, Room, CameraX, ConstraintLayout, ViewPager2), Material Components for Android, and Google Guava (Apache License 2.0), as well as Google ML Kit and Google Play Services Location (Google APIs Terms of Service).</string>
+    <string name="legal_action_apache_license">Apache License 2.0</string>
+
+    <string name="coffee_button">Buy me a coffee</string>
+    <string name="settings_coffee_summary">Voluntary support via PayPal</string>
+    <string name="url_copied_to_clipboard">Link copied to clipboard.</string>
 </resources>

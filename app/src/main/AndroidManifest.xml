@@ -58,6 +58,9 @@
             android:name=".settings.SettingsActivity"
             android:exported="false" />
         <activity
+            android:name=".legal.LegalActivity"
+            android:exported="false" />
+        <activity
             android:name=".organicmaps.places.search.AddressScannerActivity"
             android:exported="false" />
 
