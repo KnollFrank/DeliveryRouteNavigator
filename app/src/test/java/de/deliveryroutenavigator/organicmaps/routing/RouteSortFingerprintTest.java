@@ -96,6 +96,43 @@ public class RouteSortFingerprintTest {
         assertEquals(RouteSortState.NEEDS_RESORT, RouteSortFingerprint.evaluate(movedEnd, signature));
     }
 
+    @Test
+    public void evaluate_needsResortWhenTimeWindowStartTimeOrServiceDurationChanges_andReverts() {
+        final Route sorted = sampleRoute().withPlannedStartMinuteOfDay(8 * 60);
+        final int defaultDuration = 120;
+        final String signature = RouteSortFingerprint.of(sorted, defaultDuration);
+
+        // Changing planned start time triggers NEEDS_RESORT
+        final Route laterStart = sorted.withPlannedStartMinuteOfDay(9 * 60);
+        assertEquals(RouteSortState.NEEDS_RESORT,
+                RouteSortFingerprint.evaluate(laterStart, signature, defaultDuration));
+        assertEquals(RouteSortState.SORTED,
+                RouteSortFingerprint.evaluate(laterStart.withPlannedStartMinuteOfDay(8 * 60), signature, defaultDuration));
+
+        // Changing a stop's time window triggers NEEDS_RESORT
+        final Route withTw = sorted.withStopTimeWindow(1, 9 * 60, 10 * 60);
+        assertEquals(RouteSortState.NEEDS_RESORT,
+                RouteSortFingerprint.evaluate(withTw, signature, defaultDuration));
+        assertEquals(RouteSortState.SORTED,
+                RouteSortFingerprint.evaluate(withTw.withStopTimeWindow(1, null, null), signature, defaultDuration));
+
+        // Changing a stop's individual service duration triggers NEEDS_RESORT
+        final Route withCustomDuration = sorted.withStopServiceDurationSeconds(2, 300);
+        assertEquals(RouteSortState.NEEDS_RESORT,
+                RouteSortFingerprint.evaluate(withCustomDuration, signature, defaultDuration));
+        assertEquals(RouteSortState.SORTED,
+                RouteSortFingerprint.evaluate(withCustomDuration.withStopServiceDurationSeconds(2, null), signature, defaultDuration));
+
+        // Setting individual duration equal to default duration keeps effective duration identical -> SORTED
+        final Route explicitDefaultDuration = sorted.withStopServiceDurationSeconds(2, defaultDuration);
+        assertEquals(RouteSortState.SORTED,
+                RouteSortFingerprint.evaluate(explicitDefaultDuration, signature, defaultDuration));
+
+        // Changing global default stop duration affects stops without custom override -> NEEDS_RESORT
+        assertEquals(RouteSortState.NEEDS_RESORT,
+                RouteSortFingerprint.evaluate(sorted, signature, 300));
+    }
+
     private static Route sampleRoute() {
         return new Route(
                 new Stop(createPlace("Start", 48.500, 9.000)),

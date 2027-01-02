@@ -8,12 +8,17 @@ import androidx.annotation.Nullable;
 
 public class SettingsPreferences {
 
+    public static final int DEFAULT_STOP_SERVICE_DURATION_SECONDS = 120;
+    public static final int MIN_STOP_SERVICE_DURATION_SECONDS = 0;
+    public static final int MAX_STOP_SERVICE_DURATION_SECONDS = 3600;
+
     private static final String PREFS_NAME = "delivery_route_navigator_settings";
     private static final String KEY_SINGLE_STOP_NAV_APP_TYPE = "single_stop_navigation_app_type";
     private static final String KEY_SINGLE_STOP_NAV_APP_PACKAGE = "single_stop_navigation_app_package";
     private static final String KEY_SINGLE_STOP_NAV_APP_LABEL = "single_stop_navigation_app_label";
     private static final String KEY_EXTERNAL_NAV_OVERLAY_ENABLED = "external_navigation_overlay_enabled";
     private static final String KEY_ADDRESS_SCANNER_LANGUAGE = "address_scanner_language";
+    private static final String KEY_DEFAULT_STOP_SERVICE_DURATION_SECONDS = "default_stop_service_duration_seconds";
     private static final String KEY_DOWNLOAD_SERVER_INITIALIZED = "map_download_server_initialized";
     private static final String KEY_LAST_APP_UPDATE_CHECK_MS = "last_app_update_check_ms";
     private static final String KEY_DISMISSED_APP_UPDATE_VERSION_CODE = "dismissed_app_update_version_code";
@@ -98,5 +103,26 @@ public class SettingsPreferences {
 
     public void clearDismissedAppUpdateVersionCode() {
         sharedPreferences.edit().remove(KEY_DISMISSED_APP_UPDATE_VERSION_CODE).apply();
+    }
+
+    public int getDefaultStopServiceDurationSeconds() {
+        final int stored = sharedPreferences.getInt(
+                KEY_DEFAULT_STOP_SERVICE_DURATION_SECONDS,
+                DEFAULT_STOP_SERVICE_DURATION_SECONDS);
+        return clampStopServiceDurationSeconds(stored);
+    }
+
+    public void setDefaultStopServiceDurationSeconds(final int durationSeconds) {
+        sharedPreferences.edit()
+                .putInt(
+                        KEY_DEFAULT_STOP_SERVICE_DURATION_SECONDS,
+                        clampStopServiceDurationSeconds(durationSeconds))
+                .apply();
+    }
+
+    public static int clampStopServiceDurationSeconds(final int durationSeconds) {
+        return Math.max(
+                MIN_STOP_SERVICE_DURATION_SECONDS,
+                Math.min(MAX_STOP_SERVICE_DURATION_SECONDS, durationSeconds));
     }
 }

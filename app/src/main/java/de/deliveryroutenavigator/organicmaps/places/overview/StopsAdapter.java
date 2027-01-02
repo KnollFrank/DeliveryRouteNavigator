@@ -22,6 +22,7 @@ import de.deliveryroutenavigator.databinding.ItemAddStartBinding;
 import de.deliveryroutenavigator.databinding.ItemAddStopBinding;
 import de.deliveryroutenavigator.databinding.ItemStopBinding;
 import de.deliveryroutenavigator.organicmaps.routing.Route;
+import de.deliveryroutenavigator.organicmaps.routing.RouteSchedule;
 import de.deliveryroutenavigator.organicmaps.routing.Stop;
 import de.deliveryroutenavigator.organicmaps.routing.StopOrder;
 
@@ -51,6 +52,8 @@ public class StopsAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> 
     private final List<Stop> deliveryStops = new ArrayList<>();
     @Nullable
     private Stop endStop;
+    @Nullable
+    private RouteSchedule routeSchedule;
     private int selectableItemBackgroundRes;
 
     public StopsAdapter(@NonNull final StopsListener listener) {
@@ -63,6 +66,14 @@ public class StopsAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> 
         this.deliveryStops.clear();
         this.deliveryStops.addAll(route.deliveryStops());
         this.endStop = route.end();
+        notifyDataSetChanged();
+    }
+
+    public void setRouteSchedule(@Nullable final RouteSchedule schedule) {
+        if (Objects.equals(this.routeSchedule, schedule)) {
+            return;
+        }
+        this.routeSchedule = schedule;
         notifyDataSetChanged();
     }
 
@@ -150,9 +161,16 @@ public class StopsAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> 
             return;
         }
 
+        final int routeStopIndex = toRouteStopIndex(position);
+        final RouteSchedule.StopSchedule stopSchedule =
+                routeSchedule != null && routeStopIndex >= 0
+                        ? routeSchedule.stopSchedule(routeStopIndex)
+                        : null;
+
         stopHolder.itemView.setBackgroundResource(
                 resolveStopBackground(stopHolder.itemView.getContext(), isStartRow, isEndRow));
         stopHolder.binding.tvAddress.setText(stop.mapObject().getTitle());
+        stopHolder.setStopScheduleInfo(stop, stopSchedule, isStartRow, isEndRow);
         stopHolder.setStopOrder(isStartRow || isEndRow ? StopOrder.AUTO : stop.stopOrder());
         stopHolder.setDeliveryStatus(stop.deliveryStatus());
         bindMarker(stopHolder, position, isStartRow, isEndRow);
@@ -173,9 +191,9 @@ public class StopsAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> 
 
         stopHolder.itemView.setOnClickListener(_view -> {
             final int adapterPosition = stopHolder.getBindingAdapterPosition();
-            final int routeStopIndex = toRouteStopIndex(adapterPosition);
-            if (routeStopIndex >= 0) {
-                listener.onStopClicked(routeStopIndex);
+            final int clickedRouteStopIndex = toRouteStopIndex(adapterPosition);
+            if (clickedRouteStopIndex >= 0) {
+                listener.onStopClicked(clickedRouteStopIndex);
             }
         });
     }

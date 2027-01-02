@@ -296,6 +296,10 @@
     <string name="legal_impressum">Imprint</string>
     <string name="legal_privacy_policy">Privacy Policy</string>
     <string name="legal_section_open_source">Open-source &amp; third-party software</string>
+    <string name="legal_app_license_title">Delivery Route Navigator</string>
+    <string name="legal_app_license_notice">This app is licensed under the GNU General Public License, Version 3 (GPLv3), with an additional linking permission for Google Play Services and Google ML Kit.</string>
+    <string name="legal_action_gpl_license">GPLv3 License</string>
+    <string name="legal_action_source_code">Source Code</string>
     <string name="legal_organic_maps_title">Organic Maps Project &amp; SDK</string>
     <string name="legal_organic_maps_notice">Map rendering, offline search, offline routing, and map generation are based on the Organic Maps Project, licensed under the Apache License, Version 2.0.</string>
     <string name="legal_action_organic_maps_website">organicmaps.app</string>
@@ -309,4 +313,45 @@
     <string name="coffee_button">Buy me a coffee</string>
     <string name="settings_coffee_summary">Voluntary support via PayPal</string>
     <string name="url_copied_to_clipboard">Link copied to clipboard.</string>
+
+    <string name="time_unit_hour" translatable="false">h</string>
+    <string name="time_unit_minute" translatable="false">min</string>
+    <string name="time_unit_second" translatable="false">s</string>
+    <string name="time_window_from_prefix">from</string>
+    <string name="time_window_until_prefix">until</string>
+    <string name="route_start_time_now">Start: Now</string>
+    <string name="route_start_time_planned">Start: %1$s</string>
+    <string name="route_start_time_picker_title">Planned start time</string>
+    <string name="route_start_time_reset_now">Now</string>
+    <string name="route_start_time_reset_content_description">Reset start time to now</string>
+    <string name="route_summary_distance_duration_eta">%1$s km · %2$s · End %3$s</string>
+    <string name="route_summary_missed_time_windows_one">1 time window missed</string>
+    <string name="route_summary_missed_time_windows_many">%1$d time windows missed</string>
+    <string name="route_sort_missed_time_windows_warning_one">Sorted – 1 time window could not be met</string>
+    <string name="route_sort_missed_time_windows_warning_many">Sorted – %1$d time windows could not be met</string>
+    <string name="stop_eta_label">ETA %1$s</string>
+    <string name="stop_eta_start_label">Dep. %1$s</string>
+    <string name="stop_waiting_duration">Wait %1$s</string>
+    <string name="stop_drive_to_next" translatable="false">→ %1$s</string>
+    <string name="stop_time_window_missed_detail">Late (%1$s)</string>
+    <string name="stop_detail_schedule_label">Time window &amp; duration</string>
+    <string name="stop_detail_eta_arrival">Expected arrival: %1$s</string>
+    <string name="stop_detail_eta_waiting">Expected arrival: %1$s (wait %2$s)</string>
+    <string name="stop_detail_eta_missed">Time window missed · Arrival %1$s</string>
+    <string name="stop_detail_time_window_earliest">From</string>
+    <string name="stop_detail_time_window_latest">Until</string>
+    <string name="stop_detail_time_window_not_set">Any</string>
+    <string name="stop_detail_time_window_clear">Clear</string>
+    <string name="stop_detail_time_window_picker_earliest_title">Earliest arrival</string>
+    <string name="stop_detail_time_window_picker_latest_title">Latest arrival</string>
+    <string name="stop_detail_time_window_invalid_range">Latest time cannot be earlier than earliest time</string>
+    <string name="stop_detail_service_duration_label">Stop duration</string>
+    <string name="stop_detail_service_duration_default">Default (%1$s)</string>
+    <string name="stop_detail_service_duration_dialog_title">Stop duration</string>
+    <string name="stop_detail_service_duration_custom">Custom…</string>
+    <string name="stop_detail_service_duration_custom_hint">Minutes (0–60)</string>
+    <string name="stop_detail_service_duration_invalid">Please enter a value between 0 and 60 minutes</string>
+    <string name="settings_default_stop_duration">Default stop duration</string>
+    <string name="settings_default_stop_duration_summary">%1$s per stop</string>
+    <string name="settings_default_stop_duration_dialog_title">Default stop duration</string>
 </resources>

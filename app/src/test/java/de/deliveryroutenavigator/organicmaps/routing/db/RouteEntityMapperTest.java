@@ -130,4 +130,62 @@ public class RouteEntityMapperTest {
         assertTrue(RouteEntityMapper.toRoute(null).stops().isEmpty());
         assertTrue(RouteEntityMapper.toRoute(List.of()).stops().isEmpty());
     }
+
+    @Test
+    public void roundTrip_preservesPlannedStartTimeWindowsAndServiceDurations() {
+        final Stop start = new Stop(MapObject.createMapObject(MapObject.SEARCH, "Depot", "", 48.50, 9.00));
+        final Stop stopA = new Stop(
+                MapObject.createMapObject(MapObject.SEARCH, "Stop A", "", 48.51, 9.01),
+                DeliveryStatus.PENDING,
+                StopOrder.FIRST,
+                8 * 60 + 30,
+                10 * 60,
+                300);
+        final Stop stopB = new Stop(
+                MapObject.createMapObject(MapObject.SEARCH, "Stop B", "", 48.52, 9.02),
+                DeliveryStatus.PENDING,
+                StopOrder.AUTO,
+                null,
+                12 * 60 + 15,
+                0);
+        final Route original = new Route(start, List.of(stopA, stopB), null, 7 * 60 + 45);
+
+        final List<RouteStopEntity> entities = RouteEntityMapper.toEntities(original, 99L);
+        assertEquals(Integer.valueOf(8 * 60 + 30), entities.get(1).earliestArrivalMinuteOfDay);
+        assertEquals(Integer.valueOf(10 * 60), entities.get(1).latestArrivalMinuteOfDay);
+        assertEquals(Integer.valueOf(300), entities.get(1).serviceDurationSeconds);
+        assertNull(entities.get(2).earliestArrivalMinuteOfDay);
+        assertEquals(Integer.valueOf(12 * 60 + 15), entities.get(2).latestArrivalMinuteOfDay);
+        assertEquals(Integer.valueOf(0), entities.get(2).serviceDurationSeconds);
+
+        final Route restored = RouteEntityMapper.toRoute(entities, original.plannedStartMinuteOfDay());
+        assertEquals(original, restored);
+        assertEquals(Integer.valueOf(7 * 60 + 45), restored.plannedStartMinuteOfDay());
+    }
+
+    @Test
+    public void toRoute_sanitizesInvalidTimeWindowAndDurationValuesFromDatabase() {
+        final RouteStopEntity corrupted = new RouteStopEntity(
+                1L,
+                0,
+                false,
+                "Stop Corrupt",
+                "",
+                "Addr",
+                48.52,
+                9.05,
+                DeliveryStatus.PENDING,
+                StopRole.STOP,
+                StopOrder.AUTO,
+                14 * 60,  // earliest > latest -> latest clamped to earliest
+                10 * 60,
+                -20);     // negative service duration -> sanitized to null
+
+        final Route restored = RouteEntityMapper.toRoute(List.of(corrupted), 9999);
+        assertNull(restored.plannedStartMinuteOfDay());
+        final Stop stop = restored.deliveryStops().get(0);
+        assertEquals(Integer.valueOf(14 * 60), stop.earliestArrivalMinuteOfDay());
+        assertEquals(Integer.valueOf(14 * 60), stop.latestArrivalMinuteOfDay());
+        assertNull(stop.serviceDurationSeconds());
+    }
 }

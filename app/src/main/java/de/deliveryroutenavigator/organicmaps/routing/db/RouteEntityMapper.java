@@ -38,8 +38,15 @@ public final class RouteEntityMapper {
 
     @NonNull
     public static Route toRoute(@Nullable final List<RouteStopEntity> entities) {
+        return toRoute(entities, null);
+    }
+
+    @NonNull
+    public static Route toRoute(@Nullable final List<RouteStopEntity> entities,
+                                @Nullable final Integer plannedStartMinuteOfDay) {
+        final Integer sanitizedPlannedStart = sanitizeMinuteOfDay(plannedStartMinuteOfDay);
         if (entities == null || entities.isEmpty()) {
-            return Route.empty();
+            return new Route(null, List.of(), null, sanitizedPlannedStart);
         }
         final List<RouteStopEntity> sortedEntities = new ArrayList<>(entities);
         sortedEntities.sort(Comparator.comparingInt(entity -> entity.position));
@@ -63,7 +70,22 @@ public final class RouteEntityMapper {
                             "",
                             RoadWarningMarkType.UNKNOWN.ordinal(),
                             new String[0]);
-            final Stop stop = new Stop(mapObject, entity.deliveryStatus, entity.stopOrder);
+            final Integer earliest = sanitizeMinuteOfDay(entity.earliestArrivalMinuteOfDay);
+            Integer latest = sanitizeMinuteOfDay(entity.latestArrivalMinuteOfDay);
+            if (earliest != null && latest != null && earliest > latest) {
+                latest = earliest;
+            }
+            final Integer serviceDuration =
+                    entity.serviceDurationSeconds != null && entity.serviceDurationSeconds >= 0
+                            ? entity.serviceDurationSeconds
+                            : null;
+            final Stop stop = new Stop(
+                    mapObject,
+                    entity.deliveryStatus,
+                    entity.stopOrder,
+                    earliest,
+                    latest,
+                    serviceDuration);
             switch (entity.stopRole) {
                 case START -> {
                     if (start == null) {
@@ -82,7 +104,7 @@ public final class RouteEntityMapper {
                 case STOP -> deliveryStops.add(stop);
             }
         }
-        return new Route(start, deliveryStops, end);
+        return new Route(start, deliveryStops, end, sanitizedPlannedStart);
     }
 
     @NonNull
@@ -102,7 +124,21 @@ public final class RouteEntityMapper {
                 mapObject.getLon(),
                 stop.deliveryStatus(),
                 stopRole,
-                stop.stopOrder());
+                stop.stopOrder(),
+                stop.earliestArrivalMinuteOfDay(),
+                stop.latestArrivalMinuteOfDay(),
+                stop.serviceDurationSeconds());
+    }
+
+    @Nullable
+    private static Integer sanitizeMinuteOfDay(@Nullable final Integer minuteOfDay) {
+        if (minuteOfDay == null) {
+            return null;
+        }
+        if (minuteOfDay < Stop.MIN_MINUTE_OF_DAY || minuteOfDay > Stop.MAX_MINUTE_OF_DAY) {
+            return null;
+        }
+        return minuteOfDay;
     }
 
     @NonNull

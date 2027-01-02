@@ -67,6 +67,32 @@ public class SettingsPreferencesTest {
         assertTrue(preferences.isExternalNavigationOverlayEnabled());
     }
 
+    @Test
+    public void defaultStopServiceDuration_defaultsToTwoMinutesPersistsAndClamps() {
+        final SettingsPreferences preferences = new SettingsPreferences(new InMemorySharedPreferences());
+
+        assertEquals(
+                SettingsPreferences.DEFAULT_STOP_SERVICE_DURATION_SECONDS,
+                preferences.getDefaultStopServiceDurationSeconds());
+        assertEquals(120, preferences.getDefaultStopServiceDurationSeconds());
+
+        preferences.setDefaultStopServiceDurationSeconds(300);
+        assertEquals(300, preferences.getDefaultStopServiceDurationSeconds());
+
+        preferences.setDefaultStopServiceDurationSeconds(0);
+        assertEquals(0, preferences.getDefaultStopServiceDurationSeconds());
+
+        preferences.setDefaultStopServiceDurationSeconds(-50);
+        assertEquals(
+                SettingsPreferences.MIN_STOP_SERVICE_DURATION_SECONDS,
+                preferences.getDefaultStopServiceDurationSeconds());
+
+        preferences.setDefaultStopServiceDurationSeconds(99_999);
+        assertEquals(
+                SettingsPreferences.MAX_STOP_SERVICE_DURATION_SECONDS,
+                preferences.getDefaultStopServiceDurationSeconds());
+    }
+
     private static final class InMemorySharedPreferences implements SharedPreferences {
 
         private final Map<String, Object> values = new HashMap<>();
@@ -91,7 +117,8 @@ public class SettingsPreferencesTest {
 
         @Override
         public int getInt(final String key, final int defValue) {
-            return defValue;
+            final Object value = values.get(key);
+            return value instanceof Integer intValue ? intValue : defValue;
         }
 
         @Override
@@ -153,6 +180,8 @@ public class SettingsPreferencesTest {
 
         @Override
         public SharedPreferences.Editor putInt(final String key, final int value) {
+            pendingRemovals.remove(key);
+            pendingWrites.put(key, value);
             return this;
         }
 

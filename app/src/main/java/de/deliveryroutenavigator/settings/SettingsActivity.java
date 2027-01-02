@@ -22,6 +22,7 @@ import de.deliveryroutenavigator.R;
 import de.deliveryroutenavigator.databinding.ActivitySettingsBinding;
 import de.deliveryroutenavigator.legal.LegalActivity;
 import de.deliveryroutenavigator.legal.LegalLinks;
+import de.deliveryroutenavigator.organicmaps.routing.StopDurationDialogHelper;
 import de.deliveryroutenavigator.overlay.NavigationOverlayPermissionHelper;
 import de.deliveryroutenavigator.overlay.NavigationOverlayService;
 import de.deliveryroutenavigator.update.AppUpdateController;
@@ -55,6 +56,7 @@ public class SettingsActivity extends AppCompatActivity {
         binding.itemNavigationOverlay.setOnClickListener(view -> onNavigationOverlayRowClicked());
         binding.switchNavigationOverlay.setOnCheckedChangeListener(
                 (buttonView, isChecked) -> onNavigationOverlaySwitchChanged(isChecked));
+        binding.itemDefaultStopDuration.setOnClickListener(view -> showDefaultStopDurationDialog());
         binding.tvAppUpdateSummary.setText(
                 getString(R.string.settings_app_update_summary, BuildConfig.VERSION_NAME));
         binding.itemAppUpdate.setOnClickListener(view -> appUpdateController.checkManually());
@@ -64,6 +66,7 @@ public class SettingsActivity extends AppCompatActivity {
 
         updateNavigationAppSummary();
         updateNavigationOverlayState();
+        updateDefaultStopDurationSummary();
     }
 
     @Override
@@ -79,6 +82,7 @@ public class SettingsActivity extends AppCompatActivity {
         super.onResume();
         updateNavigationAppSummary();
         updateNavigationOverlayState();
+        updateDefaultStopDurationSummary();
     }
 
     private void applyInsets() {
@@ -100,6 +104,24 @@ public class SettingsActivity extends AppCompatActivity {
         final NavigationAppSelection selection = settingsPreferences.getSingleStopNavigationApp();
         binding.tvNavigationAppSummary.setText(
                 InstalledNavigationAppsResolver.resolveDisplayLabel(this, selection));
+    }
+
+    private void updateDefaultStopDurationSummary() {
+        final int durationSeconds = settingsPreferences.getDefaultStopServiceDurationSeconds();
+        binding.tvDefaultStopDurationSummary.setText(
+                getString(
+                        R.string.settings_default_stop_duration_summary,
+                        StopDurationDialogHelper.formatDuration(this, durationSeconds)));
+    }
+
+    private void showDefaultStopDurationDialog() {
+        StopDurationDialogHelper.showDefaultDurationPicker(
+                this,
+                settingsPreferences.getDefaultStopServiceDurationSeconds(),
+                selectedSeconds -> {
+                    settingsPreferences.setDefaultStopServiceDurationSeconds(selectedSeconds);
+                    updateDefaultStopDurationSummary();
+                });
     }
 
     private void updateNavigationOverlayState() {

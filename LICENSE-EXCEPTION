@@ -1,0 +1,19 @@
+Additional permission under GNU GPL version 3 section 7
+
+If you modify Delivery Route Navigator, or any covered work, by linking or
+combining it with Google Play Services (including `play-services-location`
+and its transitive Google Play Services libraries) and/or Google ML Kit
+(including `text-recognition`, `entity-extraction`, and their transitive
+Google ML Kit / Google Play Services libraries) (or a modified version of
+those libraries), containing parts covered by the terms of the Google APIs
+Terms of Service or the Android Software Development Kit License Agreement,
+the licensors of Delivery Route Navigator grant you additional permission to
+convey the resulting work. Corresponding Source for a non-source form of
+such a combination shall include the source code for the parts of Delivery
+Route Navigator and any other GPL-covered or compatible libraries used, as
+well as that of the covered work, but need not include the source code for
+the aforementioned Google Play Services and Google ML Kit libraries.
+
+Note: If you modify this program, you may extend this additional permission
+to your version of the program, or you may remove it in accordance with
+section 7 of the GNU General Public License, version 3.

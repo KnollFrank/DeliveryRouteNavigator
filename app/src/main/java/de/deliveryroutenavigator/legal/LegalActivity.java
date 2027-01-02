@@ -41,6 +41,10 @@ public class LegalActivity extends AppCompatActivity {
                 view -> LegalLinks.openUrl(this, LegalLinks.IMPRESSUM_URL));
         binding.itemPrivacyPolicy.setOnClickListener(
                 view -> LegalLinks.openUrl(this, LegalLinks.PRIVACY_POLICY_URL));
+        binding.btnOpenGplLicense.setOnClickListener(
+                view -> LegalLinks.openUrl(this, LegalLinks.GPL_3_LICENSE_URL));
+        binding.btnOpenSourceCode.setOnClickListener(
+                view -> LegalLinks.openUrl(this, LegalLinks.SOURCE_CODE_URL));
         binding.btnOpenOrganicMaps.setOnClickListener(
                 view -> LegalLinks.openUrl(this, LegalLinks.ORGANIC_MAPS_URL));
         binding.btnOpenJsprit.setOnClickListener(

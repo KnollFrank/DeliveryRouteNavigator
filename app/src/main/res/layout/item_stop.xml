@@ -3,8 +3,10 @@
     xmlns:app="http://schemas.android.com/apk/res-auto"
     xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="match_parent"
-    android:layout_height="50dp"
-    android:background="?attr/selectableItemBackground">
+    android:layout_height="wrap_content"
+    android:background="?attr/selectableItemBackground"
+    android:minHeight="52dp"
+    android:paddingVertical="6dp">
 
     <FrameLayout
         android:id="@+id/type_icon"
@@ -49,24 +51,60 @@
             app:tint="?attr/colorPrimary" />
     </FrameLayout>
 
-    <TextView
-        android:id="@+id/tvAddress"
+    <LinearLayout
+        android:id="@+id/layout_stop_text"
         android:layout_width="0dp"
         android:layout_height="wrap_content"
         android:layout_marginStart="12dp"
         android:layout_marginEnd="8dp"
-        android:ellipsize="end"
-        android:maxLines="1"
-        android:textAlignment="viewStart"
-        android:textColor="?android:attr/textColorPrimary"
-        android:textSize="15sp"
-        android:textStyle="bold"
+        android:orientation="vertical"
         app:layout_constrainedWidth="true"
         app:layout_constraintBottom_toBottomOf="parent"
-        app:layout_constraintEnd_toStartOf="@+id/ivStopOrder"
+        app:layout_constraintEnd_toStartOf="@+id/ivTimeWindowWarning"
         app:layout_constraintStart_toEndOf="@+id/type_icon"
+        app:layout_constraintTop_toTopOf="parent">
+
+        <TextView
+            android:id="@+id/tvAddress"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:ellipsize="end"
+            android:maxLines="1"
+            android:textAlignment="viewStart"
+            android:textColor="?android:attr/textColorPrimary"
+            android:textSize="15sp"
+            android:textStyle="bold"
+            tools:text="Hauptstraße 1, 72108 Rottenburg" />
+
+        <TextView
+            android:id="@+id/tvStopMeta"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="2dp"
+            android:ellipsize="end"
+            android:maxLines="1"
+            android:textAlignment="viewStart"
+            android:textColor="?android:attr/textColorSecondary"
+            android:textSize="12sp"
+            android:visibility="gone"
+            tools:text="ca. 09:15 · 09:00–11:00 · → 6 min"
+            tools:visibility="visible" />
+    </LinearLayout>
+
+    <ImageView
+        android:id="@+id/ivTimeWindowWarning"
+        android:layout_width="18dp"
+        android:layout_height="18dp"
+        android:layout_marginEnd="6dp"
+        android:contentDescription="@null"
+        android:visibility="gone"
+        app:layout_constraintBottom_toBottomOf="parent"
+        app:layout_constraintEnd_toStartOf="@+id/ivStopOrder"
         app:layout_constraintTop_toTopOf="parent"
-        tools:text="Hauptstraße 1, 72108 Rottenburg" />
+        app:layout_goneMarginEnd="4dp"
+        app:srcCompat="@drawable/ic_warning"
+        app:tint="@color/time_window_missed_text"
+        tools:visibility="visible" />
 
     <ImageView
         android:id="@+id/ivStopOrder"

@@ -32,18 +32,34 @@ public class RouteEntity {
     @ColumnInfo(name = "sorted_signature")
     public String sortedSignature;
 
+    @Nullable
+    @ColumnInfo(name = "planned_start_minute_of_day")
+    public Integer plannedStartMinuteOfDay;
+
     public RouteEntity(final long id,
                        @NonNull final String name,
                        final long createdAt,
                        final long updatedAt,
                        final boolean isActive,
-                       @Nullable final String sortedSignature) {
+                       @Nullable final String sortedSignature,
+                       @Nullable final Integer plannedStartMinuteOfDay) {
         this.id = id;
         this.name = Objects.requireNonNull(name, "name");
         this.createdAt = createdAt;
         this.updatedAt = updatedAt;
         this.isActive = isActive;
         this.sortedSignature = sortedSignature;
+        this.plannedStartMinuteOfDay = plannedStartMinuteOfDay;
+    }
+
+    @Ignore
+    public RouteEntity(final long id,
+                       @NonNull final String name,
+                       final long createdAt,
+                       final long updatedAt,
+                       final boolean isActive,
+                       @Nullable final String sortedSignature) {
+        this(id, name, createdAt, updatedAt, isActive, sortedSignature, null);
     }
 
     @Ignore
@@ -52,7 +68,7 @@ public class RouteEntity {
                        final long createdAt,
                        final long updatedAt,
                        final boolean isActive) {
-        this(id, name, createdAt, updatedAt, isActive, null);
+        this(id, name, createdAt, updatedAt, isActive, null, null);
     }
 
     @Ignore
@@ -60,7 +76,7 @@ public class RouteEntity {
                        final long createdAt,
                        final long updatedAt,
                        final boolean isActive) {
-        this(0L, name, createdAt, updatedAt, isActive, null);
+        this(0L, name, createdAt, updatedAt, isActive, null, null);
     }
 
     @Ignore
@@ -69,6 +85,16 @@ public class RouteEntity {
                        final long updatedAt,
                        final boolean isActive,
                        @Nullable final String sortedSignature) {
-        this(0L, name, createdAt, updatedAt, isActive, sortedSignature);
+        this(0L, name, createdAt, updatedAt, isActive, sortedSignature, null);
+    }
+
+    @Ignore
+    public RouteEntity(@NonNull final String name,
+                       final long createdAt,
+                       final long updatedAt,
+                       final boolean isActive,
+                       @Nullable final String sortedSignature,
+                       @Nullable final Integer plannedStartMinuteOfDay) {
+        this(0L, name, createdAt, updatedAt, isActive, sortedSignature, plannedStartMinuteOfDay);
     }
 }

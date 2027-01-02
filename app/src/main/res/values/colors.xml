@@ -34,4 +34,8 @@
     <color name="stop_order_segment_selected_text">#FF1565C0</color>
     <color name="sort_route_attention_background">#FFB85400</color>
     <color name="sort_route_attention_foreground">#FFFFFFFF</color>
+    <color name="time_window_missed_text">#FFC62828</color>
+    <color name="time_window_missed_background">#1AC62828</color>
+    <color name="time_window_waiting_text">#FFB26A00</color>
+    <color name="time_window_on_time_text">#FF2E7D32</color>
 </resources>

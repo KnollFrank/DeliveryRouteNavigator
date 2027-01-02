@@ -20,13 +20,15 @@ public interface RouteDao {
 
     record ActiveRouteSnapshot(
             @NonNull List<RouteStopEntity> stops,
-            @Nullable String sortedSignature) {
+            @Nullable String sortedSignature,
+            @Nullable Integer plannedStartMinuteOfDay) {
     }
 
     record DeleteRouteOutcome(
             boolean activeRouteChanged,
             @NonNull List<RouteStopEntity> activeStops,
-            @Nullable String activeSortedSignature) {
+            @Nullable String activeSortedSignature,
+            @Nullable Integer activePlannedStartMinuteOfDay) {
     }
 
     @Nullable
@@ -80,6 +82,15 @@ public interface RouteDao {
     @Query("UPDATE routes SET sorted_signature = :sortedSignature, updated_at = :updatedAt WHERE id = :routeId")
     void updateRouteSortedSignature(long routeId, @Nullable String sortedSignature, long updatedAt);
 
+    @Query("UPDATE routes SET planned_start_minute_of_day = :plannedStartMinuteOfDay, updated_at = :updatedAt WHERE id = :routeId")
+    void updateRoutePlannedStartMinuteOfDay(long routeId, @Nullable Integer plannedStartMinuteOfDay, long updatedAt);
+
+    @Query("UPDATE routes SET sorted_signature = :sortedSignature, planned_start_minute_of_day = :plannedStartMinuteOfDay, updated_at = :updatedAt WHERE id = :routeId")
+    void updateRouteSortedSignatureAndPlannedStart(long routeId,
+                                                   @Nullable String sortedSignature,
+                                                   @Nullable Integer plannedStartMinuteOfDay,
+                                                   long updatedAt);
+
     @Query("UPDATE routes SET is_active = 0 WHERE is_active = 1")
     void deactivateAllRoutes();
 
@@ -101,6 +112,15 @@ public interface RouteDao {
     @Query("UPDATE route_stops SET stop_order = :stopOrder WHERE route_id = :routeId AND position = :position")
     void updateStopOrder(long routeId, int position, @NonNull StopOrder stopOrder);
 
+    @Query("UPDATE route_stops SET earliest_arrival_minute_of_day = :earliestMinuteOfDay, latest_arrival_minute_of_day = :latestMinuteOfDay WHERE route_id = :routeId AND position = :position")
+    void updateStopTimeWindow(long routeId,
+                              int position,
+                              @Nullable Integer earliestMinuteOfDay,
+                              @Nullable Integer latestMinuteOfDay);
+
+    @Query("UPDATE route_stops SET service_duration_seconds = :serviceDurationSeconds WHERE route_id = :routeId AND position = :position")
+    void updateStopServiceDuration(long routeId, int position, @Nullable Integer serviceDurationSeconds);
+
     @NonNull
     @Transaction
     default List<RouteStopEntity> getActiveRouteStops() {
@@ -116,9 +136,12 @@ public interface RouteDao {
     default ActiveRouteSnapshot getActiveRouteSnapshot() {
         final RouteEntity activeRoute = getActiveRoute();
         if (activeRoute == null) {
-            return new ActiveRouteSnapshot(List.of(), null);
+            return new ActiveRouteSnapshot(List.of(), null, null);
         }
-        return new ActiveRouteSnapshot(getStopsForRoute(activeRoute.id), activeRoute.sortedSignature);
+        return new ActiveRouteSnapshot(
+                getStopsForRoute(activeRoute.id),
+                activeRoute.sortedSignature,
+                activeRoute.plannedStartMinuteOfDay);
     }
 
     @NonNull
@@ -128,7 +151,10 @@ public interface RouteDao {
         if (route == null) {
             return getActiveRouteSnapshot();
         }
-        return new ActiveRouteSnapshot(getStopsForRoute(routeId), route.sortedSignature);
+        return new ActiveRouteSnapshot(
+                getStopsForRoute(routeId),
+                route.sortedSignature,
+                route.plannedStartMinuteOfDay);
     }
 
     @Transaction
@@ -158,7 +184,10 @@ public interface RouteDao {
         }
         deactivateAllRoutes();
         activateRoute(routeId, nowMillis);
-        return new ActiveRouteSnapshot(getStopsForRoute(routeId), target.sortedSignature);
+        return new ActiveRouteSnapshot(
+                getStopsForRoute(routeId),
+                target.sortedSignature,
+                target.plannedStartMinuteOfDay);
     }
 
     @Transaction
@@ -174,7 +203,13 @@ public interface RouteDao {
         final String copiedSortedSignature = onlyOpenStops ? null : source.sortedSignature;
         deactivateAllRoutes();
         final long newRouteId = insertRoute(
-                new RouteEntity(newName, nowMillis, nowMillis, true, copiedSortedSignature));
+                new RouteEntity(
+                        newName,
+                        nowMillis,
+                        nowMillis,
+                        true,
+                        copiedSortedSignature,
+                        source.plannedStartMinuteOfDay));
         final List<RouteStopEntity> copiedStops = new ArrayList<>(sourceStops.size());
         int position = 0;
         for (final RouteStopEntity stop : sourceStops) {
@@ -194,7 +229,10 @@ public interface RouteDao {
                     stop.lon,
                     DeliveryStatus.PENDING,
                     stop.stopRole,
-                    stop.stopOrder));
+                    stop.stopOrder,
+                    stop.earliestArrivalMinuteOfDay,
+                    stop.latestArrivalMinuteOfDay,
+                    stop.serviceDurationSeconds));
         }
         if (!copiedStops.isEmpty()) {
             insertStops(copiedStops);
@@ -208,7 +246,11 @@ public interface RouteDao {
         final RouteEntity target = getRouteById(routeId);
         if (target == null) {
             final ActiveRouteSnapshot snapshot = getActiveRouteSnapshot();
-            return new DeleteRouteOutcome(false, snapshot.stops(), snapshot.sortedSignature());
+            return new DeleteRouteOutcome(
+                    false,
+                    snapshot.stops(),
+                    snapshot.sortedSignature(),
+                    snapshot.plannedStartMinuteOfDay());
         }
         final boolean wasActive = target.isActive;
         deleteRouteById(routeId);
@@ -219,38 +261,53 @@ public interface RouteDao {
                 return new DeleteRouteOutcome(
                         true,
                         getStopsForRoute(fallback.id),
-                        fallback.sortedSignature);
+                        fallback.sortedSignature,
+                        fallback.plannedStartMinuteOfDay);
             }
-            return new DeleteRouteOutcome(true, List.of(), null);
+            return new DeleteRouteOutcome(true, List.of(), null, null);
         }
         final ActiveRouteSnapshot snapshot = getActiveRouteSnapshot();
-        return new DeleteRouteOutcome(false, snapshot.stops(), snapshot.sortedSignature());
+        return new DeleteRouteOutcome(
+                false,
+                snapshot.stops(),
+                snapshot.sortedSignature(),
+                snapshot.plannedStartMinuteOfDay());
     }
 
     @Transaction
     default void saveActiveRoute(@NonNull final List<RouteStopEntity> stops, final long nowMillis) {
-        saveActiveRoute(stops, "", nowMillis);
+        saveActiveRoute(stops, "", null, nowMillis);
     }
 
     @Transaction
     default void saveActiveRoute(@NonNull final List<RouteStopEntity> stops,
                                  @NonNull final String defaultName,
                                  final long nowMillis) {
+        saveActiveRoute(stops, defaultName, null, nowMillis);
+    }
+
+    @Transaction
+    default void saveActiveRoute(@NonNull final List<RouteStopEntity> stops,
+                                 @NonNull final String defaultName,
+                                 @Nullable final Integer plannedStartMinuteOfDay,
+                                 final long nowMillis) {
         final RouteEntity activeRoute = getActiveRoute();
         if (stops.isEmpty()) {
             if (activeRoute != null) {
                 deleteStopsForRoute(activeRoute.id);
-                updateRouteSortedSignature(activeRoute.id, null, nowMillis);
+                updateRouteSortedSignatureAndPlannedStart(
+                        activeRoute.id, null, plannedStartMinuteOfDay, nowMillis);
             }
             return;
         }
         final long routeId;
         if (activeRoute != null) {
             routeId = activeRoute.id;
-            updateRouteTimestamp(routeId, nowMillis);
+            updateRoutePlannedStartMinuteOfDay(routeId, plannedStartMinuteOfDay, nowMillis);
         } else {
             deactivateAllRoutes();
-            routeId = insertRoute(new RouteEntity(defaultName, nowMillis, nowMillis, true));
+            routeId = insertRoute(
+                    new RouteEntity(defaultName, nowMillis, nowMillis, true, null, plannedStartMinuteOfDay));
         }
         deleteStopsForRoute(routeId);
         for (final RouteStopEntity stop : stops) {
@@ -264,22 +321,39 @@ public interface RouteDao {
                                        @NonNull final String defaultName,
                                        @Nullable final String sortedSignature,
                                        final long nowMillis) {
+        saveSortedActiveRoute(stops, defaultName, sortedSignature, null, nowMillis);
+    }
+
+    @Transaction
+    default void saveSortedActiveRoute(@NonNull final List<RouteStopEntity> stops,
+                                       @NonNull final String defaultName,
+                                       @Nullable final String sortedSignature,
+                                       @Nullable final Integer plannedStartMinuteOfDay,
+                                       final long nowMillis) {
         final RouteEntity activeRoute = getActiveRoute();
         if (stops.isEmpty()) {
             if (activeRoute != null) {
                 deleteStopsForRoute(activeRoute.id);
-                updateRouteSortedSignature(activeRoute.id, null, nowMillis);
+                updateRouteSortedSignatureAndPlannedStart(
+                        activeRoute.id, null, plannedStartMinuteOfDay, nowMillis);
             }
             return;
         }
         final long routeId;
         if (activeRoute != null) {
             routeId = activeRoute.id;
-            updateRouteSortedSignature(routeId, sortedSignature, nowMillis);
+            updateRouteSortedSignatureAndPlannedStart(
+                    routeId, sortedSignature, plannedStartMinuteOfDay, nowMillis);
         } else {
             deactivateAllRoutes();
             routeId = insertRoute(
-                    new RouteEntity(defaultName, nowMillis, nowMillis, true, sortedSignature));
+                    new RouteEntity(
+                            defaultName,
+                            nowMillis,
+                            nowMillis,
+                            true,
+                            sortedSignature,
+                            plannedStartMinuteOfDay));
         }
         deleteStopsForRoute(routeId);
         for (final RouteStopEntity stop : stops) {
@@ -310,5 +384,44 @@ public interface RouteDao {
         }
         updateStopOrder(activeRoute.id, position, stopOrder);
         updateRouteTimestamp(activeRoute.id, nowMillis);
+    }
+
+    @Transaction
+    default void updateActiveRouteStopTimeWindow(final int position,
+                                                 @Nullable final Integer earliestMinuteOfDay,
+                                                 @Nullable final Integer latestMinuteOfDay,
+                                                 final long nowMillis) {
+        final RouteEntity activeRoute = getActiveRoute();
+        if (activeRoute == null) {
+            return;
+        }
+        updateStopTimeWindow(activeRoute.id, position, earliestMinuteOfDay, latestMinuteOfDay);
+        updateRouteTimestamp(activeRoute.id, nowMillis);
+    }
+
+    @Transaction
+    default void updateActiveRouteStopServiceDuration(final int position,
+                                                      @Nullable final Integer serviceDurationSeconds,
+                                                      final long nowMillis) {
+        final RouteEntity activeRoute = getActiveRoute();
+        if (activeRoute == null) {
+            return;
+        }
+        updateStopServiceDuration(activeRoute.id, position, serviceDurationSeconds);
+        updateRouteTimestamp(activeRoute.id, nowMillis);
+    }
+
+    @Transaction
+    default void updateActiveRoutePlannedStartMinuteOfDay(@Nullable final Integer plannedStartMinuteOfDay,
+                                                          @NonNull final String defaultName,
+                                                          final long nowMillis) {
+        final RouteEntity activeRoute = getActiveRoute();
+        if (activeRoute != null) {
+            updateRoutePlannedStartMinuteOfDay(activeRoute.id, plannedStartMinuteOfDay, nowMillis);
+        } else if (plannedStartMinuteOfDay != null) {
+            deactivateAllRoutes();
+            insertRoute(
+                    new RouteEntity(defaultName, nowMillis, nowMillis, true, null, plannedStartMinuteOfDay));
+        }
     }
 }

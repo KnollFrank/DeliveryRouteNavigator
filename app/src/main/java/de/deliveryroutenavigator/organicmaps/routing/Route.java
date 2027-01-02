@@ -10,20 +10,28 @@ import java.util.Objects;
 public record Route(
         @Nullable Stop start,
         @NonNull List<Stop> deliveryStops,
-        @Nullable Stop end) {
+        @Nullable Stop end,
+        @Nullable Integer plannedStartMinuteOfDay) {
 
     public Route {
         Objects.requireNonNull(deliveryStops, "deliveryStops");
         deliveryStops = List.copyOf(deliveryStops);
+        Stop.validateMinuteOfDay(plannedStartMinuteOfDay, "plannedStartMinuteOfDay");
+    }
+
+    public Route(@Nullable final Stop start,
+                 @NonNull final List<Stop> deliveryStops,
+                 @Nullable final Stop end) {
+        this(start, deliveryStops, end, null);
     }
 
     public Route(@NonNull final List<Stop> stops) {
-        this(null, stops, null);
+        this(null, stops, null, null);
     }
 
     @NonNull
     public static Route empty() {
-        return new Route(null, List.of(), null);
+        return new Route(null, List.of(), null, null);
     }
 
     public boolean hasStart() {
@@ -32,6 +40,10 @@ public record Route(
 
     public boolean hasEnd() {
         return end != null;
+    }
+
+    public boolean hasPlannedStartTime() {
+        return plannedStartMinuteOfDay != null;
     }
 
     public boolean isEmpty() {
@@ -92,8 +104,13 @@ public record Route(
     }
 
     @NonNull
+    public Route withPlannedStartMinuteOfDay(@Nullable final Integer newPlannedStartMinuteOfDay) {
+        return new Route(start, deliveryStops, end, newPlannedStartMinuteOfDay);
+    }
+
+    @NonNull
     public Route withStart(@Nullable final Stop newStart) {
-        return new Route(newStart, deliveryStops, end);
+        return new Route(newStart, deliveryStops, end, plannedStartMinuteOfDay);
     }
 
     @NonNull
@@ -102,17 +119,17 @@ public record Route(
         final List<Stop> updatedStops = new ArrayList<>(deliveryStops.size() + 1);
         updatedStops.addAll(deliveryStops);
         updatedStops.add(newStop);
-        return new Route(start, updatedStops, end);
+        return new Route(start, updatedStops, end, plannedStartMinuteOfDay);
     }
 
     @NonNull
     public Route withDeliveryStops(@NonNull final List<Stop> updatedDeliveryStops) {
-        return new Route(start, updatedDeliveryStops, end);
+        return new Route(start, updatedDeliveryStops, end, plannedStartMinuteOfDay);
     }
 
     @NonNull
     public Route withEnd(@Nullable final Stop newEnd) {
-        return new Route(start, deliveryStops, newEnd);
+        return new Route(start, deliveryStops, newEnd, plannedStartMinuteOfDay);
     }
 
     @NonNull
@@ -133,7 +150,7 @@ public record Route(
         }
         final List<Stop> updatedStops = new ArrayList<>(deliveryStops);
         updatedStops.set(deliveryIndex, updatedStop);
-        return new Route(start, updatedStops, end);
+        return new Route(start, updatedStops, end, plannedStartMinuteOfDay);
     }
 
     @NonNull
@@ -154,7 +171,7 @@ public record Route(
         }
         final List<Stop> updatedStops = new ArrayList<>(deliveryStops);
         updatedStops.set(deliveryIndex, updatedStops.get(deliveryIndex).withDeliveryStatus(deliveryStatus));
-        return new Route(start, updatedStops, end);
+        return new Route(start, updatedStops, end, plannedStartMinuteOfDay);
     }
 
     @NonNull
@@ -169,7 +186,43 @@ public record Route(
         }
         final List<Stop> updatedStops = new ArrayList<>(deliveryStops);
         updatedStops.set(deliveryIndex, updatedStops.get(deliveryIndex).withStopOrder(stopOrder));
-        return new Route(start, updatedStops, end);
+        return new Route(start, updatedStops, end, plannedStartMinuteOfDay);
+    }
+
+    @NonNull
+    public Route withStopTimeWindow(final int stopIndex,
+                                    @Nullable final Integer earliestArrivalMinuteOfDay,
+                                    @Nullable final Integer latestArrivalMinuteOfDay) {
+        if (stopIndex < 0 || stopIndex >= size() || isStartIndex(stopIndex) || isEndIndex(stopIndex)) {
+            return this;
+        }
+        final int deliveryIndex = deliveryStopIndexForRouteStopIndex(stopIndex);
+        if (deliveryIndex < 0) {
+            return this;
+        }
+        final List<Stop> updatedStops = new ArrayList<>(deliveryStops);
+        updatedStops.set(
+                deliveryIndex,
+                updatedStops.get(deliveryIndex).withTimeWindow(
+                        earliestArrivalMinuteOfDay, latestArrivalMinuteOfDay));
+        return new Route(start, updatedStops, end, plannedStartMinuteOfDay);
+    }
+
+    @NonNull
+    public Route withStopServiceDurationSeconds(final int stopIndex,
+                                                @Nullable final Integer serviceDurationSeconds) {
+        if (stopIndex < 0 || stopIndex >= size() || isStartIndex(stopIndex) || isEndIndex(stopIndex)) {
+            return this;
+        }
+        final int deliveryIndex = deliveryStopIndexForRouteStopIndex(stopIndex);
+        if (deliveryIndex < 0) {
+            return this;
+        }
+        final List<Stop> updatedStops = new ArrayList<>(deliveryStops);
+        updatedStops.set(
+                deliveryIndex,
+                updatedStops.get(deliveryIndex).withServiceDurationSeconds(serviceDurationSeconds));
+        return new Route(start, updatedStops, end, plannedStartMinuteOfDay);
     }
 
     @NonNull
@@ -178,10 +231,10 @@ public record Route(
             return this;
         }
         if (isStartIndex(stopIndex)) {
-            return new Route(null, deliveryStops, end);
+            return new Route(null, deliveryStops, end, plannedStartMinuteOfDay);
         }
         if (isEndIndex(stopIndex)) {
-            return new Route(start, deliveryStops, null);
+            return new Route(start, deliveryStops, null, plannedStartMinuteOfDay);
         }
         final int deliveryIndex = deliveryStopIndexForRouteStopIndex(stopIndex);
         if (deliveryIndex < 0) {
@@ -189,6 +242,6 @@ public record Route(
         }
         final List<Stop> updatedStops = new ArrayList<>(deliveryStops);
         updatedStops.remove(deliveryIndex);
-        return new Route(start, updatedStops, end);
+        return new Route(start, updatedStops, end, plannedStartMinuteOfDay);
     }
 }

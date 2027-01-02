@@ -1,15 +1,20 @@
 package de.deliveryroutenavigator.organicmaps.places.detail;
 
 import android.os.Bundle;
+import android.text.format.DateFormat;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
+import android.widget.Toast;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.fragment.app.Fragment;
 import androidx.viewpager2.widget.MarginPageTransformer;
 import androidx.viewpager2.widget.ViewPager2;
+
+import com.google.android.material.timepicker.MaterialTimePicker;
+import com.google.android.material.timepicker.TimeFormat;
 
 import app.organicmaps.sdk.Map;
 import app.organicmaps.sdk.bookmarks.data.MapObject;
@@ -27,10 +32,13 @@ import de.deliveryroutenavigator.organicmaps.routing.MapZoomHost;
 import de.deliveryroutenavigator.organicmaps.routing.NavigationHost;
 import de.deliveryroutenavigator.organicmaps.routing.Route;
 import de.deliveryroutenavigator.organicmaps.routing.RouteMapDownloadHost;
+import de.deliveryroutenavigator.organicmaps.routing.RouteSchedule;
 import de.deliveryroutenavigator.organicmaps.routing.RoutingStateViewModel;
 import de.deliveryroutenavigator.organicmaps.routing.SingleStopNavigationSession;
 import de.deliveryroutenavigator.organicmaps.routing.Stop;
+import de.deliveryroutenavigator.organicmaps.routing.StopDurationDialogHelper;
 import de.deliveryroutenavigator.organicmaps.routing.StopOrder;
+import de.deliveryroutenavigator.organicmaps.routing.TimeWindowFormatter;
 import de.deliveryroutenavigator.organicmaps.routing.ZoomHelper;
 import de.deliveryroutenavigator.settings.SettingsPreferences;
 
@@ -40,6 +48,8 @@ public class StopDetailFragment extends Fragment implements BottomSheetScrollabl
     private static final String REQUEST_KEY_EDIT_STOP_ADDRESS = "request_key_edit_stop_address";
     private static final String STATE_CURRENT_STOP_INDEX = "state_current_stop_index";
     private static final String STATE_PENDING_EDIT_STOP_INDEX = "state_pending_edit_stop_index";
+    private static final String TAG_PICKER_EARLIEST = "picker_time_window_earliest";
+    private static final String TAG_PICKER_LATEST = "picker_time_window_latest";
     private static final int PAGE_MARGIN_DP = 12;
 
     private FragmentStopDetailBinding binding;
@@ -50,6 +60,8 @@ public class StopDetailFragment extends Fragment implements BottomSheetScrollabl
     private ViewPager2.OnPageChangeCallback pageChangeCallback;
     @Nullable
     private Route currentRoute;
+    @Nullable
+    private RouteSchedule currentRouteSchedule;
     @Nullable
     private SingleStopNavigationSession singleStopNavigationSession;
     private int currentStopIndex = StopDetailNavigation.NO_STOP_INDEX;
@@ -144,6 +156,36 @@ public class StopDetailFragment extends Fragment implements BottomSheetScrollabl
                             }
 
                             @Override
+                            public void onEditEarliestTimeClicked(final int stopIndex) {
+                                openTimeWindowPicker(stopIndex, true, routingViewModel);
+                            }
+
+                            @Override
+                            public void onEditLatestTimeClicked(final int stopIndex) {
+                                openTimeWindowPicker(stopIndex, false, routingViewModel);
+                            }
+
+                            @Override
+                            public void onClearEarliestTimeClicked(final int stopIndex) {
+                                clearSingleTimeWindowBound(stopIndex, true, routingViewModel);
+                            }
+
+                            @Override
+                            public void onClearLatestTimeClicked(final int stopIndex) {
+                                clearSingleTimeWindowBound(stopIndex, false, routingViewModel);
+                            }
+
+                            @Override
+                            public void onClearTimeWindowClicked(final int stopIndex) {
+                                routingViewModel.updateStopTimeWindow(stopIndex, null, null);
+                            }
+
+                            @Override
+                            public void onEditServiceDurationClicked(final int stopIndex) {
+                                openServiceDurationPicker(stopIndex, routingViewModel);
+                            }
+
+                            @Override
                             public void onRemoveStopClicked(final int stopIndex) {
                                 removeStop(stopIndex, routingViewModel);
                             }
@@ -209,6 +251,17 @@ public class StopDetailFragment extends Fragment implements BottomSheetScrollabl
                         });
 
         routingViewModel
+                .getRouteSchedule()
+                .observe(
+                        getViewLifecycleOwner(),
+                        schedule -> {
+                            currentRouteSchedule = schedule;
+                            if (!removingStop) {
+                                syncPagerState();
+                            }
+                        });
+
+        routingViewModel
                 .getSingleStopNavigationSessionLiveData()
                 .observe(
                         getViewLifecycleOwner(),
@@ -241,6 +294,7 @@ public class StopDetailFragment extends Fragment implements BottomSheetScrollabl
     @Override
     public void onResume() {
         super.onResume();
+        RoutingStateViewModel.of(requireActivity()).refreshScheduleAndSettingsState();
         syncPagerState();
     }
 
@@ -261,6 +315,7 @@ public class StopDetailFragment extends Fragment implements BottomSheetScrollabl
         pagerAdapter = null;
         binding = null;
         currentRoute = null;
+        currentRouteSchedule = null;
         singleStopNavigationSession = null;
         suppressedSideEffectStopIndex = StopDetailNavigation.NO_STOP_INDEX;
         initialPageApplied = false;
@@ -355,9 +410,133 @@ public class StopDetailFragment extends Fragment implements BottomSheetScrollabl
         if (binding == null || pagerAdapter == null || currentRoute == null) {
             return;
         }
+        final SettingsPreferences settingsPreferences = SettingsPreferences.of(requireContext());
         final boolean externalNavigationSelected =
-                SettingsPreferences.of(requireContext()).getSingleStopNavigationApp().isExternal();
-        pagerAdapter.updateState(currentRoute, singleStopNavigationSession, externalNavigationSelected);
+                settingsPreferences.getSingleStopNavigationApp().isExternal();
+        final int defaultServiceSeconds =
+                settingsPreferences.getDefaultStopServiceDurationSeconds();
+        pagerAdapter.updateState(
+                currentRoute,
+                currentRouteSchedule,
+                singleStopNavigationSession,
+                externalNavigationSelected,
+                defaultServiceSeconds);
+    }
+
+    private void openTimeWindowPicker(
+            final int stopIndex,
+            final boolean editingEarliest,
+            @NonNull final RoutingStateViewModel routingViewModel) {
+        final Route route = currentRoute != null ? currentRoute : routingViewModel.getCurrentRoute();
+        if (route == null
+                || stopIndex < 0
+                || stopIndex >= route.stops().size()
+                || route.isStartIndex(stopIndex)
+                || route.isEndIndex(stopIndex)) {
+            return;
+        }
+        final Stop stop = route.stops().get(stopIndex);
+        final Integer currentEarliest = stop.earliestArrivalMinuteOfDay();
+        final Integer currentLatest = stop.latestArrivalMinuteOfDay();
+
+        final int initialMinuteOfDay;
+        if (editingEarliest) {
+            if (currentEarliest != null) {
+                initialMinuteOfDay = currentEarliest;
+            } else if (currentLatest != null) {
+                initialMinuteOfDay = Math.max(0, currentLatest - 60);
+            } else {
+                initialMinuteOfDay = TimeWindowFormatter.currentMinuteOfDay();
+            }
+        } else {
+            if (currentLatest != null) {
+                initialMinuteOfDay = currentLatest;
+            } else if (currentEarliest != null) {
+                initialMinuteOfDay = Math.min(TimeWindowFormatter.MINUTES_PER_DAY - 1, currentEarliest + 60);
+            } else {
+                initialMinuteOfDay =
+                        Math.min(
+                                TimeWindowFormatter.MINUTES_PER_DAY - 1,
+                                TimeWindowFormatter.currentMinuteOfDay() + 60);
+            }
+        }
+
+        final int timeFormat =
+                DateFormat.is24HourFormat(requireContext())
+                        ? TimeFormat.CLOCK_24H
+                        : TimeFormat.CLOCK_12H;
+        final MaterialTimePicker picker =
+                new MaterialTimePicker.Builder()
+                        .setTimeFormat(timeFormat)
+                        .setHour(TimeWindowFormatter.hourOf(initialMinuteOfDay))
+                        .setMinute(TimeWindowFormatter.minuteOf(initialMinuteOfDay))
+                        .setTitleText(
+                                editingEarliest
+                                        ? R.string.stop_detail_time_window_picker_earliest_title
+                                        : R.string.stop_detail_time_window_picker_latest_title)
+                        .build();
+        picker.addOnPositiveButtonClickListener(_v -> {
+            final int pickedMinuteOfDay =
+                    TimeWindowFormatter.toMinuteOfDay(picker.getHour(), picker.getMinute());
+            final Route latestRoute = routingViewModel.getCurrentRoute();
+            if (latestRoute == null || stopIndex < 0 || stopIndex >= latestRoute.stops().size()) {
+                return;
+            }
+            final Stop latestStop = latestRoute.stops().get(stopIndex);
+            final Integer nextEarliest =
+                    editingEarliest ? Integer.valueOf(pickedMinuteOfDay) : latestStop.earliestArrivalMinuteOfDay();
+            final Integer nextLatest =
+                    editingEarliest ? latestStop.latestArrivalMinuteOfDay() : Integer.valueOf(pickedMinuteOfDay);
+            if (nextEarliest != null && nextLatest != null && nextLatest < nextEarliest) {
+                Toast.makeText(
+                                requireContext(),
+                                R.string.stop_detail_time_window_invalid_range,
+                                Toast.LENGTH_SHORT)
+                        .show();
+                return;
+            }
+            routingViewModel.updateStopTimeWindow(stopIndex, nextEarliest, nextLatest);
+        });
+        picker.show(
+                getChildFragmentManager(),
+                editingEarliest ? TAG_PICKER_EARLIEST : TAG_PICKER_LATEST);
+    }
+
+    private void clearSingleTimeWindowBound(
+            final int stopIndex,
+            final boolean clearEarliest,
+            @NonNull final RoutingStateViewModel routingViewModel) {
+        final Route route = currentRoute != null ? currentRoute : routingViewModel.getCurrentRoute();
+        if (route == null
+                || stopIndex < 0
+                || stopIndex >= route.stops().size()
+                || route.isStartIndex(stopIndex)
+                || route.isEndIndex(stopIndex)) {
+            return;
+        }
+        final Stop stop = route.stops().get(stopIndex);
+        final Integer nextEarliest = clearEarliest ? null : stop.earliestArrivalMinuteOfDay();
+        final Integer nextLatest = clearEarliest ? stop.latestArrivalMinuteOfDay() : null;
+        routingViewModel.updateStopTimeWindow(stopIndex, nextEarliest, nextLatest);
+    }
+
+    private void openServiceDurationPicker(
+            final int stopIndex,
+            @NonNull final RoutingStateViewModel routingViewModel) {
+        final Route route = currentRoute != null ? currentRoute : routingViewModel.getCurrentRoute();
+        if (route == null
+                || stopIndex < 0
+                || stopIndex >= route.stops().size()
+                || route.isStartIndex(stopIndex)
+                || route.isEndIndex(stopIndex)) {
+            return;
+        }
+        final Stop stop = route.stops().get(stopIndex);
+        StopDurationDialogHelper.showStopDurationPicker(
+                requireContext(),
+                stop.serviceDurationSeconds(),
+                routingViewModel.getDefaultStopServiceDurationSeconds(),
+                selectedSeconds -> routingViewModel.updateStopServiceDuration(stopIndex, selectedSeconds));
     }
 
     private void navigateToAdjacentStop(final int targetStopIndex) {

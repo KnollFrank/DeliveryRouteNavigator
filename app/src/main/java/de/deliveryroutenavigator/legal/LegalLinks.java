@@ -31,6 +31,8 @@ public final class LegalLinks {
     public static final String PRIVACY_POLICY_URL = WEBSITE_BASE_URL + "datenschutz.html";
     public static final String PAYPAL_COFFEE_URL = "https://paypal.me/KnollFrank";
 
+    public static final String SOURCE_CODE_URL = "https://github.com/KnollFrank/DeliveryRouteNavigator";
+    public static final String GPL_3_LICENSE_URL = "https://www.gnu.org/licenses/gpl-3.0.html";
     public static final String OSM_COPYRIGHT_URL = "https://www.openstreetmap.org/copyright";
     public static final String ODBL_LICENSE_URL = "https://opendatacommons.org/licenses/odbl/";
     public static final String ORGANIC_MAPS_URL = "https://organicmaps.app";

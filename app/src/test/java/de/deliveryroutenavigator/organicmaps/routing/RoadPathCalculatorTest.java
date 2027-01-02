@@ -149,6 +149,43 @@ public class RoadPathCalculatorTest {
         assertTrue(cache.findLegs(List.of(RoadLegKey.of(A, B, RoadLegKey.ROUTER_VEHICLE))).isEmpty());
     }
 
+    @Test
+    public void calculateDetailed_returnsLegDistancesDurationsAndTotalDrivingTimeIncludingSamePointAndCache() {
+        final InMemoryLegCache cache = new InMemoryLegCache();
+        final RoadLegBatchRouter router = (froms, tos, includePolylines, listener, cancelChecker) -> {
+            final double[] dists = new double[froms.length];
+            final double[] durs = new double[froms.length];
+            final List<List<LatLon>> polys = new ArrayList<>(froms.length);
+            for (int i = 0; i < froms.length; i++) {
+                dists[i] = 1000.0 * (i + 1);
+                durs[i] = 90.0 * (i + 1);
+                polys.add(List.of(froms[i], tos[i]));
+            }
+            return new RoadLegsResult(dists, durs, polys, true);
+        };
+
+        // Route A -> A (trivial 0s/0m) -> B (1000m / 90s) -> C (2000m / 180s)
+        final RoadPathCalculator.CalculatedRoadPath first =
+                RoadPathCalculator.calculateDetailed(List.of(A, A, B, C), cache, router, () -> false);
+        assertNotNull(first);
+        assertTrue(first.isComplete());
+        assertEquals(3000.0, first.totalDistanceMeters(), 1e-6);
+        assertEquals(270.0, first.totalDrivingDurationSeconds(), 1e-6);
+        assertEquals(List.of(0.0, 1000.0, 2000.0), first.legDistancesMeters());
+        assertEquals(List.of(0.0, 90.0, 180.0), first.legDurationsSeconds());
+
+        // Second call served entirely from cache with identical leg durations
+        final RoadLegBatchRouter failIfCalled = (froms, tos, includePolylines, listener, cancelChecker) -> {
+            throw new AssertionError("Should be served from cache");
+        };
+        final RoadPathCalculator.CalculatedRoadPath cached =
+                RoadPathCalculator.calculateDetailed(List.of(A, A, B, C), cache, failIfCalled, () -> false);
+        assertNotNull(cached);
+        assertTrue(cached.isComplete());
+        assertEquals(270.0, cached.totalDrivingDurationSeconds(), 1e-6);
+        assertEquals(List.of(0.0, 90.0, 180.0), cached.legDurationsSeconds());
+    }
+
     static final class InMemoryLegCache implements RoadLegCacheStore {
         private final AtomicLong epoch = new AtomicLong(1L);
         private final Map<RoadLegKey, RoadLegCacheRepository.CachedRoadLeg> map = new HashMap<>();

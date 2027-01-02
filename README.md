@@ -81,7 +81,7 @@ Bump `versionCode` and `versionName` in [`app/build.gradle.kts`](app/build.gradl
 
 ## License & Attributions
 
-- **App Source Code:** Licensed under the [Apache License, Version 2.0](LICENSE).
+- **App Source Code:** Licensed under the [GNU General Public License, Version 3 (GPLv3)](LICENSE) with an [Additional Permission (Linking Exception)](LICENSE-EXCEPTION) for Google Play Services and Google ML Kit.
 - **Map Data:** © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), available under the [Open Database License (ODbL 1.0)](https://opendatacommons.org/licenses/odbl/).
 - **Third-Party Libraries:**
   - [Organic Maps Project](https://organicmaps.app) / [DeliveryRouteNavigator-SDK](https://github.com/KnollFrank/DeliveryRouteNavigator-SDK) (Apache License 2.0)

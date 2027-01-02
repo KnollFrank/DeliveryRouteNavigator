@@ -27,12 +27,12 @@ import java.util.function.Consumer;
 import app.organicmaps.sdk.Map;
 import app.organicmaps.sdk.Router;
 import app.organicmaps.sdk.location.LatLon;
-import app.organicmaps.sdk.routing.RoadPathResult;
 import app.organicmaps.sdk.routing.RoutingController;
 import de.deliveryroutenavigator.DeliveryRouteNavigatorApplication;
 import de.deliveryroutenavigator.organicmaps.routing.db.RoadLegCacheRepository;
 import de.deliveryroutenavigator.organicmaps.routing.db.RouteEntity;
 import de.deliveryroutenavigator.organicmaps.routing.db.RouteRepository;
+import de.deliveryroutenavigator.settings.SettingsPreferences;
 
 public class RoutingStateViewModel extends AndroidViewModel {
 
@@ -46,11 +46,13 @@ public class RoutingStateViewModel extends AndroidViewModel {
 
     private final RouteRepository routeRepository;
     private final RoadLegCacheRepository roadLegCacheRepository;
+    private final SettingsPreferences settingsPreferences;
     private final ExecutorService distanceCalculationExecutor = Executors.newSingleThreadExecutor();
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
     private final MutableLiveData<Boolean> routeBuilding = new MutableLiveData<>(false);
     private final MutableLiveData<Double> routeDistanceKm = new MutableLiveData<>(null);
     private final MutableLiveData<List<List<LatLon>>> routeLegPolylines = new MutableLiveData<>(List.of());
+    private final MutableLiveData<RouteSchedule> routeSchedule = new MutableLiveData<>(null);
     private final MutableLiveData<RoadPathFailure> roadPathFailure = new MutableLiveData<>(null);
     private final MutableLiveData<Route> currentRoute = new MutableLiveData<>();
     private final MutableLiveData<RouteSortState> routeSortState = new MutableLiveData<>(RouteSortState.UNSORTED);
@@ -65,6 +67,8 @@ public class RoutingStateViewModel extends AndroidViewModel {
     private String activeRouteSortedSignature;
     @Nullable
     private List<LatLon> lastCalculatedCoordinates;
+    @Nullable
+    private List<Double> lastLegDurationsSeconds;
     private boolean lastCalculationSucceeded;
 
     private final RouteRepository.ActiveRouteStopDeliveryStatusListener externalStopStatusListener =
@@ -79,6 +83,7 @@ public class RoutingStateViewModel extends AndroidViewModel {
                 DeliveryRouteNavigatorApplication.getInstance(application);
         this.routeRepository = app.getRouteRepository();
         this.roadLegCacheRepository = app.getRoadLegCacheRepository();
+        this.settingsPreferences = SettingsPreferences.of(application);
         this.routeRepository.addStopDeliveryStatusListener(externalStopStatusListener);
         this.roadLegCacheRepository.addInvalidationListener(roadLegCacheInvalidationListener);
         this.routeRepository.loadActiveRoute(loadedRoute -> {
@@ -107,6 +112,7 @@ public class RoutingStateViewModel extends AndroidViewModel {
 
     private void handleRoadLegCacheInvalidated() {
         lastCalculatedCoordinates = null;
+        lastLegDurationsSeconds = null;
         lastCalculationSucceeded = false;
         recalculateRouteDistanceIfNeeded();
     }
@@ -121,7 +127,9 @@ public class RoutingStateViewModel extends AndroidViewModel {
             return;
         }
         routeEditedBeforeInitialLoad = true;
-        currentRoute.setValue(route.withStopDeliveryStatus(stopIndex, deliveryStatus));
+        final Route updatedRoute = route.withStopDeliveryStatus(stopIndex, deliveryStatus);
+        currentRoute.setValue(updatedRoute);
+        recomputeRouteSchedule(updatedRoute);
         clearActiveArrivalConfirmationIfMatches(stopIndex);
     }
 
@@ -150,6 +158,20 @@ public class RoutingStateViewModel extends AndroidViewModel {
         return routeLegPolylines;
     }
 
+    @NonNull
+    public LiveData<RouteSchedule> getRouteSchedule() {
+        return routeSchedule;
+    }
+
+    @Nullable
+    public RouteSchedule getCurrentRouteSchedule() {
+        return routeSchedule.getValue();
+    }
+
+    public int getDefaultStopServiceDurationSeconds() {
+        return settingsPreferences.getDefaultStopServiceDurationSeconds();
+    }
+
     public LiveData<RoadPathFailure> getRoadPathFailure() {
         return roadPathFailure;
     }
@@ -160,16 +182,48 @@ public class RoutingStateViewModel extends AndroidViewModel {
         }
     }
 
+    private void setRouteSchedule(@Nullable final RouteSchedule schedule) {
+        if (!Objects.equals(routeSchedule.getValue(), schedule)) {
+            routeSchedule.setValue(schedule);
+        }
+    }
+
+    public void refreshScheduleAndSettingsState() {
+        final Route route = currentRoute.getValue();
+        if (route == null) {
+            setRouteSchedule(null);
+            return;
+        }
+        updateRouteSortState(route);
+        recomputeRouteSchedule(route);
+    }
+
+    private void recomputeRouteSchedule(@Nullable final Route route) {
+        if (route == null || route.isEmpty()) {
+            setRouteSchedule(null);
+            return;
+        }
+        final List<Double> legDurations = route.size() < 2 ? List.of() : lastLegDurationsSeconds;
+        final RouteSchedule schedule = RouteScheduleCalculator.calculate(
+                route,
+                legDurations,
+                settingsPreferences.getDefaultStopServiceDurationSeconds(),
+                TimeWindowFormatter.currentSecondsOfDay());
+        setRouteSchedule(schedule);
+    }
+
     public void recalculateRouteDistanceIfNeeded() {
         final Route route = currentRoute.getValue();
         if (route == null || route.size() < 2) {
             distanceCalculationGeneration.incrementAndGet();
             lastCalculatedCoordinates = null;
+            lastLegDurationsSeconds = List.of();
             lastCalculationSucceeded = false;
             setRouteBuilding(false);
             setRouteDistanceKm(null);
             setRouteLegPolylines(List.of());
             roadPathFailure.setValue(null);
+            recomputeRouteSchedule(route);
             return;
         }
         if (!Map.isEngineCreated()) {
@@ -178,6 +232,9 @@ public class RoutingStateViewModel extends AndroidViewModel {
         final List<LatLon> coordinates = toCoordinates(route);
         if (coordinates.equals(lastCalculatedCoordinates)
                 && (lastCalculationSucceeded || Boolean.TRUE.equals(routeBuilding.getValue()))) {
+            if (lastCalculationSucceeded) {
+                recomputeRouteSchedule(route);
+            }
             return;
         }
         final RoutingController routingController = RoutingController.get();
@@ -188,15 +245,17 @@ public class RoutingStateViewModel extends AndroidViewModel {
         }
         final int generation = distanceCalculationGeneration.incrementAndGet();
         lastCalculatedCoordinates = coordinates;
+        lastLegDurationsSeconds = null;
         lastCalculationSucceeded = false;
         setRouteBuilding(true);
         setRouteDistanceKm(null);
         setRouteLegPolylines(List.of());
+        setRouteSchedule(null);
         roadPathFailure.setValue(null);
 
         final BooleanSupplier isCanceled = () -> generation != distanceCalculationGeneration.get();
         distanceCalculationExecutor.execute(() -> {
-            final RoadPathResult result =
+            final RoadPathCalculator.CalculatedRoadPath result =
                     calculateRoadPathSafely(coordinates, roadLegCacheRepository, isCanceled);
             mainHandler.post(() -> {
                 if (generation != distanceCalculationGeneration.get()) {
@@ -204,19 +263,23 @@ public class RoutingStateViewModel extends AndroidViewModel {
                 }
                 setRouteBuilding(false);
                 if (result != null
-                        && result.isComplete
-                        && Double.isFinite(result.totalDistanceMeters)
-                        && result.totalDistanceMeters >= 0.0) {
+                        && result.isComplete()
+                        && Double.isFinite(result.totalDistanceMeters())
+                        && result.totalDistanceMeters() >= 0.0) {
                     lastCalculationSucceeded = true;
-                    setRouteDistanceKm(result.totalDistanceMeters / METERS_PER_KILOMETER);
-                    setRouteLegPolylines(result.legPolylines);
+                    lastLegDurationsSeconds = result.legDurationsSeconds();
+                    setRouteDistanceKm(result.totalDistanceMeters() / METERS_PER_KILOMETER);
+                    setRouteLegPolylines(result.legPolylines());
                     roadPathFailure.setValue(null);
+                    recomputeRouteSchedule(currentRoute.getValue());
                 } else {
                     lastCalculationSucceeded = false;
+                    lastLegDurationsSeconds = null;
                     setRouteDistanceKm(null);
                     setRouteLegPolylines(List.of());
+                    setRouteSchedule(null);
                     final List<List<LatLon>> partialLegs =
-                            result != null ? result.legPolylines : List.of();
+                            result != null ? result.legPolylines() : List.of();
                     roadPathFailure.setValue(new RoadPathFailure(generation, route, partialLegs));
                 }
             });
@@ -234,11 +297,12 @@ public class RoutingStateViewModel extends AndroidViewModel {
     }
 
     @Nullable
-    private static RoadPathResult calculateRoadPathSafely(@NonNull final List<LatLon> coordinates,
-                                                          @NonNull final RoadLegCacheRepository cacheRepository,
-                                                          @NonNull final BooleanSupplier isCanceled) {
+    private static RoadPathCalculator.CalculatedRoadPath calculateRoadPathSafely(
+            @NonNull final List<LatLon> coordinates,
+            @NonNull final RoadLegCacheRepository cacheRepository,
+            @NonNull final BooleanSupplier isCanceled) {
         try {
-            return RoadPathCalculator.calculate(coordinates, cacheRepository, isCanceled);
+            return RoadPathCalculator.calculateDetailed(coordinates, cacheRepository, isCanceled);
         } catch (final RuntimeException e) {
             return null;
         }
@@ -278,7 +342,9 @@ public class RoutingStateViewModel extends AndroidViewModel {
             clearActiveArrivalConfirmation();
         } else {
             if (markAsSorted) {
-                activeRouteSortedSignature = RouteSortFingerprint.of(safeRoute);
+                activeRouteSortedSignature = RouteSortFingerprint.of(
+                        safeRoute,
+                        settingsPreferences.getDefaultStopServiceDurationSeconds());
             }
             final StopArrivalEvent currentArrival = activeArrivalConfirmation.getValue();
             if (currentArrival != null
@@ -376,15 +442,19 @@ public class RoutingStateViewModel extends AndroidViewModel {
         clearSingleStopNavigation();
         distanceCalculationGeneration.incrementAndGet();
         lastCalculatedCoordinates = null;
+        lastLegDurationsSeconds = null;
         lastCalculationSucceeded = false;
+        setRouteSchedule(null);
         currentRoute.setValue(route);
         updateRouteSortState(route);
         recalculateRouteDistanceIfNeeded();
     }
 
     private void updateRouteSortState(@NonNull final Route route) {
-        final RouteSortState nextState =
-                RouteSortFingerprint.evaluate(route, activeRouteSortedSignature);
+        final RouteSortState nextState = RouteSortFingerprint.evaluate(
+                route,
+                activeRouteSortedSignature,
+                settingsPreferences.getDefaultStopServiceDurationSeconds());
         if (routeSortState.getValue() != nextState) {
             routeSortState.setValue(nextState);
         }
@@ -463,6 +533,7 @@ public class RoutingStateViewModel extends AndroidViewModel {
         routeEditedBeforeInitialLoad = true;
         final Route updatedRoute = route.withStopDeliveryStatus(stopIndex, deliveryStatus);
         currentRoute.setValue(updatedRoute);
+        recomputeRouteSchedule(updatedRoute);
         routeRepository.updateActiveRouteStopDeliveryStatus(stopIndex, deliveryStatus);
         clearActiveArrivalConfirmationIfMatches(stopIndex);
     }
@@ -485,6 +556,72 @@ public class RoutingStateViewModel extends AndroidViewModel {
         currentRoute.setValue(updatedRoute);
         updateRouteSortState(updatedRoute);
         routeRepository.updateActiveRouteStopOrder(stopIndex, stopOrder);
+    }
+
+    public void updateStopTimeWindow(final int stopIndex,
+                                     @Nullable final Integer earliestArrivalMinuteOfDay,
+                                     @Nullable final Integer latestArrivalMinuteOfDay) {
+        final Route route = currentRoute.getValue();
+        if (route == null
+                || stopIndex < 0
+                || stopIndex >= route.stops().size()
+                || route.isStartIndex(stopIndex)
+                || route.isEndIndex(stopIndex)) {
+            return;
+        }
+        final Stop currentStop = route.stops().get(stopIndex);
+        if (Objects.equals(currentStop.earliestArrivalMinuteOfDay(), earliestArrivalMinuteOfDay)
+                && Objects.equals(currentStop.latestArrivalMinuteOfDay(), latestArrivalMinuteOfDay)) {
+            return;
+        }
+        routeEditedBeforeInitialLoad = true;
+        final Route updatedRoute =
+                route.withStopTimeWindow(stopIndex, earliestArrivalMinuteOfDay, latestArrivalMinuteOfDay);
+        currentRoute.setValue(updatedRoute);
+        updateRouteSortState(updatedRoute);
+        recomputeRouteSchedule(updatedRoute);
+        routeRepository.updateActiveRouteStopTimeWindow(
+                stopIndex, earliestArrivalMinuteOfDay, latestArrivalMinuteOfDay);
+    }
+
+    public void updateStopServiceDuration(final int stopIndex,
+                                          @Nullable final Integer serviceDurationSeconds) {
+        final Route route = currentRoute.getValue();
+        if (route == null
+                || stopIndex < 0
+                || stopIndex >= route.stops().size()
+                || route.isStartIndex(stopIndex)
+                || route.isEndIndex(stopIndex)) {
+            return;
+        }
+        final Stop currentStop = route.stops().get(stopIndex);
+        if (Objects.equals(currentStop.serviceDurationSeconds(), serviceDurationSeconds)) {
+            return;
+        }
+        routeEditedBeforeInitialLoad = true;
+        final Route updatedRoute = route.withStopServiceDurationSeconds(stopIndex, serviceDurationSeconds);
+        currentRoute.setValue(updatedRoute);
+        updateRouteSortState(updatedRoute);
+        recomputeRouteSchedule(updatedRoute);
+        routeRepository.updateActiveRouteStopServiceDuration(stopIndex, serviceDurationSeconds);
+    }
+
+    public void updatePlannedStartMinuteOfDay(@Nullable final Integer plannedStartMinuteOfDay) {
+        final Route route = currentRoute.getValue();
+        if (route == null) {
+            return;
+        }
+        if (Objects.equals(route.plannedStartMinuteOfDay(), plannedStartMinuteOfDay)) {
+            return;
+        }
+        routeEditedBeforeInitialLoad = true;
+        final Route updatedRoute = route.withPlannedStartMinuteOfDay(plannedStartMinuteOfDay);
+        currentRoute.setValue(updatedRoute);
+        updateRouteSortState(updatedRoute);
+        recomputeRouteSchedule(updatedRoute);
+        routeRepository.updateActiveRoutePlannedStartMinuteOfDay(
+                plannedStartMinuteOfDay,
+                RouteNameFormatter.defaultRouteName(System.currentTimeMillis()));
     }
 
     @NonNull

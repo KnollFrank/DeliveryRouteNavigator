@@ -4,6 +4,7 @@ import android.content.Context;
 import android.content.res.ColorStateList;
 import android.graphics.Color;
 import android.graphics.Typeface;
+import android.text.format.DateFormat;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
@@ -32,9 +33,13 @@ import de.deliveryroutenavigator.common.PixelConverter;
 import de.deliveryroutenavigator.databinding.ItemStopDetailPageBinding;
 import de.deliveryroutenavigator.organicmaps.routing.DeliveryStatus;
 import de.deliveryroutenavigator.organicmaps.routing.Route;
+import de.deliveryroutenavigator.organicmaps.routing.RouteSchedule;
 import de.deliveryroutenavigator.organicmaps.routing.SingleStopNavigationSession;
 import de.deliveryroutenavigator.organicmaps.routing.Stop;
+import de.deliveryroutenavigator.organicmaps.routing.StopDurationDialogHelper;
 import de.deliveryroutenavigator.organicmaps.routing.StopOrder;
+import de.deliveryroutenavigator.organicmaps.routing.TimeWindowFormatter;
+import de.deliveryroutenavigator.settings.SettingsPreferences;
 
 class StopDetailPagerAdapter extends RecyclerView.Adapter<StopDetailPagerAdapter.StopDetailViewHolder> {
 
@@ -50,6 +55,18 @@ class StopDetailPagerAdapter extends RecyclerView.Adapter<StopDetailPagerAdapter
 
         void onStopOrderSelected(int stopIndex, @NonNull StopOrder stopOrder);
 
+        void onEditEarliestTimeClicked(int stopIndex);
+
+        void onEditLatestTimeClicked(int stopIndex);
+
+        void onClearEarliestTimeClicked(int stopIndex);
+
+        void onClearLatestTimeClicked(int stopIndex);
+
+        void onClearTimeWindowClicked(int stopIndex);
+
+        void onEditServiceDurationClicked(int stopIndex);
+
         void onRemoveStopClicked(int stopIndex);
 
         void onPageBound(int stopIndex);
@@ -63,8 +80,12 @@ class StopDetailPagerAdapter extends RecyclerView.Adapter<StopDetailPagerAdapter
     @Nullable
     private Route route;
     @Nullable
+    private RouteSchedule routeSchedule;
+    @Nullable
     private SingleStopNavigationSession singleStopNavigationSession;
     private boolean externalNavigationSelected;
+    private int defaultStopServiceDurationSeconds =
+            SettingsPreferences.DEFAULT_STOP_SERVICE_DURATION_SECONDS;
 
     StopDetailPagerAdapter(@NonNull final StopDetailListener listener) {
         this.listener = Objects.requireNonNull(listener, "listener");
@@ -72,12 +93,16 @@ class StopDetailPagerAdapter extends RecyclerView.Adapter<StopDetailPagerAdapter
 
     void updateState(
             @Nullable final Route updatedRoute,
+            @Nullable final RouteSchedule updatedSchedule,
             @Nullable final SingleStopNavigationSession updatedSession,
-            final boolean updatedExternalNavigationSelected) {
+            final boolean updatedExternalNavigationSelected,
+            final int updatedDefaultStopServiceDurationSeconds) {
         final int previousCount = getItemCount();
         this.route = updatedRoute;
+        this.routeSchedule = updatedSchedule;
         this.singleStopNavigationSession = updatedSession;
         this.externalNavigationSelected = updatedExternalNavigationSelected;
+        this.defaultStopServiceDurationSeconds = Math.max(0, updatedDefaultStopServiceDurationSeconds);
         final int newCount = getItemCount();
         if (previousCount == newCount && newCount > 0) {
             notifyItemRangeChanged(0, newCount, PAYLOAD_STATE_UPDATE);
@@ -181,6 +206,46 @@ class StopDetailPagerAdapter extends RecyclerView.Adapter<StopDetailPagerAdapter
                     listener.onStopOrderSelected(stopIndex, StopOrder.LAST);
                 }
             });
+            binding.btnTimeWindowEarliest.setOnClickListener(_view -> {
+                final int stopIndex = getBindingAdapterPosition();
+                if (stopIndex != RecyclerView.NO_POSITION) {
+                    listener.onEditEarliestTimeClicked(stopIndex);
+                }
+            });
+            binding.btnTimeWindowEarliest.setOnLongClickListener(_view -> {
+                final int stopIndex = getBindingAdapterPosition();
+                if (stopIndex != RecyclerView.NO_POSITION) {
+                    listener.onClearEarliestTimeClicked(stopIndex);
+                    return true;
+                }
+                return false;
+            });
+            binding.btnTimeWindowLatest.setOnClickListener(_view -> {
+                final int stopIndex = getBindingAdapterPosition();
+                if (stopIndex != RecyclerView.NO_POSITION) {
+                    listener.onEditLatestTimeClicked(stopIndex);
+                }
+            });
+            binding.btnTimeWindowLatest.setOnLongClickListener(_view -> {
+                final int stopIndex = getBindingAdapterPosition();
+                if (stopIndex != RecyclerView.NO_POSITION) {
+                    listener.onClearLatestTimeClicked(stopIndex);
+                    return true;
+                }
+                return false;
+            });
+            binding.btnClearTimeWindow.setOnClickListener(_view -> {
+                final int stopIndex = getBindingAdapterPosition();
+                if (stopIndex != RecyclerView.NO_POSITION) {
+                    listener.onClearTimeWindowClicked(stopIndex);
+                }
+            });
+            binding.layoutServiceDuration.setOnClickListener(_view -> {
+                final int stopIndex = getBindingAdapterPosition();
+                if (stopIndex != RecyclerView.NO_POSITION) {
+                    listener.onEditServiceDurationClicked(stopIndex);
+                }
+            });
             binding.btnDelivered.setOnClickListener(_view -> {
                 final int stopIndex = getBindingAdapterPosition();
                 if (stopIndex != RecyclerView.NO_POSITION) {
@@ -212,6 +277,7 @@ class StopDetailPagerAdapter extends RecyclerView.Adapter<StopDetailPagerAdapter
             bindAddress(stop.mapObject());
             bindNavigationActions(currentRoute, stop, stopIndex);
             bindStopOrder(currentRoute, stop, stopIndex);
+            bindSchedule(currentRoute, stop, stopIndex);
             bindDeliveryStatus(stop.deliveryStatus());
             bindRemoveButton(currentRoute, stopIndex);
         }
@@ -311,6 +377,109 @@ class StopDetailPagerAdapter extends RecyclerView.Adapter<StopDetailPagerAdapter
             styleOrderSegment(binding.btnOrderFirst, stopOrder == StopOrder.FIRST);
             styleOrderSegment(binding.btnOrderAuto, stopOrder == StopOrder.AUTO);
             styleOrderSegment(binding.btnOrderLast, stopOrder == StopOrder.LAST);
+        }
+
+        private void bindSchedule(
+                @NonNull final Route currentRoute,
+                @NonNull final Stop stop,
+                final int stopIndex) {
+            if (currentRoute.isStartIndex(stopIndex) || currentRoute.isEndIndex(stopIndex)) {
+                binding.cardSchedule.setVisibility(View.GONE);
+                return;
+            }
+            binding.cardSchedule.setVisibility(View.VISIBLE);
+
+            final Context context = binding.getRoot().getContext();
+            final boolean is24Hour = DateFormat.is24HourFormat(context);
+
+            final String earliestValue =
+                    stop.earliestArrivalMinuteOfDay() != null
+                            ? TimeWindowFormatter.formatMinuteOfDay(
+                                    stop.earliestArrivalMinuteOfDay(), is24Hour)
+                            : context.getString(R.string.stop_detail_time_window_not_set);
+            final String latestValue =
+                    stop.latestArrivalMinuteOfDay() != null
+                            ? TimeWindowFormatter.formatMinuteOfDay(
+                                    stop.latestArrivalMinuteOfDay(), is24Hour)
+                            : context.getString(R.string.stop_detail_time_window_not_set);
+
+            binding.btnTimeWindowEarliest.setText(
+                    context.getString(R.string.stop_detail_time_window_earliest) + ": " + earliestValue);
+            binding.btnTimeWindowLatest.setText(
+                    context.getString(R.string.stop_detail_time_window_latest) + ": " + latestValue);
+            binding.btnClearTimeWindow.setVisibility(stop.hasTimeWindow() ? View.VISIBLE : View.GONE);
+
+            final Integer customDuration = stop.serviceDurationSeconds();
+            if (customDuration != null) {
+                binding.tvServiceDurationValue.setText(
+                        StopDurationDialogHelper.formatDuration(context, customDuration));
+            } else {
+                binding.tvServiceDurationValue.setText(
+                        context.getString(
+                                R.string.stop_detail_service_duration_default,
+                                StopDurationDialogHelper.formatDuration(
+                                        context, defaultStopServiceDurationSeconds)));
+            }
+
+            final RouteSchedule.StopSchedule stopSchedule =
+                    routeSchedule != null ? routeSchedule.stopSchedule(stopIndex) : null;
+            if (stopSchedule == null) {
+                binding.layoutStopEta.setVisibility(View.GONE);
+                return;
+            }
+            binding.layoutStopEta.setVisibility(View.VISIBLE);
+            final String formattedArrival =
+                    TimeWindowFormatter.formatArrivalSeconds(
+                            stopSchedule.arrivalSeconds(),
+                            stop.latestArrivalMinuteOfDay(),
+                            is24Hour);
+            if (stopSchedule.hasActiveTimeWindowWarning()) {
+                final int errorColor =
+                        ContextCompat.getColor(context, R.color.time_window_missed_text);
+                binding.ivStopEtaIcon.setImageResource(R.drawable.ic_warning);
+                ImageViewCompat.setImageTintList(
+                        binding.ivStopEtaIcon, ColorStateList.valueOf(errorColor));
+                binding.tvStopEta.setText(
+                        context.getString(R.string.stop_detail_eta_missed, formattedArrival));
+                binding.tvStopEta.setTextColor(errorColor);
+                binding.tvStopEta.setTypeface(Typeface.DEFAULT_BOLD);
+            } else if (stopSchedule.hasWaitingTime()) {
+                final int waitColor =
+                        ContextCompat.getColor(context, R.color.time_window_waiting_text);
+                final String waitFormatted =
+                        TimeWindowFormatter.formatCompactDuration(
+                                stopSchedule.waitingSeconds(),
+                                context.getString(R.string.time_unit_hour),
+                                context.getString(R.string.time_unit_minute));
+                binding.ivStopEtaIcon.setImageResource(R.drawable.ic_schedule);
+                ImageViewCompat.setImageTintList(
+                        binding.ivStopEtaIcon, ColorStateList.valueOf(waitColor));
+                binding.tvStopEta.setText(
+                        context.getString(
+                                R.string.stop_detail_eta_waiting, formattedArrival, waitFormatted));
+                binding.tvStopEta.setTextColor(waitColor);
+                binding.tvStopEta.setTypeface(Typeface.DEFAULT);
+            } else {
+                final int normalColor =
+                        MaterialColors.getColor(
+                                binding.tvStopEta,
+                                android.R.attr.textColorPrimary,
+                                ContextCompat.getColor(context, R.color.black));
+                final int iconColor =
+                        stopSchedule.timeWindowStatus() == RouteSchedule.TimeWindowStatus.ON_TIME
+                                ? ContextCompat.getColor(context, R.color.time_window_on_time_text)
+                                : MaterialColors.getColor(
+                                        binding.tvStopEta,
+                                        android.R.attr.textColorSecondary,
+                                        ContextCompat.getColor(context, R.color.black));
+                binding.ivStopEtaIcon.setImageResource(R.drawable.ic_schedule);
+                ImageViewCompat.setImageTintList(
+                        binding.ivStopEtaIcon, ColorStateList.valueOf(iconColor));
+                binding.tvStopEta.setText(
+                        context.getString(R.string.stop_detail_eta_arrival, formattedArrival));
+                binding.tvStopEta.setTextColor(normalColor);
+                binding.tvStopEta.setTypeface(Typeface.DEFAULT);
+            }
         }
 
         private void styleOrderSegment(

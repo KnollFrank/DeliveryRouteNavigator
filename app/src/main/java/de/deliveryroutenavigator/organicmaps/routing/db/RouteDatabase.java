@@ -20,7 +20,7 @@ import java.util.Objects;
                 RoadLegCacheMetaEntity.class,
                 AddressHistoryEntity.class
         },
-        version = 6,
+        version = 7,
         exportSchema = true)
 @TypeConverters(RouteConverters.class)
 public abstract class RouteDatabase extends RoomDatabase {
@@ -113,6 +113,16 @@ public abstract class RouteDatabase extends RoomDatabase {
         }
     };
 
+    static final Migration MIGRATION_6_7 = new Migration(6, 7) {
+        @Override
+        public void migrate(@NonNull final SupportSQLiteDatabase db) {
+            db.execSQL("ALTER TABLE routes ADD COLUMN planned_start_minute_of_day INTEGER");
+            db.execSQL("ALTER TABLE route_stops ADD COLUMN earliest_arrival_minute_of_day INTEGER");
+            db.execSQL("ALTER TABLE route_stops ADD COLUMN latest_arrival_minute_of_day INTEGER");
+            db.execSQL("ALTER TABLE route_stops ADD COLUMN service_duration_seconds INTEGER");
+        }
+    };
+
     @NonNull
     public abstract RouteDao routeDao();
 
@@ -130,7 +140,13 @@ public abstract class RouteDatabase extends RoomDatabase {
                         context.getApplicationContext(),
                         RouteDatabase.class,
                         DATABASE_NAME)
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)
+                .addMigrations(
+                        MIGRATION_1_2,
+                        MIGRATION_2_3,
+                        MIGRATION_3_4,
+                        MIGRATION_4_5,
+                        MIGRATION_5_6,
+                        MIGRATION_6_7)
                 .build();
     }
 }

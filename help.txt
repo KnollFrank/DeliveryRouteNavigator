@@ -62,30 +62,6 @@ Tests & Verifikation:
 - Unit-Tests für `RouteEntityMapper`, `RouteConverters`, `AddressHistoryRepository` (Vorbelegung der gemerkten Notiz), `NavigationOverlayData` und Route-Kopie.
 - `./gradlew testDebugUnitTest` und `./gradlew assembleDebug` müssen grün durchlaufen.
 
-
-================================================================================
-FK-TODO 2: Zeitfenster (Time Windows), Stopp-Dauer, Startzeit & ETA pro Stopp
-================================================================================
-Ziel:
-Die Routenoptimierung und -anzeige soll Zeitfenster, Auslade-/Stoppdauer und geschätzte Ankunftszeiten (ETA) unterstützen – vollständig offline auf Basis der bereits vorhandenen Straßendaten:
-1. Pro Stopp optionales Zeitfenster: „Frühestens ab“ (`earliestArrivalMinuteOfDay`, nullable) und/oder „Spätestens bis“ (`latestArrivalMinuteOfDay`, nullable), sowie optionale individuelle Stopp-Dauer (`serviceDurationSeconds`, nullable -> fällt sonst auf Routen-/App-Default zurück, z. B. 120 s).
-2. Pro Route optionale geplante Startzeit (`plannedStartEpochMs` oder Minute-of-Day, Default: „Jetzt“ beim Optimieren/Anzeigen) sowie Standard-Stoppdauer in den Einstellungen (`SettingsPreferences`).
-3. Berechnung & Anzeige der geschätzten Ankunftszeit (ETA) an jedem Stopp, der Fahrzeit zum nächsten Stopp sowie der gesamten voraussichtlichen Endzeit der Route.
-4. Optimierung mit `jsprit` unter Berücksichtigung von Zeitfenstern und Servicezeiten.
-
-Routing & Optimierung:
-- Wichtig: `RoadLegCacheEntity` speichert bereits `duration_seconds`! Prüfen und sicherstellen, dass `RoadLegBatchRouter` / `RoadPathCalculator` / `RoadLegCacheRepository` `duration_seconds` zuverlässig liefern und cachen.
-- `RouteOptimizer`: Neben der Distanzmatrix auch eine Zeitmatrix (`duration_seconds`) an `FastVehicleRoutingTransportCostsMatrix` übergeben (`addTransportTime` + `addTransportDistance`), `Service.Builder.addTimeWindow(...)` und `.setServiceTime(...)` setzen.
-- Umgang mit nicht einhaltbaren Zeitfenstern (kritischer Randfall!): Unassigned Jobs aus jsprit dürfen NICHT stillschweigend aus der Route verschwinden! Sie müssen in der Route bleiben (bestmöglich einsortiert oder am Ende) und klar als „Zeitfenster verfehlt / Warnung“ markiert werden.
-- `RouteSortFingerprint` so erweitern, dass Änderungen an Zeitfenstern, Startzeit oder Stopp-Dauer eine veraltete Sortierung erkennen.
-
-Datenmodell, UI & Tests:
-- Erweiterung von `Stop`, `RouteStopEntity`, `RouteEntity` + Room-`Migration` in `RouteDatabase`.
-- UI: Zeitfenster-Picker (MaterialTimePicker) + Stopp-Dauer in `StopDetailPagerAdapter`; Startzeit & Gesamt-ETA/Dauer im Header von `StopOverviewFragment`; ETA pro Stopp in `StopsAdapter` inkl. Warn-Hervorhebung bei verpasstem Zeitfenster; Default-Stoppdauer in `SettingsActivity`.
-- Strings in EN (`values/strings.xml`) und DE (`values-de/strings.xml`).
-- Umfangreiche Unit-Tests in `RouteOptimizerTest`, `RouteOptimizerCacheTest`, `RouteSortFingerprintTest` (inkl. verpasster Zeitfenster, gemischter `FIRST`/`LAST`-Pins mit Zeitfenstern, Startzeit-Berechnung) sowie `./gradlew testDebugUnitTest` + `./gradlew assembleDebug`.
-
-
 ================================================================================
 FK-TODO 3: Massenimport von Adressen (CSV / Excel + Copy & Paste mehrerer Zeilen)
 ================================================================================

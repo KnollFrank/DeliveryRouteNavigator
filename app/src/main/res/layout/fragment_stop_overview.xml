@@ -114,6 +114,47 @@
                     app:icon="@drawable/ic_sort"
                     app:iconGravity="textStart" />
 
+                <LinearLayout
+                    android:id="@+id/layout_planned_start_time"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:gravity="center"
+                    android:orientation="horizontal">
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btn_planned_start_time"
+                        style="@style/Widget.Material3.Button.OutlinedButton"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:insetTop="0dp"
+                        android:insetBottom="0dp"
+                        android:minHeight="38dp"
+                        android:paddingHorizontal="12dp"
+                        android:text="@string/route_start_time_now"
+                        android:textSize="13sp"
+                        app:icon="@drawable/ic_schedule"
+                        app:iconGravity="textStart"
+                        app:iconSize="16dp" />
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btn_reset_planned_start_time"
+                        style="@style/Widget.Material3.Button.TextButton"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="4dp"
+                        android:contentDescription="@string/route_start_time_reset_content_description"
+                        android:insetTop="0dp"
+                        android:insetBottom="0dp"
+                        android:minWidth="0dp"
+                        android:minHeight="38dp"
+                        android:paddingHorizontal="10dp"
+                        android:text="@string/route_start_time_reset_now"
+                        android:textSize="13sp"
+                        android:visibility="gone"
+                        tools:visibility="visible" />
+                </LinearLayout>
+
                 <TextView
                     android:id="@+id/tv_route_length"
                     android:layout_width="match_parent"
@@ -123,8 +164,36 @@
                     android:textAppearance="?attr/textAppearanceBodyMedium"
                     android:textColor="?android:attr/textColorSecondary"
                     android:visibility="gone"
-                    tools:text="Routenlänge: 12,4 km"
+                    tools:text="12,4 km · 1 h 15 min · Ende 09:45"
                     tools:visibility="visible" />
+
+                <LinearLayout
+                    android:id="@+id/layout_missed_time_windows_warning"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="4dp"
+                    android:gravity="center"
+                    android:orientation="horizontal"
+                    android:visibility="gone"
+                    tools:visibility="visible">
+
+                    <ImageView
+                        android:layout_width="16dp"
+                        android:layout_height="16dp"
+                        android:layout_marginEnd="6dp"
+                        android:importantForAccessibility="no"
+                        app:srcCompat="@drawable/ic_warning"
+                        app:tint="@color/time_window_missed_text" />
+
+                    <TextView
+                        android:id="@+id/tv_missed_time_windows_warning"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:textAppearance="?attr/textAppearanceBodySmall"
+                        android:textColor="@color/time_window_missed_text"
+                        android:textStyle="bold"
+                        tools:text="1 Zeitfenster verpasst" />
+                </LinearLayout>
             </LinearLayout>
 
             <androidx.recyclerview.widget.RecyclerView

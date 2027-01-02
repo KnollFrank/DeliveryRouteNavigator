@@ -80,7 +80,7 @@ public class RouteRepository {
         dbExecutor.execute(() -> {
             final RouteDao.ActiveRouteSnapshot snapshot = routeDao.getActiveRouteSnapshot();
             final LoadedRoute loaded = new LoadedRoute(
-                    RouteEntityMapper.toRoute(snapshot.stops()),
+                    RouteEntityMapper.toRoute(snapshot.stops(), snapshot.plannedStartMinuteOfDay()),
                     snapshot.sortedSignature());
             mainHandler.post(() -> onLoaded.accept(loaded));
         });
@@ -90,8 +90,9 @@ public class RouteRepository {
         Objects.requireNonNull(route, "route");
         Objects.requireNonNull(defaultName, "defaultName");
         final List<RouteStopEntity> entities = RouteEntityMapper.toEntities(route, 0L);
+        final Integer plannedStart = route.plannedStartMinuteOfDay();
         final long nowMillis = System.currentTimeMillis();
-        dbExecutor.execute(() -> routeDao.saveActiveRoute(entities, defaultName, nowMillis));
+        dbExecutor.execute(() -> routeDao.saveActiveRoute(entities, defaultName, plannedStart, nowMillis));
     }
 
     public void saveSortedActiveRoute(@NonNull final Route route,
@@ -100,8 +101,10 @@ public class RouteRepository {
         Objects.requireNonNull(route, "route");
         Objects.requireNonNull(defaultName, "defaultName");
         final List<RouteStopEntity> entities = RouteEntityMapper.toEntities(route, 0L);
+        final Integer plannedStart = route.plannedStartMinuteOfDay();
         final long nowMillis = System.currentTimeMillis();
-        dbExecutor.execute(() -> routeDao.saveSortedActiveRoute(entities, defaultName, sortedSignature, nowMillis));
+        dbExecutor.execute(() -> routeDao.saveSortedActiveRoute(
+                entities, defaultName, sortedSignature, plannedStart, nowMillis));
     }
 
     public void addStopDeliveryStatusListener(
@@ -135,6 +138,29 @@ public class RouteRepository {
         dbExecutor.execute(() -> routeDao.updateActiveRouteStopOrder(stopIndex, stopOrder, nowMillis));
     }
 
+    public void updateActiveRouteStopTimeWindow(final int stopIndex,
+                                                @Nullable final Integer earliestMinuteOfDay,
+                                                @Nullable final Integer latestMinuteOfDay) {
+        final long nowMillis = System.currentTimeMillis();
+        dbExecutor.execute(() -> routeDao.updateActiveRouteStopTimeWindow(
+                stopIndex, earliestMinuteOfDay, latestMinuteOfDay, nowMillis));
+    }
+
+    public void updateActiveRouteStopServiceDuration(final int stopIndex,
+                                                     @Nullable final Integer serviceDurationSeconds) {
+        final long nowMillis = System.currentTimeMillis();
+        dbExecutor.execute(() -> routeDao.updateActiveRouteStopServiceDuration(
+                stopIndex, serviceDurationSeconds, nowMillis));
+    }
+
+    public void updateActiveRoutePlannedStartMinuteOfDay(@Nullable final Integer plannedStartMinuteOfDay,
+                                                         @NonNull final String defaultName) {
+        Objects.requireNonNull(defaultName, "defaultName");
+        final long nowMillis = System.currentTimeMillis();
+        dbExecutor.execute(() -> routeDao.updateActiveRoutePlannedStartMinuteOfDay(
+                plannedStartMinuteOfDay, defaultName, nowMillis));
+    }
+
     public void createRoute(@NonNull final String name, @NonNull final Consumer<LoadedRoute> onCreated) {
         Objects.requireNonNull(name, "name");
         Objects.requireNonNull(onCreated, "onCreated");
@@ -152,7 +178,7 @@ public class RouteRepository {
             final RouteDao.ActiveRouteSnapshot snapshot =
                     routeDao.switchActiveRouteSnapshot(routeId, nowMillis);
             final LoadedRoute loaded = new LoadedRoute(
-                    RouteEntityMapper.toRoute(snapshot.stops()),
+                    RouteEntityMapper.toRoute(snapshot.stops(), snapshot.plannedStartMinuteOfDay()),
                     snapshot.sortedSignature());
             mainHandler.post(() -> onSwitched.accept(loaded));
         });
@@ -179,7 +205,7 @@ public class RouteRepository {
                             ? routeDao.getRouteSnapshot(newRouteId)
                             : routeDao.getActiveRouteSnapshot();
             final LoadedRoute loaded = new LoadedRoute(
-                    RouteEntityMapper.toRoute(snapshot.stops()),
+                    RouteEntityMapper.toRoute(snapshot.stops(), snapshot.plannedStartMinuteOfDay()),
                     snapshot.sortedSignature());
             mainHandler.post(() -> onDuplicated.accept(loaded));
         });
@@ -192,7 +218,8 @@ public class RouteRepository {
         dbExecutor.execute(() -> {
             final RouteDao.DeleteRouteOutcome outcome =
                     routeDao.deleteRouteAndEnsureActive(routeId, nowMillis);
-            final Route activeRoute = RouteEntityMapper.toRoute(outcome.activeStops());
+            final Route activeRoute = RouteEntityMapper.toRoute(
+                    outcome.activeStops(), outcome.activePlannedStartMinuteOfDay());
             mainHandler.post(() -> onDeleted.accept(
                     new DeleteRouteResult(
                             outcome.activeRouteChanged(),

@@ -7,6 +7,7 @@ import android.location.Location;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.text.format.DateFormat;
 import android.util.TypedValue;
 import android.view.LayoutInflater;
 import android.view.View;
@@ -21,6 +22,9 @@ import androidx.fragment.app.FragmentResultListener;
 import androidx.recyclerview.widget.ItemTouchHelper;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
+
+import com.google.android.material.timepicker.MaterialTimePicker;
+import com.google.android.material.timepicker.TimeFormat;
 
 import java.util.List;
 import java.util.Locale;
@@ -50,10 +54,12 @@ import de.deliveryroutenavigator.organicmaps.routing.RouteMapDownloadHost;
 import de.deliveryroutenavigator.organicmaps.routing.RouteMissingMapsResolver;
 import de.deliveryroutenavigator.organicmaps.routing.RouteNameFormatter;
 import de.deliveryroutenavigator.organicmaps.routing.RouteOptimizer;
+import de.deliveryroutenavigator.organicmaps.routing.RouteSchedule;
 import de.deliveryroutenavigator.organicmaps.routing.RouteSortState;
 import de.deliveryroutenavigator.organicmaps.routing.RoutingStateViewModel;
 import de.deliveryroutenavigator.organicmaps.routing.SingleStopNavigationSession;
 import de.deliveryroutenavigator.organicmaps.routing.Stop;
+import de.deliveryroutenavigator.organicmaps.routing.TimeWindowFormatter;
 import de.deliveryroutenavigator.organicmaps.routing.ZoomHelper;
 import de.deliveryroutenavigator.organicmaps.routing.db.RoadLegCacheRepository;
 import de.deliveryroutenavigator.organicmaps.routing.management.RouteManagementHost;
@@ -64,6 +70,7 @@ public class StopOverviewFragment extends Fragment implements BottomSheetScrolla
     private static final String REQUEST_KEY_SEARCH_START = "request_key_search_start";
     private static final String REQUEST_KEY_SEARCH_STOP = "request_key_search_stop";
     private static final String REQUEST_KEY_SEARCH_END = "request_key_search_end";
+    private static final String TAG_PICKER_PLANNED_START = "picker_planned_start_time";
     private static final long CURRENT_LOCATION_ANCHOR_TIMEOUT_MS = 2000L;
 
     private final ExecutorService optimizationExecutor = Executors.newSingleThreadExecutor();
@@ -88,6 +95,9 @@ public class StopOverviewFragment extends Fragment implements BottomSheetScrolla
     private boolean routeBuilding;
     @Nullable
     private Double routeDistanceKm;
+    @Nullable
+    private RouteSchedule routeSchedule;
+    private boolean pendingPostSortMissedWarningCheck;
     private boolean isOptimizing;
     private boolean routeOptimizationPhaseStarted;
     private int optimizationGeneration;
@@ -194,6 +204,7 @@ public class StopOverviewFragment extends Fragment implements BottomSheetScrolla
                                 route = currentRoute;
                                 stopsAdapter.setRoute(currentRoute);
                                 updateNavigationActionsVisibility(currentRoute);
+                                updatePlannedStartTimeUi();
                                 updateActionButtonsState();
                                 updateRouteLength();
                             }
@@ -214,6 +225,12 @@ public class StopOverviewFragment extends Fragment implements BottomSheetScrolla
                     }
                 });
         binding.btnSortRoute.setOnClickListener(_view -> sortCurrentRoute());
+        binding.btnPlannedStartTime.setOnClickListener(_view -> openPlannedStartTimePicker(routingViewModel));
+        binding.btnResetPlannedStartTime.setOnClickListener(_view -> {
+            if (!isBusy()) {
+                routingViewModel.updatePlannedStartMinuteOfDay(null);
+            }
+        });
         defaultSortButtonBackgroundTint = binding.btnSortRoute.getBackgroundTintList();
         defaultSortButtonTextColors = binding.btnSortRoute.getTextColors();
         defaultSortButtonIconTint = binding.btnSortRoute.getIconTint();
@@ -249,6 +266,18 @@ public class StopOverviewFragment extends Fragment implements BottomSheetScrolla
                             routeDistanceKm = distanceKm;
                             updateRouteLength();
                         });
+        routingViewModel
+                .getRouteSchedule()
+                .observe(
+                        getViewLifecycleOwner(),
+                        schedule -> {
+                            routeSchedule = schedule;
+                            if (!isReordering() && stopsAdapter != null) {
+                                stopsAdapter.setRouteSchedule(schedule);
+                            }
+                            updateRouteLength();
+                            maybeShowPostSortMissedWindowWarning(schedule);
+                        });
         setFragmentResultListener(this::onStartLocationSelected, REQUEST_KEY_SEARCH_START);
         setFragmentResultListener(this::onDeliveryStopSelected, REQUEST_KEY_SEARCH_STOP);
         setFragmentResultListener(this::onEndLocationSelected, REQUEST_KEY_SEARCH_END);
@@ -257,6 +286,8 @@ public class StopOverviewFragment extends Fragment implements BottomSheetScrolla
     @Override
     public void onResume() {
         super.onResume();
+        RoutingStateViewModel.of(requireActivity()).refreshScheduleAndSettingsState();
+        updatePlannedStartTimeUi();
         updateActionButtonsState();
     }
 
@@ -267,6 +298,8 @@ public class StopOverviewFragment extends Fragment implements BottomSheetScrolla
         mainHandler.removeCallbacksAndMessages(null);
         dragStartDeliveryStops = null;
         singleStopNavigationSession = null;
+        routeSchedule = null;
+        pendingPostSortMissedWarningCheck = false;
         defaultSortButtonBackgroundTint = null;
         defaultSortButtonTextColors = null;
         defaultSortButtonIconTint = null;
@@ -381,7 +414,53 @@ public class StopOverviewFragment extends Fragment implements BottomSheetScrolla
         } else {
             binding.btnSortRoute.setText(R.string.sort_route);
         }
+        binding.btnPlannedStartTime.setEnabled(!isBusy());
+        binding.btnResetPlannedStartTime.setEnabled(!isBusy());
         applySortButtonStyle(needsResort && !isBusy());
+    }
+
+    private void updatePlannedStartTimeUi() {
+        if (binding == null) {
+            return;
+        }
+        final Integer plannedStartMinute = route.plannedStartMinuteOfDay();
+        if (plannedStartMinute != null) {
+            final boolean is24Hour = DateFormat.is24HourFormat(requireContext());
+            final String formatted = TimeWindowFormatter.formatMinuteOfDay(plannedStartMinute, is24Hour);
+            binding.btnPlannedStartTime.setText(getString(R.string.route_start_time_planned, formatted));
+            binding.btnResetPlannedStartTime.setVisibility(View.VISIBLE);
+        } else {
+            binding.btnPlannedStartTime.setText(R.string.route_start_time_now);
+            binding.btnResetPlannedStartTime.setVisibility(View.GONE);
+        }
+    }
+
+    private void openPlannedStartTimePicker(@NonNull final RoutingStateViewModel routingViewModel) {
+        if (isBusy()) {
+            return;
+        }
+        final Integer plannedStartMinute = route.plannedStartMinuteOfDay();
+        final int initialMinuteOfDay =
+                plannedStartMinute != null
+                        ? plannedStartMinute
+                        : TimeWindowFormatter.currentMinuteOfDay();
+        final int timeFormat =
+                DateFormat.is24HourFormat(requireContext())
+                        ? TimeFormat.CLOCK_24H
+                        : TimeFormat.CLOCK_12H;
+        final MaterialTimePicker picker =
+                new MaterialTimePicker.Builder()
+                        .setTimeFormat(timeFormat)
+                        .setHour(TimeWindowFormatter.hourOf(initialMinuteOfDay))
+                        .setMinute(TimeWindowFormatter.minuteOf(initialMinuteOfDay))
+                        .setTitleText(R.string.route_start_time_picker_title)
+                        .build();
+        picker.addOnPositiveButtonClickListener(_v -> {
+            final int pickedMinuteOfDay =
+                    TimeWindowFormatter.toMinuteOfDay(picker.getHour(), picker.getMinute());
+            routingViewModel.updatePlannedStartMinuteOfDay(pickedMinuteOfDay);
+        });
+        picker.show(getChildFragmentManager(), TAG_PICKER_PLANNED_START);
     }
 
     private void applySortButtonStyle(final boolean highlighted) {
@@ -414,19 +493,68 @@ public class StopOverviewFragment extends Fragment implements BottomSheetScrolla
         }
         if (route.size() < 2) {
             binding.tvRouteLength.setVisibility(View.GONE);
+            updateMissedTimeWindowsBanner(routeSchedule);
             return;
         }
         if (routeDistanceKm != null) {
-            binding.tvRouteLength.setText(
-                    getString(
-                            R.string.route_length_km,
-                            RouteDistanceFormatter.formatKilometers(routeDistanceKm, Locale.getDefault())));
+            final String kmFormatted =
+                    RouteDistanceFormatter.formatKilometers(routeDistanceKm, Locale.getDefault());
+            if (routeSchedule != null) {
+                final boolean is24Hour = DateFormat.is24HourFormat(requireContext());
+                final String totalDuration = TimeWindowFormatter.formatCompactDuration(
+                        routeSchedule.totalDurationSeconds(),
+                        getString(R.string.time_unit_hour),
+                        getString(R.string.time_unit_minute));
+                final String endTime = TimeWindowFormatter.formatTimeOfDaySeconds(
+                        routeSchedule.endTimeSeconds(), is24Hour);
+                binding.tvRouteLength.setText(
+                        getString(
+                                R.string.route_summary_distance_duration_eta,
+                                kmFormatted,
+                                totalDuration,
+                                endTime));
+            } else {
+                binding.tvRouteLength.setText(getString(R.string.route_length_km, kmFormatted));
+            }
             binding.tvRouteLength.setVisibility(View.VISIBLE);
         } else if (routeBuilding) {
             binding.tvRouteLength.setText(R.string.route_length_calculating);
             binding.tvRouteLength.setVisibility(View.VISIBLE);
         } else {
             binding.tvRouteLength.setVisibility(View.GONE);
+        }
+        updateMissedTimeWindowsBanner(routeSchedule);
+    }
+
+    private void updateMissedTimeWindowsBanner(@Nullable final RouteSchedule schedule) {
+        if (binding == null) {
+            return;
+        }
+        final int missedCount = schedule != null ? schedule.missedTimeWindowCount() : 0;
+        if (missedCount <= 0) {
+            binding.layoutMissedTimeWindowsWarning.setVisibility(View.GONE);
+            return;
+        }
+        binding.tvMissedTimeWindowsWarning.setText(
+                missedCount == 1
+                        ? getString(R.string.route_summary_missed_time_windows_one)
+                        : getString(R.string.route_summary_missed_time_windows_many, missedCount));
+        binding.layoutMissedTimeWindowsWarning.setVisibility(View.VISIBLE);
+    }
+
+    private void maybeShowPostSortMissedWindowWarning(@Nullable final RouteSchedule schedule) {
+        if (!pendingPostSortMissedWarningCheck
+                || schedule == null
+                || schedule.stopSchedules().size() != route.size()) {
+            return;
+        }
+        pendingPostSortMissedWarningCheck = false;
+        final int missedCount = schedule.missedTimeWindowCount();
+        if (missedCount > 0 && isAdded()) {
+            final String message = missedCount == 1
+                    ? getString(R.string.route_sort_missed_time_windows_warning_one)
+                    : getString(R.string.route_sort_missed_time_windows_warning_many, missedCount);
+            Toast.makeText(requireContext(), message, Toast.LENGTH_LONG).show();
         }
     }
 
@@ -601,12 +729,18 @@ public class StopOverviewFragment extends Fragment implements BottomSheetScrolla
                     }
                 };
 
+        final RouteOptimizer.OptimizationOptions optimizationOptions =
+                new RouteOptimizer.OptimizationOptions(
+                        SettingsPreferences.of(requireContext()).getDefaultStopServiceDurationSeconds(),
+                        TimeWindowFormatter.currentSecondsOfDay());
+
         optimizationExecutor.execute(() -> {
             final Route optimizedRoute =
                     optimizeRouteSafely(
                             routeToOptimize,
                             currentLocationAnchor,
                             legCacheRepository,
+                            optimizationOptions,
                             progressListener,
                             canceled::get);
             mainHandler.post(
@@ -684,6 +818,7 @@ public class StopOverviewFragment extends Fragment implements BottomSheetScrolla
     private static Route optimizeRouteSafely(@NonNull final Route routeToOptimize,
                                              @Nullable final Stop currentLocationAnchor,
                                              @NonNull final RoadLegCacheRepository legCacheRepository,
+                                             @NonNull final RouteOptimizer.OptimizationOptions optimizationOptions,
                                              @NonNull final RouteOptimizer.OptimizationProgressListener progressListener,
                                              @NonNull final BooleanSupplier isCanceled) {
         try {
@@ -692,6 +827,7 @@ public class StopOverviewFragment extends Fragment implements BottomSheetScrolla
                             routeToOptimize,
                             currentLocationAnchor,
                             legCacheRepository,
+                            optimizationOptions,
                             progressListener,
                             isCanceled)
                     .orElse(null);
@@ -716,7 +852,10 @@ public class StopOverviewFragment extends Fragment implements BottomSheetScrolla
             return;
         }
         if (optimizedRoute != null) {
+            pendingPostSortMissedWarningCheck = true;
             applyRoute(optimizedRoute, true, true);
+            maybeShowPostSortMissedWindowWarning(
+                    RoutingStateViewModel.of(requireActivity()).getCurrentRouteSchedule());
         } else {
             updateActionButtonsState();
             final boolean promptedMissingMaps =

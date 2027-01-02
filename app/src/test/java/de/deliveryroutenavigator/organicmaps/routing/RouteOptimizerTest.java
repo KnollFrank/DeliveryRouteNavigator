@@ -505,6 +505,135 @@ public class RouteOptimizerTest {
                 RouteOptimizer.reorderWithoutRoadDistance(outOfOrderLast).deliveryStops());
     }
 
+    @Test
+    public void optimizeRouteWithMatrix_timeWindowsForceFeasibleOrderOverShortestDistance() {
+        final Stop start = createStop("Start");
+        // Without time windows, Start(0) -> Near(100m, 10min) -> Far(500m, 50min) is shortest.
+        // With start at 08:00, Far has deadline 09:00 (must be visited first: arrive 08:50),
+        // while Near has window 09:00-11:00 (arrive 08:50 + 2min + 40min = 09:32, on time).
+        final Stop near = createStop("Near", DeliveryStatus.PENDING, StopOrder.AUTO, 9 * 60, 11 * 60, 120);
+        final Stop far = createStop("Far", DeliveryStatus.PENDING, StopOrder.AUTO, null, 9 * 60, 120);
+
+        final Route route = new Route(start, List.of(near, far), null, 8 * 60);
+        // Distances in meters: Start=0, Near=100, Far=500
+        // Durations in seconds: 6s per meter => Start->Near=600s (10m), Start->Far=3000s (50m), Far->Near=2400s (40m)
+        final double[][] distances = symmetricLineMatrix(new double[]{0.0, 100.0, 500.0});
+        final double[][] durations = scaleMatrix(distances, 6.0);
+
+        final Optional<Route> optimizedOpt = RouteOptimizer.optimizeRouteWithMatrix(
+                route,
+                distances,
+                durations,
+                new RouteOptimizer.OptimizationOptions(120, 8 * 3600),
+                p -> {
+                },
+                () -> false);
+
+        assertTrue(optimizedOpt.isPresent());
+        final Route optimized = optimizedOpt.orElseThrow();
+        assertEquals(List.of(far, near), optimized.deliveryStops());
+        assertEquals(Integer.valueOf(8 * 60), optimized.plannedStartMinuteOfDay());
+    }
+
+    @Test
+    public void optimizeRouteWithMatrix_twoPendingStopsWithoutStartOrEnd_respectsTimeWindows() {
+        // Even with only 2 pending stops and no start/end, time windows require road-duration optimization.
+        final Stop lateWindow = createStop("Late", DeliveryStatus.PENDING, StopOrder.AUTO, 10 * 60, 12 * 60, 120);
+        final Stop earlyWindow = createStop("Early", DeliveryStatus.PENDING, StopOrder.AUTO, 8 * 60, 9 * 60, 120);
+        final Route route = new Route(null, List.of(lateWindow, earlyWindow), null, 8 * 60);
+
+        assertTrue(RouteOptimizer.canOptimize(route));
+        assertTrue(RouteOptimizer.needsRoadDistanceOptimization(route));
+
+        final double[][] distances = symmetricLineMatrix(new double[]{0.0, 1000.0});
+        final double[][] durations = symmetricLineMatrix(new double[]{0.0, 600.0});
+
+        final Optional<Route> optimizedOpt = RouteOptimizer.optimizeRouteWithMatrix(
+                route,
+                distances,
+                durations,
+                new RouteOptimizer.OptimizationOptions(120, 8 * 3600),
+                p -> {
+                },
+                () -> false);
+
+        assertTrue(optimizedOpt.isPresent());
+        assertEquals(List.of(earlyWindow, lateWindow), optimizedOpt.orElseThrow().deliveryStops());
+    }
+
+    @Test
+    public void optimizeRouteWithMatrix_serviceDurationPushesTightDeadlineAndChangesOptimalOrder() {
+        final Stop start = createStop("Start");
+        // Start at 08:00.
+        // Travel Start->Near = 5 min (300 s), Near->Far = 10 min (600 s), Start->Far = 15 min (900 s).
+        // Near has a long 30-min service duration (1800 s) and no deadline.
+        // Far has a 08:20 deadline (1200 s from 08:00).
+        // Visiting Near first: arrive 08:05, service 30 min -> depart 08:35 -> arrive Far 08:45 (MISSED!).
+        // Visiting Far first: arrive 08:15 (ON TIME!), service 2 min -> depart 08:17 -> arrive Near 08:27 (ON TIME!).
+        final Stop nearLongService = createStop("NearLong", DeliveryStatus.PENDING, StopOrder.AUTO, null, null, 1800);
+        final Stop farDeadline = createStop("FarDeadline", DeliveryStatus.PENDING, StopOrder.AUTO, null, 8 * 60 + 20, 120);
+
+        final Route route = new Route(start, List.of(nearLongService, farDeadline), null, 8 * 60);
+        final double[][] distances = symmetricLineMatrix(new double[]{0.0, 500.0, 1500.0});
+        final double[][] durations = symmetricLineMatrix(new double[]{0.0, 300.0, 900.0});
+
+        final Optional<Route> optimizedOpt = RouteOptimizer.optimizeRouteWithMatrix(
+                route,
+                distances,
+                durations,
+                new RouteOptimizer.OptimizationOptions(120, 8 * 3600),
+                p -> {
+                },
+                () -> false);
+
+        assertTrue(optimizedOpt.isPresent());
+        assertEquals(List.of(farDeadline, nearLongService), optimizedOpt.orElseThrow().deliveryStops());
+    }
+
+    @Test
+    public void optimizeRouteWithMatrix_impossibleTimeWindows_neverDropsStopsAndRespectsStopOrderTiers() {
+        final Stop start = createStop("Start");
+        // Start at 12:00. StopImpossible has deadline 09:00 (already impossible regardless of order).
+        // StopFirst has StopOrder.FIRST and impossible deadline 08:00.
+        // StopLast has StopOrder.LAST.
+        // StopFeasible has feasible window 12:00-13:00.
+        final Stop stopImpossible = createStop("Impossible", DeliveryStatus.PENDING, StopOrder.AUTO, null, 9 * 60, 120);
+        final Stop stopFeasible = createStop("Feasible", DeliveryStatus.PENDING, StopOrder.AUTO, 12 * 60, 13 * 60, 120);
+        final Stop stopFirstImpossible = createStop("FirstImpossible", DeliveryStatus.PENDING, StopOrder.FIRST, null, 8 * 60, 120);
+        final Stop stopLast = createStop("Last", DeliveryStatus.PENDING, StopOrder.LAST, null, null, 120);
+        final Stop end = createStop("End");
+
+        final Route route = new Route(
+                start,
+                List.of(stopLast, stopImpossible, stopFeasible, stopFirstImpossible),
+                end,
+                12 * 60);
+        final double[][] distances = symmetricLineMatrix(new double[]{0.0, 100.0, 200.0, 300.0, 400.0, 500.0});
+        final double[][] durations = scaleMatrix(distances, 1.0);
+
+        final Optional<Route> optimizedOpt = RouteOptimizer.optimizeRouteWithMatrix(
+                route,
+                distances,
+                durations,
+                new RouteOptimizer.OptimizationOptions(120, 12 * 3600),
+                p -> {
+                },
+                () -> false);
+
+        assertTrue(optimizedOpt.isPresent());
+        final Route optimized = optimizedOpt.orElseThrow();
+        // Zero stops dropped!
+        assertEquals(4, optimized.deliveryStops().size());
+        assertEquals(start, optimized.start());
+        assertEquals(end, optimized.end());
+        // StopOrder tiers strictly preserved: FIRST at index 0, LAST at index 3
+        assertEquals(stopFirstImpossible, optimized.deliveryStops().get(0));
+        assertEquals(stopLast, optimized.deliveryStops().get(3));
+        assertTrue(optimized.deliveryStops().contains(stopImpossible));
+        assertTrue(optimized.deliveryStops().contains(stopFeasible));
+        assertEquals(Integer.valueOf(12 * 60), optimized.plannedStartMinuteOfDay());
+    }
+
     private static Stop createStop(final String title) {
         return createStop(title, DeliveryStatus.PENDING, StopOrder.AUTO);
     }
@@ -516,7 +645,22 @@ public class RouteOptimizerTest {
     private static Stop createStop(final String title,
                                    final DeliveryStatus status,
                                    final StopOrder stopOrder) {
-        return new Stop(MapObject.createMapObject(MapObject.SEARCH, title, "", 48.477, 8.934), status, stopOrder);
+        return createStop(title, status, stopOrder, null, null, null);
+    }
+
+    private static Stop createStop(final String title,
+                                   final DeliveryStatus status,
+                                   final StopOrder stopOrder,
+                                   final Integer earliestMinute,
+                                   final Integer latestMinute,
+                                   final Integer serviceDurationSeconds) {
+        return new Stop(
+                MapObject.createMapObject(MapObject.SEARCH, title, "", 48.477, 8.934),
+                status,
+                stopOrder,
+                earliestMinute,
+                latestMinute,
+                serviceDurationSeconds);
     }
 
     private static double[][] symmetricLineMatrix(final double[] positions) {
@@ -528,5 +672,16 @@ public class RouteOptimizerTest {
             }
         }
         return matrix;
+    }
+
+    private static double[][] scaleMatrix(final double[][] source, final double factor) {
+        final int n = source.length;
+        final double[][] scaled = new double[n][n];
+        for (int i = 0; i < n; i++) {
+            for (int j = 0; j < source[i].length; j++) {
+                scaled[i][j] = source[i][j] * factor;
+            }
+        }
+        return scaled;
     }
 }

@@ -1,6 +1,7 @@
 package de.deliveryroutenavigator.organicmaps.routing.db;
 
 import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
 import androidx.room.ColumnInfo;
 import androidx.room.Entity;
 import androidx.room.ForeignKey;
@@ -69,6 +70,18 @@ public class RouteStopEntity {
     @ColumnInfo(name = "stop_order", defaultValue = "'AUTO'")
     public StopOrder stopOrder;
 
+    @Nullable
+    @ColumnInfo(name = "earliest_arrival_minute_of_day")
+    public Integer earliestArrivalMinuteOfDay;
+
+    @Nullable
+    @ColumnInfo(name = "latest_arrival_minute_of_day")
+    public Integer latestArrivalMinuteOfDay;
+
+    @Nullable
+    @ColumnInfo(name = "service_duration_seconds")
+    public Integer serviceDurationSeconds;
+
     public RouteStopEntity(final long id,
                            final long routeId,
                            final int position,
@@ -80,7 +93,10 @@ public class RouteStopEntity {
                            final double lon,
                            @NonNull final DeliveryStatus deliveryStatus,
                            @NonNull final StopRole stopRole,
-                           @NonNull final StopOrder stopOrder) {
+                           @NonNull final StopOrder stopOrder,
+                           @Nullable final Integer earliestArrivalMinuteOfDay,
+                           @Nullable final Integer latestArrivalMinuteOfDay,
+                           @Nullable final Integer serviceDurationSeconds) {
         this.id = id;
         this.routeId = routeId;
         this.position = position;
@@ -93,6 +109,58 @@ public class RouteStopEntity {
         this.deliveryStatus = Objects.requireNonNull(deliveryStatus, "deliveryStatus");
         this.stopRole = Objects.requireNonNull(stopRole, "stopRole");
         this.stopOrder = Objects.requireNonNull(stopOrder, "stopOrder");
+        this.earliestArrivalMinuteOfDay = earliestArrivalMinuteOfDay;
+        this.latestArrivalMinuteOfDay = latestArrivalMinuteOfDay;
+        this.serviceDurationSeconds = serviceDurationSeconds;
+    }
+
+    @Ignore
+    public RouteStopEntity(final long routeId,
+                           final int position,
+                           final boolean isMyPosition,
+                           @NonNull final String title,
+                           @NonNull final String subtitle,
+                           @NonNull final String address,
+                           final double lat,
+                           final double lon,
+                           @NonNull final DeliveryStatus deliveryStatus,
+                           @NonNull final StopRole stopRole,
+                           @NonNull final StopOrder stopOrder,
+                           @Nullable final Integer earliestArrivalMinuteOfDay,
+                           @Nullable final Integer latestArrivalMinuteOfDay,
+                           @Nullable final Integer serviceDurationSeconds) {
+        this(
+                0L,
+                routeId,
+                position,
+                isMyPosition,
+                title,
+                subtitle,
+                address,
+                lat,
+                lon,
+                deliveryStatus,
+                stopRole,
+                stopOrder,
+                earliestArrivalMinuteOfDay,
+                latestArrivalMinuteOfDay,
+                serviceDurationSeconds);
+    }
+
+    @Ignore
+    public RouteStopEntity(final long id,
+                           final long routeId,
+                           final int position,
+                           final boolean isMyPosition,
+                           @NonNull final String title,
+                           @NonNull final String subtitle,
+                           @NonNull final String address,
+                           final double lat,
+                           final double lon,
+                           @NonNull final DeliveryStatus deliveryStatus,
+                           @NonNull final StopRole stopRole,
+                           @NonNull final StopOrder stopOrder) {
+        this(id, routeId, position, isMyPosition, title, subtitle, address, lat, lon, deliveryStatus, stopRole, stopOrder, null, null, null);
     }
 
     @Ignore
@@ -107,7 +175,7 @@ public class RouteStopEntity {
                            @NonNull final DeliveryStatus deliveryStatus,
                            @NonNull final StopRole stopRole,
                            @NonNull final StopOrder stopOrder) {
-        this(0L, routeId, position, isMyPosition, title, subtitle, address, lat, lon, deliveryStatus, stopRole, stopOrder);
+        this(0L, routeId, position, isMyPosition, title, subtitle, address, lat, lon, deliveryStatus, stopRole, stopOrder, null, null, null);
     }
 
     @Ignore

@@ -420,6 +420,51 @@ public class RouteOptimizerCacheTest {
         assertEquals(fixedStart, optimized.start());
     }
 
+    @Test
+    public void optimizeByRoadDistance_usesCachedDurationsForTimeWindowOptimization() {
+        final RoadPathCalculatorTest.InMemoryLegCache cache = new RoadPathCalculatorTest.InMemoryLegCache();
+        final List<Integer> routedPairCounts = new ArrayList<>();
+        // 1dLineRouter: distance = deltaLat * 100_000 m, duration = dist / 10 s (10 m/s):
+        // Depot(48.00) -> Near(48.05): 5000m, 500s (~8.3 min)
+        // Depot(48.00) -> Far(48.20): 20000m, 2000s (~33.3 min)
+        // Near(48.05) -> Far(48.20): 15000m, 1500s (25 min)
+        final RoadLegBatchRouter fakeRouter = create1dLineRouter(routedPairCounts);
+
+        final Stop depot = stop("Depot", 48.00, 9.00);
+        final Stop near = new Stop(
+                MapObject.createMapObject(MapObject.SEARCH, "Near", "", 48.05, 9.00),
+                DeliveryStatus.PENDING,
+                StopOrder.AUTO,
+                8 * 60 + 40,
+                10 * 60,
+                120);
+        final Stop far = new Stop(
+                MapObject.createMapObject(MapObject.SEARCH, "Far", "", 48.20, 9.00),
+                DeliveryStatus.PENDING,
+                StopOrder.AUTO,
+                null,
+                8 * 60 + 40,
+                120);
+
+        final Route route = new Route(depot, List.of(near, far), null, 8 * 60);
+        final RouteOptimizer.OptimizationOptions options =
+                new RouteOptimizer.OptimizationOptions(120, 8 * 3600);
+
+        // First call populates cache and orders Far (deadline 08:40) before Near (window 08:40-10:00)
+        final Optional<Route> first = RouteOptimizer.optimizeByRoadDistance(
+                route, null, cache, fakeRouter, options, NO_OP_LISTENER, () -> false);
+        assertTrue(first.isPresent());
+        assertEquals(List.of("Depot", "Far", "Near"), titlesOf(first.orElseThrow()));
+        assertEquals(List.of(4), routedPairCounts);
+
+        // Second call hits cache (0 router calls) and still respects cached durations & time windows!
+        final Optional<Route> second = RouteOptimizer.optimizeByRoadDistance(
+                route, null, cache, fakeRouter, options, NO_OP_LISTENER, () -> false);
+        assertTrue(second.isPresent());
+        assertEquals(List.of("Depot", "Far", "Near"), titlesOf(second.orElseThrow()));
+        assertEquals(List.of(4), routedPairCounts);
+    }
+
     private static RoadLegBatchRouter create1dLineRouter(final List<Integer> routedPairCounts) {
         return (froms, tos, includePolylines, listener, cancelChecker) -> {
             assertFalse(includePolylines);
